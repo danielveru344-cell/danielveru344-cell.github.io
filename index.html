@@ -1138,7 +1138,7 @@ input,select,textarea,button{font-family:inherit;outline:none;}
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261128g";
+window.APP_BUILD = "20261128h";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 function asegurarLibs(nombres) {
   return new Promise(function (res) {
@@ -5290,11 +5290,7 @@ function SolicitudesTab(_ref36) {
         padding: "1px 5px",
         borderRadius: 4
       }
-    }, s.item_code)), s.equipo_name && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
-      style: {
-        color: "#C7C7CC"
-      }
-    }, "\xB7"), /*#__PURE__*/React.createElement("span", null, "\uD83D\uDD27 ", s.equipo_name))), /*#__PURE__*/React.createElement("div", {
+    }, s.item_code)), React.createElement(SolMatOT, { s: s })), /*#__PURE__*/React.createElement("div", {
       style: {
         display: "flex",
         justifyContent: "space-between",
@@ -5501,7 +5497,7 @@ function SolicitudesTab(_ref36) {
         fontSize: 12,
         color: "#636366"
       }
-    }, "\uD83D\uDC64 ", soli.solicitante_name, soli.equipo_name && /*#__PURE__*/React.createElement(React.Fragment, null, " \xB7 \uD83D\uDD27 ", soli.equipo_name)), /*#__PURE__*/React.createElement("div", {
+    }, "\uD83D\uDC64 ", soli.solicitante_name, (solMttoDe(soli) ? React.createElement(React.Fragment, null, " ", React.createElement(SolMatOT, { s: soli })) : soli.equipo_name && /*#__PURE__*/React.createElement(React.Fragment, null, " \xB7 \uD83D\uDD27 ", soli.equipo_name))), /*#__PURE__*/React.createElement("div", {
       style: {
         fontSize: 12,
         color: "#636366"
@@ -7060,6 +7056,46 @@ function SolicitudModal(_ref50) {
     onClick: handleSave,
     disabled: saving
   }, saving ? "Guardando…" : "Enviar solicitud")))));
+}
+
+// ── Solicitudes de material asociadas a un correctivo: muestran "Solicitud 888-26 · descripción" y al tocar, el detalle ──
+var SOLMTTO_CACHE={};
+function solMttoDe(s){
+  if(!s)return null;
+  var n=String(s.nst||"").trim();
+  if(!n&&/^\s*\d{1,4}-\d{2}\s*$/.test(String(s.equipo_name||"")))n=String(s.equipo_name).trim();
+  return n||null;
+}
+function solMttoCargar(cons){
+  if(!SOLMTTO_CACHE[cons])SOLMTTO_CACHE[cons]=sb.from("solicitudes_mantenimiento").select("consecutivo,area_nombre,item_nombre,item_codigo,descripcion,estado,asignado_a,solicitante,enviado_en").eq("consecutivo",cons).maybeSingle().then(function(r){return r.data||null;});
+  return SOLMTTO_CACHE[cons];
+}
+function SolMatOT(p){
+  var h=React.createElement,S=React.useState;
+  var ot=solMttoDe(p.s);
+  var _d=S(null),d=_d[0],setD=_d[1];
+  var _o=S(false),abierto=_o[0],setAbierto=_o[1];
+  React.useEffect(function(){if(ot)solMttoCargar(ot).then(setD);},[ot]);
+  if(!ot)return p.s&&p.s.equipo_name?h(React.Fragment,null,h("span",{style:{color:"#C7C7CC"}},"·"),h("span",null,"🔧 ",p.s.equipo_name)):null;
+  var corta=d?String(d.descripcion||"").replace(/\s+/g," ").trim():"";
+  corta=corta?corta.charAt(0).toUpperCase()+corta.slice(1):"";
+  if(corta.length>60)corta=corta.slice(0,58).trim()+"…";
+  var estCol={abierta:"#C45200",asignada:"#0A66C2",cerrada:"#1D7A3E",rechazada:"#C0001A"};
+  return h(React.Fragment,null,
+    h("span",{style:{color:"#C7C7CC"}},"·"),
+    h("span",{onClick:function(ev){ev.stopPropagation();setAbierto(!abierto);},title:"Ver la solicitud de trabajo",
+      style:{cursor:"pointer",color:"#C0001A",fontWeight:600,position:"relative"}},
+      "⚡ Solicitud "+ot+(corta?" · ":""),corta&&h("span",{style:{fontWeight:400,color:"#636366"}},corta),
+      abierto&&h("div",{onClick:function(ev){ev.stopPropagation();},style:{position:"absolute",top:"calc(100% + 6px)",left:0,zIndex:50,width:320,maxWidth:"80vw",background:"#fff",border:"1px solid #E3E8EF",borderRadius:12,boxShadow:"0 10px 30px rgba(13,47,92,0.18)",padding:"12px 14px",fontWeight:400,color:"#1B2A41",fontSize:12.5,lineHeight:1.45,cursor:"default"}},
+        h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:6}},
+          h("b",{style:{fontSize:13}},"Solicitud de trabajo "+ot),
+          h("span",{onClick:function(){setAbierto(false);},style:{cursor:"pointer",color:"#8a96a8",fontSize:15}},"✕")),
+        !d?h("div",{style:{color:"#8a96a8"}},"No se encontró la solicitud "+ot+" en la app."):h(React.Fragment,null,
+          h("div",null,h("b",null,"Área: "),d.area_nombre||"—"),
+          d.item_nombre&&h("div",null,h("b",null,"Equipo: "),d.item_nombre+(d.item_codigo?" ("+d.item_codigo+")":"")),
+          h("div",{style:{margin:"4px 0"}},h("b",null,"Trabajo: "),String(d.descripcion||"").charAt(0).toUpperCase()+String(d.descripcion||"").slice(1)),
+          h("div",null,h("b",null,"Solicitó: "),d.solicitante||"—"," · ",h("b",null,"Técnico: "),d.asignado_a||"sin asignar"),
+          h("div",null,h("b",null,"Estado: "),h("span",{style:{color:estCol[d.estado]||"#1B2A41",fontWeight:700}},d.estado||"—"))))));
 }
 
 // ── Tarjeta de configuración de correo ────────────────────────────────────────
