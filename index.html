@@ -1138,7 +1138,7 @@ input,select,textarea,button{font-family:inherit;outline:none;}
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261128h";
+window.APP_BUILD = "20261128i";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 function asegurarLibs(nombres) {
   return new Promise(function (res) {
@@ -7086,16 +7086,29 @@ function SolMatOT(p){
     h("span",{onClick:function(ev){ev.stopPropagation();setAbierto(!abierto);},title:"Ver la solicitud de trabajo",
       style:{cursor:"pointer",color:"#C0001A",fontWeight:600,position:"relative"}},
       "⚡ Solicitud "+ot+(corta?" · ":""),corta&&h("span",{style:{fontWeight:400,color:"#636366"}},corta),
-      abierto&&h("div",{onClick:function(ev){ev.stopPropagation();},style:{position:"absolute",top:"calc(100% + 6px)",left:0,zIndex:50,width:320,maxWidth:"80vw",background:"#fff",border:"1px solid #E3E8EF",borderRadius:12,boxShadow:"0 10px 30px rgba(13,47,92,0.18)",padding:"12px 14px",fontWeight:400,color:"#1B2A41",fontSize:12.5,lineHeight:1.45,cursor:"default"}},
-        h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:6}},
-          h("b",{style:{fontSize:13}},"Solicitud de trabajo "+ot),
-          h("span",{onClick:function(){setAbierto(false);},style:{cursor:"pointer",color:"#8a96a8",fontSize:15}},"✕")),
-        !d?h("div",{style:{color:"#8a96a8"}},"No se encontró la solicitud "+ot+" en la app."):h(React.Fragment,null,
-          h("div",null,h("b",null,"Área: "),d.area_nombre||"—"),
-          d.item_nombre&&h("div",null,h("b",null,"Equipo: "),d.item_nombre+(d.item_codigo?" ("+d.item_codigo+")":"")),
-          h("div",{style:{margin:"4px 0"}},h("b",null,"Trabajo: "),String(d.descripcion||"").charAt(0).toUpperCase()+String(d.descripcion||"").slice(1)),
-          h("div",null,h("b",null,"Solicitó: "),d.solicitante||"—"," · ",h("b",null,"Técnico: "),d.asignado_a||"sin asignar"),
-          h("div",null,h("b",null,"Estado: "),h("span",{style:{color:estCol[d.estado]||"#1B2A41",fontWeight:700}},d.estado||"—"))))));
+      abierto&&ReactDOM.createPortal(
+        // Ventana centrada sobre toda la pantalla (no queda cortada ni montada sobre la tarjeta)
+        h("div",{onClick:function(ev){ev.stopPropagation();setAbierto(false);},style:{position:"fixed",inset:0,zIndex:1000,background:"rgba(9,31,62,.45)",display:"flex",alignItems:"center",justifyContent:"center",padding:16,cursor:"default"}},
+          h("div",{onClick:function(ev){ev.stopPropagation();},style:{width:420,maxWidth:"100%",maxHeight:"85vh",overflowY:"auto",background:"#fff",borderRadius:16,boxShadow:"0 20px 50px rgba(13,47,92,0.25)",fontFamily:"Inter,sans-serif",color:"#1B2A41"}},
+            h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"14px 18px",borderBottom:"1px solid #EEF2F7"}},
+              h("div",null,
+                h("div",{style:{fontSize:11,fontWeight:700,color:"#8a96a8",letterSpacing:.4}},"SOLICITUD DE TRABAJO"),
+                h("div",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:17,color:"#0D2F5C"}},ot)),
+              h("div",{style:{display:"flex",alignItems:"center",gap:10}},
+                d&&h("span",{style:{fontSize:11.5,fontWeight:700,padding:"4px 10px",borderRadius:20,background:"#F2F5F9",color:estCol[d.estado]||"#1B2A41",textTransform:"capitalize"}},d.estado||"—"),
+                h("button",{type:"button",onClick:function(){setAbierto(false);},style:{border:"none",background:"#F2F5F9",width:30,height:30,borderRadius:15,cursor:"pointer",color:"#5b6b82",fontSize:14}},"✕"))),
+            !d?h("div",{style:{padding:"16px 18px",fontSize:13,color:"#8a96a8"}},"No se encontró la solicitud "+ot+" en la app."):
+            h("div",{style:{padding:"14px 18px 18px",display:"flex",flexDirection:"column",gap:10,fontSize:13,lineHeight:1.5}},
+              h("div",{style:{display:"grid",gridTemplateColumns:"auto 1fr",gap:"6px 12px"}},
+                h("span",{style:{color:"#8a96a8",fontWeight:600}},"Área"),h("span",{style:{fontWeight:600}},d.area_nombre||"—"),
+                d.item_nombre&&h("span",{style:{color:"#8a96a8",fontWeight:600}},"Equipo"),d.item_nombre&&h("span",{style:{fontWeight:600}},d.item_nombre+(d.item_codigo?" ("+d.item_codigo+")":"")),
+                h("span",{style:{color:"#8a96a8",fontWeight:600}},"Solicitó"),h("span",null,d.solicitante||"—"),
+                h("span",{style:{color:"#8a96a8",fontWeight:600}},"Técnico"),h("span",null,d.asignado_a||"sin asignar"),
+                d.enviado_en&&h("span",{style:{color:"#8a96a8",fontWeight:600}},"Fecha"),d.enviado_en&&h("span",null,new Date(d.enviado_en).toLocaleDateString("es-CO",{day:"2-digit",month:"short",year:"numeric"}))),
+              h("div",{style:{background:"#F7F9FC",borderRadius:10,padding:"10px 12px"}},
+                h("div",{style:{fontSize:11,fontWeight:700,color:"#8a96a8",letterSpacing:.4,marginBottom:3}},"TRABAJO A REALIZAR"),
+                String(d.descripcion||"").charAt(0).toUpperCase()+String(d.descripcion||"").slice(1))))),
+        document.body)));
 }
 
 // ── Tarjeta de configuración de correo ────────────────────────────────────────
