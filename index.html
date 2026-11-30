@@ -1138,7 +1138,7 @@ input,select,textarea,button{font-family:inherit;outline:none;}
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261128f";
+window.APP_BUILD = "20261128g";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 function asegurarLibs(nombres) {
   return new Promise(function (res) {
@@ -17359,12 +17359,6 @@ var altoLinea=plan.tam+4;
 // La plantilla trae dos formatos por hoja (el de abajo, filas 30-59, en blanco): se quita el de abajo y queda uno solo
 try{(ws._media||[]).slice().forEach(function(m){var tl=m.range&&m.range.tl;var fila=tl?(tl.nativeRow!=null?tl.nativeRow:tl.row):0;if(fila>=29)ws._media.splice(ws._media.indexOf(m),1);});}catch(eM){}
 for(var fOc=30;fOc<=60;fOc++){var rowOc=ws.getRow(fOc);rowOc.hidden=true;rowOc.eachCell({includeEmpty:false},function(c){if(!c.isMerged||c.master===c)c.value=null;});}
-// Con un solo formato sobra alto en la hoja: los renglones para escribir a mano crecen y el resto se estira parejo
-[19,20,21,22].forEach(function(r){ws.getRow(r).height=46;});
-ws.getRow(25).height=32;
-var altoTotal=0;for(var fA=2;fA<=29;fA++)altoTotal+=ws.getRow(fA).height||15;
-var objetivo=840;   // alto que llena una hoja carta a lo ancho
-if(altoTotal<objetivo){var fac=objetivo/altoTotal;for(var fB=2;fB<=29;fB++){var rw=ws.getRow(fB);rw.height=Math.round((rw.height||15)*fac*10)/10;}}
 ws.pageSetup=Object.assign({},ws.pageSetup,{margins:{left:0.25,right:0.25,top:0.3,bottom:0.3,header:0,footer:0},
   printArea:"B2:J29",fitToPage:true,fitToWidth:1,fitToHeight:1,horizontalCentered:true,verticalCentered:false,orientation:"portrait"});
 // Equipo largo: dos renglones sin montarse sobre "FIRMA JEFE DE ÁREA"
