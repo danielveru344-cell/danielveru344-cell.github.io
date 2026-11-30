@@ -1138,7 +1138,7 @@ input,select,textarea,button{font-family:inherit;outline:none;}
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261127d";
+window.APP_BUILD = "20261128a";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 function asegurarLibs(nombres) {
   return new Promise(function (res) {
@@ -16727,6 +16727,88 @@ function AsignacionMesPanel(p){
     cab,bloque1,bloque2);
 }
 
+// ── Admin > Espacio y datos: respaldo anual de Solicitudes de Mantenimiento ─────────────────
+// Descarga un Excel con TODAS las solicitudes de los años anteriores al actual y, después de confirmar que el
+// archivo quedó guardado, borra de la base las cerradas y rechazadas de esos años. Las abiertas y asignadas se quedan.
+async function solRespaldoCargar(anioActual){
+  var filas=[],desde=0;
+  while(true){
+    var r=await sb.from("solicitudes_mantenimiento").select("*").lt("anio",anioActual).order("anio").order("consecutivo").range(desde,desde+999);
+    if(r.error)throw r.error;
+    filas=filas.concat(r.data||[]);if(!r.data||r.data.length<1000)break;desde+=1000;
+  }
+  return filas;
+}
+async function solRespaldoExcel(filas,anios){
+  await asegurarLibs(["ExcelJS"]);
+  var wb=new ExcelJS.Workbook(),ws=wb.addWorksheet("Solicitudes");
+  var f=function(v){if(!v)return null;var d=new Date(v);return isNaN(d)?v:d;};
+  ws.columns=[{header:"Consecutivo",key:"c",width:12},{header:"Año",key:"a",width:7},{header:"Tipo",key:"t",width:11},{header:"Cód. área",key:"ac",width:10},
+    {header:"Área",key:"an",width:34},{header:"Cód. equipo",key:"ic",width:13},{header:"Equipo / instrumento",key:"in",width:30},{header:"Trabajo a realizar",key:"d",width:70},
+    {header:"Solicitante",key:"s",width:22},{header:"Estado",key:"e",width:11},{header:"Técnico asignado",key:"as",width:22},{header:"Motivo de rechazo",key:"m",width:40},
+    {header:"Fecha de solicitud",key:"fs",width:16},{header:"Fecha estimada",key:"fe",width:14},{header:"Asignada",key:"fa",width:16},{header:"Cerrada",key:"fc",width:16},{header:"Rechazada",key:"fr",width:16}];
+  filas.forEach(function(x){ws.addRow({c:x.consecutivo,a:x.anio,t:x.tipo,ac:x.area_codigo,an:x.area_nombre,ic:x.item_codigo,in:x.item_nombre,d:x.descripcion,s:x.solicitante,
+    e:x.estado,as:x.asignado_a,m:x.motivo_rechazo,fs:f(x.enviado_en),fe:f(x.fecha_estimada),fa:f(x.asignado_en),fc:f(x.cerrado_en),fr:f(x.rechazado_en)});});
+  ws.getRow(1).font={bold:true,color:{argb:"FFFFFFFF"}};
+  ws.getRow(1).fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF0D2F5C"}};
+  ws.views=[{state:"frozen",ySplit:1}];
+  ws.autoFilter={from:"A1",to:"Q1"};
+  ["fs","fe","fa","fc","fr"].forEach(function(k){ws.getColumn(k).numFmt="dd/mm/yyyy";});
+  ws.getColumn("d").alignment={wrapText:true,vertical:"top"};
+  var buf=await wb.xlsx.writeBuffer();
+  descargarBuffer(buf,"Respaldo_solicitudes_mantenimiento_"+anios.join("-")+".xlsx");
+}
+function AdminRespaldoSolicitudesPanel(){
+  var h=React.createElement,S=React.useState;
+  var anioActual=new Date().getFullYear();
+  var _f=S(null),filas=_f[0],setFilas=_f[1];
+  var _e=S(null),err=_e[0],setErr=_e[1];
+  var _d=S(false),descargado=_d[0],setDescargado=_d[1];
+  var _c=S(false),confirmo=_c[0],setConfirmo=_c[1];
+  var _b=S(null),ocupado=_b[0],setOcupado=_b[1];
+  var _r=S(null),res=_r[0],setRes=_r[1];
+  React.useEffect(function(){solRespaldoCargar(anioActual).then(setFilas).catch(function(e){setErr((e&&e.message)||String(e));});},[]);
+  var anios=filas?Array.from(new Set(filas.map(function(x){return x.anio;}))).sort():[];
+  var aBorrar=filas?filas.filter(function(x){return x.estado==="cerrada"||x.estado==="rechazada";}):[];
+  var quedan=filas?filas.length-aBorrar.length:0;
+  async function descargar(){
+    setOcupado("excel");setErr(null);
+    try{await solRespaldoExcel(filas,anios);setDescargado(true);}catch(e){setErr((e&&e.message)||String(e));}
+    setOcupado(null);
+  }
+  async function borrar(){
+    if(!window.confirm("Se van a borrar de la app "+aBorrar.length+" solicitudes cerradas y rechazadas de "+anios.join(", ")+". Solo quedarán en el Excel que descargaste. ¿Continuar?"))return;
+    setOcupado("borrar");setErr(null);
+    try{
+      var ids=aBorrar.map(function(x){return x.id;}),n=0;
+      for(var i=0;i<ids.length;i+=200){var r=await sb.from("solicitudes_mantenimiento").delete().in("id",ids.slice(i,i+200));if(r.error)throw r.error;n+=Math.min(200,ids.length-i);}
+      registrarHistorial("solicitudes_respaldo","Respaldo anual: borradas "+n+" solicitudes cerradas/rechazadas de "+anios.join(", ")+" (quedan "+quedan+" abiertas/asignadas)",(window.__currentUser&&(window.__currentUser.nombre||window.__currentUser.username))||"admin");
+      setRes({n:n});setFilas(filas.filter(function(x){return aBorrar.indexOf(x)<0;}));setDescargado(false);setConfirmo(false);
+    }catch(e){setErr("No se pudo borrar: "+((e&&e.message)||e));}
+    setOcupado(null);
+  }
+  var enero=new Date().getMonth()===0;
+  return h("div",{style:{maxWidth:620,margin:"0 auto"}},
+    h("div",{style:{background:"#fff",border:"1px solid var(--border)",borderRadius:16,padding:"22px 20px",boxShadow:"0 1px 8px rgba(13,47,92,0.05)"}},
+      h("div",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:15,color:"var(--navy)",marginBottom:6}},"📦 Respaldo anual de solicitudes"),
+      h("div",{style:{fontSize:13,color:"var(--gray)",marginBottom:12,lineHeight:1.5}},"Al empezar el año: descarga en Excel todas las solicitudes de mantenimiento de los años anteriores y luego borra de la app las cerradas y rechazadas. Las abiertas y asignadas se quedan para seguirlas gestionando."),
+      enero&&filas&&filas.length>0&&h("div",{style:{background:"#FFF7EC",border:"1px solid #F5DDB8",borderRadius:10,padding:"8px 12px",fontSize:12.5,color:"var(--navy)",marginBottom:12,fontWeight:600}},"🗓️ Empezó "+anioActual+": es buen momento para hacer el respaldo."),
+      err&&h("div",{style:{fontSize:12.5,color:"#C0001A",marginBottom:10}},err),
+      res&&h("div",{style:{fontSize:12.5,color:"#1D7A3E",fontWeight:600,marginBottom:10}},"✅ "+res.n+" solicitudes borradas de la app. Quedaron "+quedan+" abiertas o asignadas."),
+      !filas&&!err?h("div",{style:{fontSize:12.5,color:"var(--gray)"}},"Revisando solicitudes de años anteriores…")
+      :filas&&!filas.length?h("div",{style:{fontSize:12.5,color:"var(--gray)"}},"No hay solicitudes de años anteriores a "+anioActual+". Nada que respaldar.")
+      :filas&&h("div",null,
+        h("div",{style:{fontSize:13,color:"var(--navy)",lineHeight:1.6,marginBottom:12}},
+          h("div",null,"Solicitudes de ",h("b",null,anios.join(", ")),": ",h("b",null,filas.length)),
+          h("div",null,"Se borrarían ",h("b",null,aBorrar.length)," (cerradas y rechazadas) · se quedan ",h("b",null,quedan)," (abiertas y asignadas)")),
+        h("div",{style:{display:"flex",flexDirection:"column",gap:10}},
+          h("button",{type:"button",className:"mto-btn"+(descargado?"":" prim"),disabled:!!ocupado,onClick:descargar},ocupado==="excel"?"Generando Excel…":(descargado?"✓ Excel descargado · descargar otra vez":"1 · Descargar Excel con las "+filas.length+" solicitudes")),
+          descargado&&aBorrar.length>0&&h("label",{style:{display:"flex",gap:8,alignItems:"flex-start",fontSize:12.5,color:"var(--navy)"}},
+            h("input",{type:"checkbox",checked:confirmo,style:{marginTop:2},onChange:function(ev){setConfirmo(ev.target.checked);}}),
+            "Ya abrí el Excel, revisé que estén todas y lo guardé en un lugar seguro (carpeta compartida, correo, Drive)."),
+          descargado&&aBorrar.length>0&&h("button",{type:"button",className:"mto-btn peligro",disabled:!confirmo||!!ocupado,onClick:borrar},ocupado==="borrar"?"Borrando…":"2 · Borrar de la app las "+aBorrar.length+" cerradas y rechazadas")))));
+}
+
 // ── Mantenimientos > Admin: ordenado por secciones ───────────────────────────────────────────
 var MTO_ADMIN_SECCIONES=[
   {id:"formatos",ico:"📄",titulo:"Formatos de impresión",desc:"Plantillas de Excel que se usan al imprimir las órdenes (F-MAN-008) y las inspecciones locativas (F-MAN-010)."},
@@ -16746,7 +16828,7 @@ function MtoAdminSecciones(props){
     sec==="instructivos"?h("div",{className:"mto-admin"},h("div",{style:{gridColumn:"1/-1"}},h(AdminInstructivosPanel,null))):
     sec==="asignacion"?h(AsignacionMesPanel,{anio:props.anio,ordenes:props.ordenes,usuarios:props.usuarios,currentUser:props.currentUser,onRecargar:props.onRecargar}):
     sec==="responsables"?h("div",{className:"mto-admin"},h("div",{style:{gridColumn:"1/-1"}},h(ResponsablesSeccion,{anio:props.anio,ordenes:props.ordenes,usuarios:props.usuarios,currentUser:props.currentUser,onRecargar:props.onRecargar}))):
-    h("div",{className:"mto-admin"},h("div",{style:{gridColumn:"1/-1"}},h(AdminUsoBdPanel,null)),h(AdminBitacoraArchivoPanel,null),h(AdminFotosPanel,null));
+    h("div",{className:"mto-admin"},h("div",{style:{gridColumn:"1/-1"}},h(AdminUsoBdPanel,null)),h(AdminRespaldoSolicitudesPanel,null),h(AdminBitacoraArchivoPanel,null),h(AdminFotosPanel,null));
   return h("div",null,
     h("div",{style:{display:"flex",gap:8,flexWrap:"wrap",marginBottom:14}},
       MTO_ADMIN_SECCIONES.map(function(x){
