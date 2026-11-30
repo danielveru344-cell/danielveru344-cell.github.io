@@ -1138,7 +1138,7 @@ input,select,textarea,button{font-family:inherit;outline:none;}
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261128i";
+window.APP_BUILD = "20261128j";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 function asegurarLibs(nombres) {
   return new Promise(function (res) {
@@ -2481,7 +2481,7 @@ function AlmacenApp(_ref4) {
             _context4.n = 5;
             return sb.from("solicitudes").select("*").order("created_at", {
               ascending: false
-            });
+            }).then(function (res) { return solMttoPrecargar(res.data).then(function () { return res; }, function () { return res; }); });
           case 5:
             _yield$sb$from$select2 = _context4.v;
             data = _yield$sb$from$select2.data;
@@ -2499,7 +2499,7 @@ function AlmacenApp(_ref4) {
                 articulo: s.item_name || "",
                 cantidad: s.quantity || s.cantidad || 0,
                 unidad: s.unidad || s.unit || "",
-                equipo: s.equipo_name || s.equipo || "",
+                equipo: solMatEquipoTexto(s),
                 notas: s.notes || s.notas || "",
                 estado: estadoLabel(s.status || s.estado),
                 solicitante: s.solicitante_name || "",
@@ -7066,9 +7066,33 @@ function solMttoDe(s){
   if(!n&&/^\s*\d{1,4}-\d{2}\s*$/.test(String(s.equipo_name||"")))n=String(s.equipo_name).trim();
   return n||null;
 }
+var SOLMTTO_COLS="consecutivo,tipo,area_codigo,area_nombre,item_nombre,item_codigo,descripcion,estado,asignado_a,solicitante,enviado_en";
+var SOLMTTO_DATOS={};   // ya cargadas (para usarlas sin esperar, p. ej. al exportar)
 function solMttoCargar(cons){
-  if(!SOLMTTO_CACHE[cons])SOLMTTO_CACHE[cons]=sb.from("solicitudes_mantenimiento").select("consecutivo,area_nombre,item_nombre,item_codigo,descripcion,estado,asignado_a,solicitante,enviado_en").eq("consecutivo",cons).maybeSingle().then(function(r){return r.data||null;});
+  if(!SOLMTTO_CACHE[cons])SOLMTTO_CACHE[cons]=sb.from("solicitudes_mantenimiento").select(SOLMTTO_COLS).eq("consecutivo",cons).maybeSingle().then(function(r){SOLMTTO_DATOS[cons]=r.data||null;return r.data||null;});
   return SOLMTTO_CACHE[cons];
+}
+// Varias de una vez (antes de exportar el Excel)
+function solMttoPrecargar(lista){
+  var faltan=Array.from(new Set((lista||[]).map(solMttoDe).filter(Boolean))).filter(function(c){return !(c in SOLMTTO_DATOS);});
+  if(!faltan.length)return Promise.resolve();
+  return sb.from("solicitudes_mantenimiento").select(SOLMTTO_COLS).in("consecutivo",faltan).then(function(r){
+    faltan.forEach(function(c){SOLMTTO_DATOS[c]=null;});
+    (r.data||[]).forEach(function(x){SOLMTTO_DATOS[x.consecutivo]=x;SOLMTTO_CACHE[x.consecutivo]=Promise.resolve(x);});
+  });
+}
+// "472 CUARTO DE BASURAS" si es para un área, "CO-472-1 TABLETEADORA WINKA 300" si es para un equipo
+function solMttoDestino(d){
+  if(!d)return "";
+  var eq=d.tipo==="equipo"||d.tipo==="instrumento"||d.item_codigo||d.item_nombre;
+  return (eq?[d.item_codigo,d.item_nombre]:[d.area_codigo,d.area_nombre]).filter(Boolean).join(" ").trim();
+}
+// Texto de la columna Equipo del Excel
+function solMatEquipoTexto(s){
+  var ot=solMttoDe(s);
+  if(!ot)return s.equipo_name||s.equipo||"";
+  var d=SOLMTTO_DATOS[ot];
+  return "Solicitud "+ot+(d?" · "+solMttoDestino(d):"");
 }
 function SolMatOT(p){
   var h=React.createElement,S=React.useState;
@@ -7079,13 +7103,14 @@ function SolMatOT(p){
   if(!ot)return p.s&&p.s.equipo_name?h(React.Fragment,null,h("span",{style:{color:"#C7C7CC"}},"·"),h("span",null,"🔧 ",p.s.equipo_name)):null;
   var corta=d?String(d.descripcion||"").replace(/\s+/g," ").trim():"";
   corta=corta?corta.charAt(0).toUpperCase()+corta.slice(1):"";
-  if(corta.length>60)corta=corta.slice(0,58).trim()+"…";
+  if(corta.length>45)corta=corta.slice(0,43).trim()+"…";
+  var destino=solMttoDestino(d);
   var estCol={abierta:"#C45200",asignada:"#0A66C2",cerrada:"#1D7A3E",rechazada:"#C0001A"};
   return h(React.Fragment,null,
     h("span",{style:{color:"#C7C7CC"}},"·"),
     h("span",{onClick:function(ev){ev.stopPropagation();setAbierto(!abierto);},title:"Ver la solicitud de trabajo",
       style:{cursor:"pointer",color:"#C0001A",fontWeight:600,position:"relative"}},
-      "⚡ Solicitud "+ot+(corta?" · ":""),corta&&h("span",{style:{fontWeight:400,color:"#636366"}},corta),
+      "⚡ Solicitud "+ot,destino&&h("span",{style:{fontWeight:600,color:"#1B2A41"}}," · "+destino),corta&&h("span",{style:{fontWeight:400,color:"#636366"}}," · "+corta),
       abierto&&ReactDOM.createPortal(
         // Ventana centrada sobre toda la pantalla (no queda cortada ni montada sobre la tarjeta)
         h("div",{onClick:function(ev){ev.stopPropagation();setAbierto(false);},style:{position:"fixed",inset:0,zIndex:1000,background:"rgba(9,31,62,.45)",display:"flex",alignItems:"center",justifyContent:"center",padding:16,cursor:"default"}},
@@ -7100,8 +7125,8 @@ function SolMatOT(p){
             !d?h("div",{style:{padding:"16px 18px",fontSize:13,color:"#8a96a8"}},"No se encontró la solicitud "+ot+" en la app."):
             h("div",{style:{padding:"14px 18px 18px",display:"flex",flexDirection:"column",gap:10,fontSize:13,lineHeight:1.5}},
               h("div",{style:{display:"grid",gridTemplateColumns:"auto 1fr",gap:"6px 12px"}},
-                h("span",{style:{color:"#8a96a8",fontWeight:600}},"Área"),h("span",{style:{fontWeight:600}},d.area_nombre||"—"),
-                d.item_nombre&&h("span",{style:{color:"#8a96a8",fontWeight:600}},"Equipo"),d.item_nombre&&h("span",{style:{fontWeight:600}},d.item_nombre+(d.item_codigo?" ("+d.item_codigo+")":"")),
+                h("span",{style:{color:"#8a96a8",fontWeight:600}},"Área"),h("span",{style:{fontWeight:600}},[d.area_codigo,d.area_nombre].filter(Boolean).join(" · ")||"—"),
+                (d.item_nombre||d.item_codigo)&&h("span",{style:{color:"#8a96a8",fontWeight:600}},"Equipo"),(d.item_nombre||d.item_codigo)&&h("span",{style:{fontWeight:600}},[d.item_codigo,d.item_nombre].filter(Boolean).join(" · ")),
                 h("span",{style:{color:"#8a96a8",fontWeight:600}},"Solicitó"),h("span",null,d.solicitante||"—"),
                 h("span",{style:{color:"#8a96a8",fontWeight:600}},"Técnico"),h("span",null,d.asignado_a||"sin asignar"),
                 d.enviado_en&&h("span",{style:{color:"#8a96a8",fontWeight:600}},"Fecha"),d.enviado_en&&h("span",null,new Date(d.enviado_en).toLocaleDateString("es-CO",{day:"2-digit",month:"short",year:"numeric"}))),
