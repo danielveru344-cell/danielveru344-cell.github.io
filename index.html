@@ -1138,7 +1138,7 @@ input,select,textarea,button{font-family:inherit;outline:none;}
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261128j";
+window.APP_BUILD = "20261128k";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 function asegurarLibs(nombres) {
   return new Promise(function (res) {
@@ -5954,7 +5954,7 @@ function SolicitudesTab(_ref36) {
             case 0:
               _context30.p = 0;
               _context30.n = 1;
-              return sb.rpc("siguiente_consecutivo_solicitud");
+              return solMatConsecutivo().then(function (c) { return { data: c }; });
             case 1:
               _yield$sb$rpc = _context30.v;
               consData = _yield$sb$rpc.data;
@@ -7136,6 +7136,15 @@ function SolMatOT(p){
         document.body)));
 }
 
+// Consecutivo de las solicitudes de material: si la base no responde se reintenta; nunca se guarda una sin número
+async function solMatConsecutivo(){
+  for(var i=0;i<3;i++){
+    var r=await sb.rpc("siguiente_consecutivo_solicitud");
+    if(!r.error&&r.data)return r.data;
+    await new Promise(function(ok){setTimeout(ok,600*(i+1));});
+  }
+  throw new Error("No se pudo generar el consecutivo de la solicitud. Revisa la conexión e intenta de nuevo.");
+}
 // ── Tarjeta de configuración de correo ────────────────────────────────────────
 function EmailConfigCard(_ref55) {
   var flash = _ref55.flash;
@@ -10033,7 +10042,7 @@ function Panel(_ref83) {
               equipo_name: ""
             };
             _context52.n = 2;
-            return sb.from("solicitudes").insert([payload]);
+            return solMatConsecutivo().then(function (c) { payload.consecutivo = c; return sb.from("solicitudes").insert([payload]); }, function (e) { return { error: e }; });
           case 2:
             _yield$sb$from$insert6 = _context52.v;
             error = _yield$sb$from$insert6.error;
