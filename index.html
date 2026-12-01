@@ -1138,7 +1138,7 @@ input,select,textarea,button{font-family:inherit;outline:none;}
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261201g";
+window.APP_BUILD = "20261201h";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 function asegurarLibs(nombres) {
   return new Promise(function (res) {
@@ -18242,6 +18242,7 @@ function indRango(rango){
 var IND_RANGOS=[{v:"hoy",t:"Hoy"},{v:"ayer",t:"Ayer"},{v:"semana",t:"Esta semana"},{v:"semana_ant",t:"Semana anterior"},{v:"mes",t:"Este mes"},{v:"anterior",t:"Mes anterior"}];
 var IND_DIAS=["Dom","Lun","Mar","Mié","Jue","Vie","Sáb"];
 function indFechaCorta(iso){var p=iso.split("-");var d=new Date(+p[0],+p[1]-1,+p[2]);return IND_DIAS[d.getDay()]+" "+p[2]+"/"+p[1];}
+function indEnRango(r){return {hoy:"Hoy",ayer:"Ayer",semana:"En esta semana",semana_ant:"En la semana anterior",mes:"En este mes",anterior:"En el mes anterior"}[r]||"En el periodo";}
 function indTextoRango(r){return {hoy:"hoy",ayer:"ayer",semana:"esta semana",semana_ant:"la semana anterior",mes:"este mes",anterior:"el mes anterior"}[r]||"el periodo";}
 function IndBitacora(p){
   var h=React.createElement,S=React.useState;
@@ -18261,15 +18262,18 @@ function IndBitacora(p){
   if(!persona){
     var porTec={};tur.forEach(function(t){var q=porTec[t.tec]=porTec[t.tec]||{dias:{},mT:0,mR:0};q.dias[t.fecha]=1;q.mT+=t.minTurno;q.mR+=t.minRep;});
     var tecs=Object.keys(porTec).sort(function(a,b){var A=porTec[a],B=porTec[b];return (A.mR/A.mT)-(B.mR/B.mT);});
-    var mT=tur.reduce(function(a,t){return a+t.minTurno;},0),mR=tur.reduce(function(a,t){return a+t.minRep;},0),pc=mT?Math.round(mR/mT*100):null;
     return h("div",null,filtros,h(IndLeyenda,null),
-      h("div",{style:{display:"flex",gap:14,flexWrap:"wrap",marginBottom:16}},
-        h(IndKpi,{label:"Tiempo reportado del equipo",pct:pc,det:"En "+indTextoRango(rango)+" debieron ser "+indHoras(mT)+" de turno y se reportaron "+indHoras(mR)+"."})),
-      h(IndCaja,{titulo:"Cada persona en "+indTextoRango(rango),sub:"Debió · reportó. Primero quienes menos reportaron. Toca a alguien para ver su detalle día por día."},
-        tecs.length?tecs.map(function(k){var q=porTec[k],pp=Math.round(q.mR/q.mT*100),nd=Object.keys(q.dias).length;
-          return h(IndBarra,{key:k,label:(k===yo?"★ ":"")+k,pct:pp,onClick:function(){setPersona(k);},
-            valor:"debió "+indHoras(q.mT)+" · reportó "+indHoras(q.mR)+" · "+pp+" % ("+nd+" día"+(nd===1?"":"s")+")"});})
-          :h("div",{style:{fontSize:12.5,color:"#64748b"}},"No hay reportes de turno en "+indTextoRango(rango)+".")),
+      h("div",{style:{fontSize:12.5,color:"#64748b",margin:"-4px 0 12px"}},indEnRango(rango)+" · cada persona frente a sus propios turnos. Toca a alguien para ver su detalle día por día."),
+      tecs.length?h("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(260px,1fr))",gap:12,marginBottom:16}},
+        tecs.map(function(k){var q=porTec[k],pp=Math.round(q.mR/q.mT*100),nd=Object.keys(q.dias).length,ver=indVeredicto(pp);
+          return h("button",{key:k,type:"button",onClick:function(){setPersona(k);},style:{textAlign:"left",background:"#fff",border:k===yo?"2px solid #0D2F5C":"1px solid #e6ebf2",borderRadius:18,padding:"14px 16px",display:"flex",gap:12,alignItems:"center",cursor:"pointer",fontFamily:"inherit",boxShadow:"0 1px 3px rgba(13,47,92,0.04)"}},
+            h(IndAnillo,{pct:pp}),
+            h("div",{style:{minWidth:0}},
+              h("div",{style:{fontWeight:800,fontSize:13.5,color:"#0D2F5C",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}},k+(k===yo?" (yo)":"")),
+              h("div",{style:{fontSize:12.5,color:"#334155",marginTop:3,lineHeight:1.35}},"Debió "+indHoras(q.mT)+" · reportó "+indHoras(q.mR)),
+              h("div",{style:{fontSize:11.5,color:"#64748b"}},nd+" día"+(nd===1?"":"s")+" con turno"),
+              h("span",{style:{display:"inline-block",marginTop:5,fontSize:11,fontWeight:800,color:ver.c,background:ver.bg,borderRadius:20,padding:"2px 10px"}},ver.t)));}))
+        :h(IndCaja,null,h("div",{style:{fontSize:12.5,color:"#64748b"}},"No hay reportes de turno "+indTextoRango(rango)+".")),
       nota);
   }
 
@@ -18293,7 +18297,7 @@ function IndBitacora(p){
     return h(IndBarra,{key:fe,label:indFechaCorta(fe)+" · "+q.turnos.join(" + "),pct:pp,valor:"debió "+indHoras(q.mT)+" · reportó "+indHoras(q.mR)+" · "+pp+" %"});};
   return h("div",null,filtros,h(IndLeyenda,null),
     h("div",{style:{display:"flex",gap:14,flexWrap:"wrap",marginBottom:16}},
-      h(IndKpi,{label:persona,pct:pc,det:"En "+indTextoRango(rango)+" debieron ser "+indHoras(mT)+" ("+conReporte+" día"+(conReporte===1?"":"s")+" con turno) y reportó "+indHoras(mR)+"."})),
+      h(IndKpi,{label:persona,pct:pc,det:indEnRango(rango)+" debió hacer "+indHoras(mT)+" de turno ("+conReporte+" día"+(conReporte===1?"":"s")+") y reportó "+indHoras(mR)+"."})),
     semanas.map(function(sem){
       var dT=sem.dias.reduce(function(a,fe){return a+(porDia[fe]?porDia[fe].mT:0);},0),dR=sem.dias.reduce(function(a,fe){return a+(porDia[fe]?porDia[fe].mR:0);},0);
       var ini=sem.dias[sem.dias.length-1],fin=sem.dias[0];
