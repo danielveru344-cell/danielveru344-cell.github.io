@@ -1153,7 +1153,7 @@ html body .mtto-toolbar>div>div.mtto-tabs2.mtto-tabs2{order:10 !important;flex:1
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261201x";
+window.APP_BUILD = "20261201y";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 function asegurarLibs(nombres) {
   return new Promise(function (res) {
@@ -16099,14 +16099,7 @@ function parseCronogramaAgua(arrayBuffer){
   return {anio:anio,sistema:sistema,formato:formato||"",actividades:acts};
 }
 async function aguaCargarAnio(anio){
-  var filas=[],desde=0;
-  while(true){
-    var r=await sb.from("mtto_agua").select("*").eq("anio",anio).order("id",{ascending:true}).range(desde,desde+999);
-    if(r.error)throw r.error;
-    filas=filas.concat(r.data||[]);
-    if(!r.data||r.data.length<1000)break;
-    desde+=1000;
-  }
+  var filas=(await mttoLeerTabla("mtto_agua",anio)).slice();   // lectura compartida (una sola consulta para todas las pantallas)
   return filas.sort(function(a,b){return (a.mes-b.mes)||(aguaOrdenSistema(a.sistema)-aguaOrdenSistema(b.sistema))||(a.semana-b.semana)||((a.orden||0)-(b.orden||0));});
 }
 // Importa uno o varios cronogramas. Lo que ya está (mismo sistema, actividad, mes y semana) no se repite.
@@ -16125,7 +16118,7 @@ async function aguaImportar(cronos,opc){
     });
   });
   for(var i=0;i<nuevas.length;i+=300){
-    var ins=await sb.from("mtto_agua").insert(nuevas.slice(i,i+300));
+    var ins=await (mttoOlvidar(),sb).from("mtto_agua").insert(nuevas.slice(i,i+300));
     if(ins.error)throw ins.error;
   }
   return {insertadas:nuevas.length,historicas:nuevas.filter(function(o){return o.estado==="ejecutado";}).length};
@@ -16218,7 +16211,7 @@ function AguaTab(props){
   React.useEffect(function(){var c=AGUA_CACHE[anio];setLista(c||[]);cargar(!!c);},[anio]);
   function reemplazar(filas){setLista(function(prev){var porId={};filas.forEach(function(o){porId[o.id]=o;});var n=prev.map(function(o){return porId[o.id]||o;});AGUA_CACHE[anio]=n;return n;});}
   async function actualizar(it,patch){
-    var r=await sb.from("mtto_agua").update(patch).eq("id",it.id).select();
+    var r=await (mttoOlvidar(),sb).from("mtto_agua").update(patch).eq("id",it.id).select();
     if(r.error){flash("Error: "+r.error.message,false);return {error:r.error.message};}
     var upd=(r.data&&r.data[0])||Object.assign({},it,patch);
     reemplazar([upd]);setSel(upd);
@@ -16228,7 +16221,7 @@ function AguaTab(props){
     return {ok:true};
   }
   async function asignarLote(ids,patch,info){
-    var r=await sb.from("mtto_agua").update(patch).in("id",ids).select();
+    var r=await (mttoOlvidar(),sb).from("mtto_agua").update(patch).in("id",ids).select();
     if(r.error){flash("Error al asignar: "+r.error.message,false);return false;}
     reemplazar(r.data||[]);
     if(typeof PROG_TAREAS_CACHE!=="undefined")delete PROG_TAREAS_CACHE[anio];
@@ -16278,7 +16271,7 @@ function AguaTab(props){
     var b=borrar;if(!b)return;
     setBorrando(true);
     try{
-      var q=sb.from("mtto_agua").delete({count:"exact"}).eq("anio",anio);
+      var q=(mttoOlvidar(),sb).from("mtto_agua").delete({count:"exact"}).eq("anio",anio);
       if(b.alcance==="mes")q=q.eq("mes",b.mes);
       var r=await q;if(r.error)throw r.error;
       var n=(r.count!=null)?r.count:filasABorrar().length;
@@ -16415,12 +16408,7 @@ function parseCronogramaVol(arrayBuffer){
   return {anio:anio,actividades:acts};
 }
 async function volCargarAnio(anio){
-  var filas=[],desde=0;
-  while(true){
-    var r=await sb.from("mtto_volumetrico").select("*").eq("anio",anio).order("id",{ascending:true}).range(desde,desde+999);
-    if(r.error)throw r.error;
-    filas=filas.concat(r.data||[]);if(!r.data||r.data.length<1000)break;desde+=1000;
-  }
+  var filas=(await mttoLeerTabla("mtto_volumetrico",anio)).slice();   // lectura compartida (una sola consulta para todas las pantallas)
   return filas.sort(function(a,b){return (a.mes-b.mes)||((a.orden||0)-(b.orden||0))||String(a.tipo).localeCompare(String(b.tipo));});   // orden del cronograma
 }
 async function volImportar(c,opc){
@@ -16436,7 +16424,7 @@ async function volImportar(c,opc){
     if(o.estado!=="ejecutado"&&opc&&opc.historico&&c.anio*12+a.mes<hoyK){o.estado="ejecutado";o.observaciones="Histórico: se hizo antes de usar la app";}
     nuevas.push(o);
   });
-  for(var i=0;i<nuevas.length;i+=400){var ins=await sb.from("mtto_volumetrico").insert(nuevas.slice(i,i+400));if(ins.error)throw ins.error;}
+  for(var i=0;i<nuevas.length;i+=400){var ins=await (mttoOlvidar(),sb).from("mtto_volumetrico").insert(nuevas.slice(i,i+400));if(ins.error)throw ins.error;}
   return {insertadas:nuevas.length,historicas:nuevas.filter(function(o){return o.estado==="ejecutado";}).length};
 }
 function VolSheet(props){
@@ -16499,7 +16487,7 @@ function VolTab(props){
   React.useEffect(function(){var c=VOL_CACHE[anio];setLista(c||[]);cargar(!!c);},[anio]);
   function reemplazar(filas){setLista(function(prev){var m={};filas.forEach(function(o){m[o.id]=o;});var n=prev.map(function(o){return m[o.id]||o;});VOL_CACHE[anio]=n;return n;});}
   async function actualizar(it,patch){
-    var r=await sb.from("mtto_volumetrico").update(patch).eq("id",it.id).select();
+    var r=await (mttoOlvidar(),sb).from("mtto_volumetrico").update(patch).eq("id",it.id).select();
     if(r.error){flash("Error: "+r.error.message,false);return {error:r.error.message};}
     var upd=(r.data&&r.data[0])||Object.assign({},it,patch);reemplazar([upd]);setSel(upd);
     if(patch.estado==="ejecutado")flash("Actividad ejecutada ✓");if(patch.estado==="reprogramado")flash("Actividad reprogramada ↻");
@@ -16526,7 +16514,7 @@ function VolTab(props){
   function filasABorrar(){return borrar?lista.filter(function(o){return borrar.alcance==="anio"||o.mes===borrar.mes;}):[];}
   async function confirmarBorrado(){
     var b=borrar;if(!b)return;setBorrando(true);
-    try{var q=sb.from("mtto_volumetrico").delete({count:"exact"}).eq("anio",anio);if(b.alcance==="mes")q=q.eq("mes",b.mes);
+    try{var q=(mttoOlvidar(),sb).from("mtto_volumetrico").delete({count:"exact"}).eq("anio",anio);if(b.alcance==="mes")q=q.eq("mes",b.mes);
       var r=await q;if(r.error)throw r.error;var n=(r.count!=null)?r.count:filasABorrar().length;
       registrarHistorial("vol_borrar","Borradas "+n+" actividades de material volumétrico de "+(b.alcance==="mes"?b.mesNombre+" ":"todo el año ")+anio,currentUser&&(currentUser.nombre||currentUser.username));
       setBorrar(null);if(api.current)api.current.irAMeses();await cargar(true);flash(n+" actividades borradas ✓");}
@@ -16645,12 +16633,7 @@ function parseCronogramaCex(arrayBuffer){
   return {anio:anio,actividades:acts};
 }
 async function cexCargarAnio(anio){
-  var filas=[],desde=0;
-  while(true){
-    var r=await sb.from("mtto_cal_externa").select("*").eq("anio",anio).order("id",{ascending:true}).range(desde,desde+999);
-    if(r.error)throw r.error;
-    filas=filas.concat(r.data||[]);if(!r.data||r.data.length<1000)break;desde+=1000;
-  }
+  var filas=(await mttoLeerTabla("mtto_cal_externa",anio)).slice();   // lectura compartida (una sola consulta para todas las pantallas)
   return filas.sort(function(a,b){return (a.mes-b.mes)||((a.orden||0)-(b.orden||0))||String(a.tipo).localeCompare(String(b.tipo));});   // orden del cronograma
 }
 async function cexImportar(c,opc){
@@ -16666,7 +16649,7 @@ async function cexImportar(c,opc){
     if(o.estado!=="ejecutado"&&opc&&opc.historico&&c.anio*12+a.mes<hoyK){o.estado="ejecutado";o.observaciones="Histórico: se hizo antes de usar la app";}
     nuevas.push(o);
   });
-  for(var i=0;i<nuevas.length;i+=400){var ins=await sb.from("mtto_cal_externa").insert(nuevas.slice(i,i+400));if(ins.error)throw ins.error;}
+  for(var i=0;i<nuevas.length;i+=400){var ins=await (mttoOlvidar(),sb).from("mtto_cal_externa").insert(nuevas.slice(i,i+400));if(ins.error)throw ins.error;}
   return {insertadas:nuevas.length,historicas:nuevas.filter(function(o){return o.estado==="ejecutado";}).length};
 }
 function CexSheet(props){
@@ -16729,7 +16712,7 @@ function CexTab(props){
   React.useEffect(function(){var c=CEX_CACHE[anio];setLista(c||[]);cargar(!!c);},[anio]);
   function reemplazar(filas){setLista(function(prev){var m={};filas.forEach(function(o){m[o.id]=o;});var n=prev.map(function(o){return m[o.id]||o;});CEX_CACHE[anio]=n;return n;});}
   async function actualizar(it,patch){
-    var r=await sb.from("mtto_cal_externa").update(patch).eq("id",it.id).select();
+    var r=await (mttoOlvidar(),sb).from("mtto_cal_externa").update(patch).eq("id",it.id).select();
     if(r.error){flash("Error: "+r.error.message,false);return {error:r.error.message};}
     var upd=(r.data&&r.data[0])||Object.assign({},it,patch);reemplazar([upd]);setSel(upd);
     if(patch.estado==="ejecutado")flash("Actividad ejecutada ✓");if(patch.estado==="reprogramado")flash("Actividad reprogramada ↻");
@@ -16756,7 +16739,7 @@ function CexTab(props){
   function filasABorrar(){return borrar?lista.filter(function(o){return borrar.alcance==="anio"||o.mes===borrar.mes;}):[];}
   async function confirmarBorrado(){
     var b=borrar;if(!b)return;setBorrando(true);
-    try{var q=sb.from("mtto_cal_externa").delete({count:"exact"}).eq("anio",anio);if(b.alcance==="mes")q=q.eq("mes",b.mes);
+    try{var q=(mttoOlvidar(),sb).from("mtto_cal_externa").delete({count:"exact"}).eq("anio",anio);if(b.alcance==="mes")q=q.eq("mes",b.mes);
       var r=await q;if(r.error)throw r.error;var n=(r.count!=null)?r.count:filasABorrar().length;
       registrarHistorial("cex_borrar","Borradas "+n+" actividades de calibraciones externas de "+(b.alcance==="mes"?b.mesNombre+" ":"todo el año ")+anio,currentUser&&(currentUser.nombre||currentUser.username));
       setBorrar(null);if(api.current)api.current.irAMeses();await cargar(true);flash(n+" actividades borradas ✓");}
@@ -16876,12 +16859,7 @@ function parseCronogramaCin(arrayBuffer){
   return {anio:anio,actividades:acts};
 }
 async function cinCargarAnio(anio){
-  var filas=[],desde=0;
-  while(true){
-    var r=await sb.from("mtto_cal_interna").select("*").eq("anio",anio).order("id",{ascending:true}).range(desde,desde+999);
-    if(r.error)throw r.error;
-    filas=filas.concat(r.data||[]);if(!r.data||r.data.length<1000)break;desde+=1000;
-  }
+  var filas=(await mttoLeerTabla("mtto_cal_interna",anio)).slice();   // lectura compartida (una sola consulta para todas las pantallas)
   return filas.sort(function(a,b){return (a.mes-b.mes)||((a.orden||0)-(b.orden||0))||String(a.tipo).localeCompare(String(b.tipo));});   // orden del cronograma
 }
 async function cinImportar(c,opc){
@@ -16897,7 +16875,7 @@ async function cinImportar(c,opc){
     if(o.estado!=="ejecutado"&&opc&&opc.historico&&c.anio*12+a.mes<hoyK){o.estado="ejecutado";o.observaciones="Histórico: se hizo antes de usar la app";}
     nuevas.push(o);
   });
-  for(var i=0;i<nuevas.length;i+=400){var ins=await sb.from("mtto_cal_interna").insert(nuevas.slice(i,i+400));if(ins.error)throw ins.error;}
+  for(var i=0;i<nuevas.length;i+=400){var ins=await (mttoOlvidar(),sb).from("mtto_cal_interna").insert(nuevas.slice(i,i+400));if(ins.error)throw ins.error;}
   return {insertadas:nuevas.length,historicas:nuevas.filter(function(o){return o.estado==="ejecutado";}).length};
 }
 function CinSheet(props){
@@ -16960,7 +16938,7 @@ function CinTab(props){
   React.useEffect(function(){var c=CIN_CACHE[anio];setLista(c||[]);cargar(!!c);},[anio]);
   function reemplazar(filas){setLista(function(prev){var m={};filas.forEach(function(o){m[o.id]=o;});var n=prev.map(function(o){return m[o.id]||o;});CIN_CACHE[anio]=n;return n;});}
   async function actualizar(it,patch){
-    var r=await sb.from("mtto_cal_interna").update(patch).eq("id",it.id).select();
+    var r=await (mttoOlvidar(),sb).from("mtto_cal_interna").update(patch).eq("id",it.id).select();
     if(r.error){flash("Error: "+r.error.message,false);return {error:r.error.message};}
     var upd=(r.data&&r.data[0])||Object.assign({},it,patch);reemplazar([upd]);setSel(upd);
     if(patch.estado==="ejecutado")flash("Actividad ejecutada ✓");if(patch.estado==="reprogramado")flash("Actividad reprogramada ↻");
@@ -16987,7 +16965,7 @@ function CinTab(props){
   function filasABorrar(){return borrar?lista.filter(function(o){return borrar.alcance==="anio"||o.mes===borrar.mes;}):[];}
   async function confirmarBorrado(){
     var b=borrar;if(!b)return;setBorrando(true);
-    try{var q=sb.from("mtto_cal_interna").delete({count:"exact"}).eq("anio",anio);if(b.alcance==="mes")q=q.eq("mes",b.mes);
+    try{var q=(mttoOlvidar(),sb).from("mtto_cal_interna").delete({count:"exact"}).eq("anio",anio);if(b.alcance==="mes")q=q.eq("mes",b.mes);
       var r=await q;if(r.error)throw r.error;var n=(r.count!=null)?r.count:filasABorrar().length;
       registrarHistorial("cin_borrar","Borradas "+n+" actividades de calibraciones internas de "+(b.alcance==="mes"?b.mesNombre+" ":"todo el año ")+anio,currentUser&&(currentUser.nombre||currentUser.username));
       setBorrar(null);if(api.current)api.current.irAMeses();await cargar(true);flash(n+" actividades borradas ✓");}
@@ -17240,7 +17218,7 @@ function CargaSinAsignar(p){
       for(var k in grupos){
         var par=k.split("|"),ids=grupos[k];
         for(var i=0;i<ids.length;i+=200){
-          var r=await sb.from(par[0]).update({asignado_a:par[1],asignado_por:quien,fecha_asignacion:ahora}).in("id",ids.slice(i,i+200));
+          mttoOlvidar();var r=await sb.from(par[0]).update({asignado_a:par[1],asignado_por:quien,fecha_asignacion:ahora}).in("id",ids.slice(i,i+200));
           if(r.error)throw r.error;
         }
       }
@@ -17466,7 +17444,7 @@ function AsignacionMesPanel(p){
     for(var tabla in grupos)for(var dest in grupos[tabla]){
       var g=grupos[tabla][dest];
       for(var i=0;i<g.ids.length;i+=200){
-        var r=await sb.from(tabla).update(Object.assign({asignado_a:dest,asignado_por:quien,fecha_asignacion:new Date().toISOString()},g.extra||{})).in("id",g.ids.slice(i,i+200));
+        mttoOlvidar();var r=await sb.from(tabla).update(Object.assign({asignado_a:dest,asignado_por:quien,fecha_asignacion:new Date().toISOString()},g.extra||{})).in("id",g.ids.slice(i,i+200));
         if(r.error)throw r.error;
       }
       total+=g.ids.length;
@@ -17793,12 +17771,12 @@ function cumplMapInspeccion(i){
 }
 // ── Lectura compartida de órdenes e inspecciones del año ─────────────────────────────────────
 // Varias pantallas (Órdenes, Cumplimiento1, Programación, Inspecciones) pedían las mismas tablas al tiempo.
-// Ahora una sola consulta sirve a todas si llegan juntas (o con menos de 3 s de diferencia), y se lee por páginas
+// Ahora una sola consulta sirve a todas si llegan juntas (o con menos de 60 s de diferencia; cualquier cambio la renueva), y se lee por páginas
 // para no quedar cortados en 1000 filas.
 var MTTO_RAW={};
 function mttoLeerTabla(tabla,anio){
   var k=tabla+"|"+anio,c=MTTO_RAW[k];
-  if(c&&Date.now()-c.ts<3000)return c.p;
+  if(c&&Date.now()-c.ts<60000)return c.p;
   var p=(async function(){
     var filas=[],desde=0;
     while(true){
