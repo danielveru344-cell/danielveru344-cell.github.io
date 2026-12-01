@@ -1138,7 +1138,7 @@ input,select,textarea,button{font-family:inherit;outline:none;}
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261201f";
+window.APP_BUILD = "20261201g";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 function asegurarLibs(nombres) {
   return new Promise(function (res) {
@@ -18134,9 +18134,13 @@ function IndResumen(p){
   var x=useIndDatos(p.anio);if(!x.d)return h(IndCargando,{error:x.error});var d=x.d;
   var pr=indPrevMes(d,mes),pT=indPct(pr.total);
   var iniM=indISO(new Date(p.anio,mes-1,1)),finM=indISO(new Date(p.anio,mes,0));
-  var solMes=d.sol.filter(function(s){var f=String(s.enviado_en||"").slice(0,10);return f>=iniM&&f<=finM;});
-  var solCerr=solMes.filter(function(s){return s.estado==="cerrada";}).length;
-  var abiertas=d.sol.filter(function(s){return s.estado==="abierta"||s.estado==="asignada";}).length;
+  // Solicitudes acumuladas del año hasta el mes elegido (estado de hoy de cada una)
+  var iniA=p.anio+"-01-01";
+  var solAcum=d.sol.filter(function(s){var f=String(s.enviado_en||"").slice(0,10);return f>=iniA&&f<=finM;});
+  var sCerr=solAcum.filter(function(s){return s.estado==="cerrada";}).length;
+  var sRech=solAcum.filter(function(s){return s.estado==="rechazada";}).length;
+  var sAbie=solAcum.length-sCerr-sRech;
+  var pSol=solAcum.length-sRech?Math.round(sCerr/(solAcum.length-sRech)*100):null;
   var tur=indTurnos(d.bit,iniM,finM).filter(function(t){return t.minTurno;});
   var mT=tur.reduce(function(a,t){return a+t.minTurno;},0),mR=tur.reduce(function(a,t){return a+t.minRep;},0),pB=mT?Math.round(mR/mT*100):null;
   var tendencia=MTTO_MESES.map(function(n,i){var r=indPrevMes(d,i+1);return {m:n.slice(0,3),p:indPct(r.total),t:r.total.total};});
@@ -18145,7 +18149,7 @@ function IndResumen(p){
     h(IndLeyenda,null),
     h("div",{style:{display:"flex",gap:14,flexWrap:"wrap",marginBottom:16}},
       h(IndKpi,{label:"Mantenimientos preventivos",pct:pT,det:"Se han hecho "+pr.total.hechas+" de los "+pr.total.total+" programados en "+MTTO_MESES[mes-1].toLowerCase()+"."}),
-      h(IndKpi,{label:"Solicitudes de mantenimiento",icono:"📨",valor:solMes.length,det:"Llegaron en "+MTTO_MESES[mes-1].toLowerCase()+" y "+solCerr+(solCerr===1?" ya está cerrada.":" ya están cerradas.")+" En total hay "+abiertas+" sin cerrar."}),
+      h(IndKpi,{label:"Solicitudes de mantenimiento",pct:pSol,det:"De enero a "+MTTO_MESES[mes-1].toLowerCase()+" llegaron "+solAcum.length+": "+sCerr+" cerradas, "+sAbie+" abiertas"+(sRech?" y "+sRech+" rechazadas":"")+"."}),
       h(IndKpi,{label:"Tiempo reportado en la Bitácora",pct:pB,det:"De "+indHoras(mT)+" de turno se reportaron "+indHoras(mR)+" con actividades ("+tur.length+" turnos)."})),
     h(IndCaja,{titulo:"¿Cómo van los preventivos de "+MTTO_MESES[mes-1].toLowerCase()+"?",sub:"Hechos frente a programados en cada tipo."},
       [["Equipos","equipos"],["Inspecciones locativas","inspecciones"],["Agua purificada","agua"]].map(function(k){var q=pr[k[1]],pc=indPct(q);
