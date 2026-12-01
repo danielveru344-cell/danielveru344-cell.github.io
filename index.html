@@ -29,9 +29,9 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js" defer></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+
+
+
 <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
 <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
 <script>
@@ -1153,9 +1153,23 @@ html body .mtto-toolbar>div>div.mtto-tabs2.mtto-tabs2{order:10 !important;flex:1
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261201z";
+window.APP_BUILD = "20261202a";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
+// Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
+// (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
+var LIBS_URL = {
+  ExcelJS: "https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js",
+  XLSX: "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js",
+  Chart: "https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"
+};
+function cargarLib(n) {
+  if (window[n] || !LIBS_URL[n] || document.querySelector('script[data-lib="' + n + '"]')) return;
+  var sc = document.createElement("script"); sc.src = LIBS_URL[n]; sc.async = true; sc.setAttribute("data-lib", n);
+  document.head.appendChild(sc);
+}
+setTimeout(function () { cargarLib("XLSX"); cargarLib("ExcelJS"); }, 4000);
 function asegurarLibs(nombres) {
+  (nombres || []).forEach(cargarLib);
   return new Promise(function (res) {
     var t0 = Date.now();
     (function ver() {
@@ -12636,7 +12650,7 @@ function ImportCronogramaButton(_ref100) {
             setBusy(true);
             _context54.p = 2;
             _context54.n = 3;
-            return file.arrayBuffer();
+            return asegurarLibs(["XLSX"]).then(function () { return file.arrayBuffer(); });
           case 3:
             buf = _context54.v;
             wb = XLSX.read(buf, {
