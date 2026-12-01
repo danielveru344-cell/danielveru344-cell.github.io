@@ -1138,7 +1138,7 @@ input,select,textarea,button{font-family:inherit;outline:none;}
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261128l";
+window.APP_BUILD = "20261128m";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 function asegurarLibs(nombres) {
   return new Promise(function (res) {
@@ -15011,7 +15011,8 @@ async function progCargarAnio(anio){
   res[3]=res[3].filter(function(o){return o.estado!=="rechazada";}).map(function(o){return {key:"a"+o.id,fuente:"agua",mes:o.mes_reprogramado||o.mes,raw:o};});
   var arrastre=[];   // solicitudes asignadas en años anteriores que siguen abiertas
   try{
-    var r=await sb.from("solicitudes_mantenimiento").select("*").eq("estado","asignada").lt("asignado_en",new Date(anio,0,1).toISOString()).limit(1000);
+    var iniA=new Date(anio,0,1).toISOString();
+    var r=await sb.from("solicitudes_mantenimiento").select("*").eq("estado","asignada").or("asignado_en.lt."+iniA+",and(asignado_en.is.null,enviado_en.lt."+iniA+")").limit(2000);
     if(!r.error)arrastre=(r.data||[]).map(cumplMapOrden).map(function(t){return Object.assign({},t,{mes:0,arrastre:true});});
   }catch(e){}
   return res[0].concat(res[1],res[2],res[3],arrastre);
@@ -17111,14 +17112,35 @@ function cumplObtener(anio){
     cumplCargarPreventivos(anio)["catch"](function(e){fallos.push("preventivos: "+((e&&e.message)||e));return [];}),
     cumplCargarOrdenes(anio)["catch"](function(e){fallos.push("órdenes de trabajo: "+((e&&e.message)||e));return [];}),
     cumplCargarInspecciones(anio)["catch"](function(e){fallos.push("inspecciones: "+((e&&e.message)||e));return [];})
+    ,cumplArrastreOrdenes(anio)
   ]).then(function(res){
-    var tareas=res[0].concat(res[1],res[2]);
+    var tareas=cumplOrdenesAlMesActual(res[0].concat(res[1],res[2],res[3]||[]),anio);
     if(!fallos.length&&CUMPL_CAMBIOS===cambios0)CUMPL_CACHE[anio]={tareas:tareas,ts:Date.now()};
     delete CUMPL_ENCURSO[anio];
     return {tareas:tareas,fallos:fallos};
   });
   CUMPL_ENCURSO[anio]=p;
   return p;
+}
+// Solicitudes asignadas en años anteriores que siguen abiertas (solo al ver el año actual)
+function cumplArrastreOrdenes(anio){
+  if(anio!==new Date().getFullYear())return Promise.resolve([]);
+  var ini=new Date(anio,0,1).toISOString();
+  return sb.from("solicitudes_mantenimiento").select("*").eq("estado","asignada")
+    .or("asignado_en.lt."+ini+",and(asignado_en.is.null,enviado_en.lt."+ini+")").limit(2000)
+    .then(function(r){return (r.data||[]).map(cumplMapOrden).map(function(t){return Object.assign({},t,{arrastre:true});});},function(){return [];});
+}
+// Lo que un técnico tiene pendiente hoy: las solicitudes asignadas de meses (o años) anteriores que siguen abiertas
+// se muestran en el mes actual, con la fecha desde la que están pendientes. Las cerradas se quedan en su mes.
+function cumplOrdenesAlMesActual(tareas,anio){
+  var hoy=new Date();
+  if(anio!==hoy.getFullYear())return tareas;
+  var mesHoy=hoy.getMonth()+1;
+  return tareas.map(function(t){
+    if(t.fuente!=="orden"||t.hecho||!(t.arrastre||t.mes<mesHoy))return t;
+    var desde=t.raw.asignado_en||t.raw.enviado_en;
+    return Object.assign({},t,{mes:mesHoy,arrastre:true,fecha:"pendiente desde "+cumplFecha(desde)});
+  });
 }
 // Se llama apenas se abre Mantenimientos, para que al entrar a Cumplimiento1 los datos ya estén listos.
 function cumplPrecargar(anio){cumplObtener(anio)["catch"](function(){});}
