@@ -1138,7 +1138,7 @@ input,select,textarea,button{font-family:inherit;outline:none;}
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261201n";
+window.APP_BUILD = "20261201o";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 function asegurarLibs(nombres) {
   return new Promise(function (res) {
@@ -15007,7 +15007,8 @@ function MtoModulo(props){
 var PROG_AZUL="FF17394D",PROG_GRIS="FFD9D9D9",PROG_CELESTE="FFE8F1F4";
 async function progCargarAnio(anio){
   var res=await Promise.all([cumplCargarPreventivos(anio),cumplCargarInspecciones(anio),cumplCargarOrdenes(anio),
-    aguaCargarAnio(anio).catch(function(){return [];})]);   // si aún no existe la tabla de agua, sigue sin ella
+    aguaCargarAnio(anio).catch(function(){return [];}),   // si aún no existe la tabla de agua, sigue sin ella
+    (typeof volCargarAnio==="function"?volCargarAnio(anio):Promise.resolve([])).catch(function(){return [];})]);
   res[3]=res[3].filter(function(o){return o.estado!=="rechazada";}).map(function(o){return {key:"a"+o.id,fuente:"agua",mes:o.mes_reprogramado||o.mes,raw:o};});
   var arrastre=[];   // solicitudes asignadas en años anteriores que siguen abiertas
   try{
@@ -15015,7 +15016,8 @@ async function progCargarAnio(anio){
     var r=await sb.from("solicitudes_mantenimiento").select("*").eq("estado","asignada").or("asignado_en.lt."+iniA+",and(asignado_en.is.null,enviado_en.lt."+iniA+")").limit(2000);
     if(!r.error)arrastre=(r.data||[]).map(cumplMapOrden).map(function(t){return Object.assign({},t,{mes:0,arrastre:true});});
   }catch(e){}
-  return res[0].concat(res[1],res[2],res[3],arrastre);
+  var vol=(res[4]||[]).filter(function(o){return o.estado!=="rechazada";}).map(function(o){return {key:"v"+o.id,fuente:"vol",mes:o.mes_reprogramado||o.mes,raw:o};});
+  return res[0].concat(res[1],res[2],res[3],vol,arrastre);
 }
 // Tareas de una persona (o de todas) en un mes. Las solicitudes asignadas antes y todavía abiertas también entran.
 function progTareasMes(tareas,mes){
@@ -15034,6 +15036,11 @@ function progFila(t,anio,mes){
   if(t.fuente==="preventivo"){
     var corr=o.frecuencia==="Correctivo",fq=corr?"Correctivo":(MTTO_FREQ[o.frecuencia]||o.frecuencia||"");
     return [o.equipo_desc||"",o.equipo_codigo||"",o.consecutivo||"",corr?"Mantenimiento correctivo":("Mantenimiento preventivo"+(fq?" "+fq.toLowerCase():"")),fq,o.asignado_a||"",ultimo];
+  }
+  if(t.fuente==="vol"){
+    var fv=[o.material||"",o.codigo||"","",(o.tipo==="calibracion"?"Calibración":"Verificación"),(VOL_FREQ[o.frecuencia]||o.frecuencia||""),o.asignado_a||"",ultimo];
+    fv.ordenVol=[String(o.area||""),o.orden||0,o.tipo==="calibracion"?1:0];
+    return fv;
   }
   if(t.fuente==="agua"){
     var fa=["AGUA PURIFICADA "+String(o.sistema||"").toUpperCase(),"","",o.actividad+" (SEMANA "+AGUA_ROMANO[(o.semana||1)-1]+")",AGUA_FREQ[o.frecuencia]||o.frecuencia||"",o.asignado_a||"",aguaFinSemana(anio,mes,o.semana||4)];
@@ -15129,6 +15136,19 @@ function progFilasApoyo(tareas,anio,mes){
   });
   return filas;
 }
+// Material volumétrico: una subdivisión por área (Desarrollo, Estabilidades, Control analítico…), en el orden del cronograma
+function progFilasVol(tareas,anio,mes){
+  var grupos={},orden=[];
+  var minOrden={};
+  tareas.forEach(function(t){var a=t.raw.area||"SIN ÁREA";if(!grupos[a]){grupos[a]=[];orden.push(a);minOrden[a]=1e9;}grupos[a].push(t);minOrden[a]=Math.min(minOrden[a],t.raw.orden||0);});
+  orden.sort(function(x,y){return minOrden[x]-minOrden[y];});   // mismo orden de áreas que el cronograma
+  var filas=[];
+  orden.forEach(function(a){
+    var g=grupos[a].map(function(t){return progFila(t,anio,mes);}).sort(function(x,y){return (x.ordenVol[1]-y.ordenVol[1])||(x.ordenVol[2]-y.ordenVol[2]);});
+    filas=filas.concat([{sub:String(a).toUpperCase()}],g);
+  });
+  return filas;
+}
 function progPintarSub(ws,fila,titulo,arriba,abajo){
   ws.mergeCells("A"+fila+":G"+fila);
   var c=ws.getCell("A"+fila);
@@ -15152,6 +15172,7 @@ var PROG_SECCIONES=[
   {fuente:"preventivo",titulo:"MANTENIMIENTO PREVENTIVO DE EQUIPOS (F-MAN-012 V01)",col1:"EQUIPO"},
   {fuente:"apoyo",titulo:"MANTENIMIENTO PREVENTIVO EQUIPOS APOYO CRÍTICO (F-MAN-003 V02, F-MAN-023 V01)",col1:"EQUIPO"},
   {fuente:"inspeccion",titulo:"INSPECCIONES LOCATIVAS (F-MAN-009)",col1:"ÁREA"},
+  {fuente:"vol",titulo:"VERIFICACIÓN Y/O CALIBRACIÓN MATERIAL VOLUMÉTRICO PEQUEÑO (F-MT-016)",col1:"MATERIAL"},
   {fuente:"orden",titulo:"SOLICITUDES DE MANTENIMIENTO ASIGNADAS",col1:"EQUIPO / ÁREA"}];
 async function progGenerarExcel(opc){
   // opc: {anio, mes, tareas (ya del mes), personas:[nombre...], elaborado, aprobado}
@@ -15225,7 +15246,7 @@ async function progGenerarExcel(opc){
       });
       ws.getRow(fila).height=29.5;
       fila++;
-      var filas=(sec.fuente==="preventivo"?progFilasConSub(sec.items,opc.anio,opc.mes):sec.fuente==="apoyo"?progFilasApoyo(sec.items,opc.anio,opc.mes):progFilasOrdenadas(sec.items,opc.anio,opc.mes))
+      var filas=(sec.fuente==="preventivo"?progFilasConSub(sec.items,opc.anio,opc.mes):sec.fuente==="apoyo"?progFilasApoyo(sec.items,opc.anio,opc.mes):sec.fuente==="vol"?progFilasVol(sec.items,opc.anio,opc.mes):progFilasOrdenadas(sec.items,opc.anio,opc.mes))
         .map(function(f){if(!f.sub&&!f[5])f[5]="SIN ASIGNAR";return f;});
       if(!filas.length)filas=[["Sin actividades programadas en el mes","","","","",persona||"",null]];
       filas.forEach(function(vals,k){
@@ -15278,6 +15299,7 @@ var PROG_RESP_RUTINA="PABLO FONSECA";
 function progSecciones(opc){
   var porFuente=function(f){if(f==="preventivo")return progFilasConSub(opc.tareas.filter(function(t){return progEnSeccion(t,{fuente:f});}),opc.anio,opc.mes);
     if(f==="apoyo")return progFilasApoyo(opc.tareas.filter(function(t){return progEnSeccion(t,{fuente:f});}),opc.anio,opc.mes);
+    if(f==="vol")return progFilasVol(opc.tareas.filter(function(t){return t.fuente==="vol";}),opc.anio,opc.mes);
     return progFilasOrdenadas(opc.tareas.filter(function(t){return progEnSeccion(t,{fuente:f});}),opc.anio,opc.mes);};
   return [
     {clave:"equipos",corto:"MANTENIMIENTO DE EQUIPOS",titulo:"MANTENIMIENTO PREVENTIVO DE EQUIPOS (F-MAN-012 V01)",col1:"EQUIPO",ordenado:true,filas:porFuente("preventivo")},
@@ -15285,6 +15307,7 @@ function progSecciones(opc){
     {clave:"inspeccion",corto:"INSPECCIÓN DE ÁREAS",titulo:"INSPECCIÓN PREVENTIVA DE ÁREAS (F-MAN-009 V01)",col1:"NOMBRE DEL ÁREA",ordenado:true,filas:porFuente("inspeccion")},
     {clave:"cal_int",corto:"CALIBRACIONES INTERNAS",titulo:"CALIBRACIONES INTERNAS A INSTRUMENTOS (F-MT-013 V02)",col1:"INSTRUMENTO",filas:[]},
     {clave:"cal_ext",corto:"CALIBRACIONES EXTERNAS",titulo:"CALIBRACIONES EXTERNAS A INSTRUMENTOS (F-MT-014 V03)",col1:"INSTRUMENTO",filas:[]},
+    {clave:"vol",corto:"MATERIAL VOLUMÉTRICO",titulo:"VERIFICACIÓN Y/O CALIBRACIÓN MATERIAL VOLUMÉTRICO PEQUEÑO (F-MT-016)",col1:"MATERIAL",ordenado:true,filas:porFuente("vol")},
     {clave:"rutina",corto:"ACTIVIDADES DE RUTINA",titulo:"ACTIVIDADES DE RUTINA",col1:"EQUIPO",fijo:true,
       filas:PROG_RUTINA.map(function(r){return [r[0],r[1],"",r[2],"DIARIA",PROG_RESP_RUTINA,"DIARIO"];})},
     {clave:"limpieza",corto:"LIMPIEZA DE EQUIPOS",titulo:"LIMPIEZA DE EQUIPOS",col1:"EQUIPO",fijo:true,
@@ -15316,7 +15339,7 @@ async function progGenerarGeneral(opc){
     pageSetup:{paperSize:1,orientation:"landscape",fitToPage:true,fitToWidth:1,fitToHeight:0,horizontalCentered:true,
       margins:{left:0.3,right:0.3,top:0.4,bottom:0.4,header:0.2,footer:0.2}}});
   ws.columns=[{width:45.3},{width:12},{width:13},{width:47.2},{width:13.5},{width:24},{width:25.2},{width:3},
-    {width:24},{width:9},{width:14},{width:14},{width:14},{width:14},{width:14},{width:14},{width:14},{width:14}];
+    {width:24},{width:9},{width:14},{width:14},{width:14},{width:14},{width:14},{width:14},{width:14},{width:14},{width:14}];
   ws.getRow(1).height=16;
   ws.mergeCells("A2:F2");
   var t=ws.getCell("A2");
@@ -15391,7 +15414,7 @@ async function progGenerarGeneral(opc){
   var nombres={};
   secs.forEach(function(sec){sec.filas.forEach(function(f){if(!f.sub)nombres[String(f[5]||"SIN ASIGNAR").toUpperCase()]=true;});});
   var lista=Object.keys(nombres).sort(function(a,b){if(a==="SIN ASIGNAR")return 1;if(b==="SIN ASIGNAR")return -1;return a.localeCompare(b,"es");});
-  var colL=["K","L","M","N","O","P","Q","R"];
+  var colL=["K","L","M","N","O","P","Q","R","S"];
   var cab=function(c,v,fondo,color){c.value=v;c.font=Object.assign({},fuente,{bold:true,color:{argb:color||"FF000000"}});
     c.fill={type:"pattern",pattern:"solid",fgColor:{argb:fondo}};c.alignment={horizontal:"center",vertical:"middle",wrapText:true};
     c.border={top:med,left:med,bottom:med,right:med};};
@@ -15412,17 +15435,17 @@ async function progGenerarGeneral(opc){
   lista.forEach(function(nombre,k){
     var r=r0+k;
     var n=ws.getCell("I"+r);n.value=String(nombre).toUpperCase();
-    var tot=ws.getCell("J"+r);tot.value={formula:"SUM(K"+r+":R"+r+")"};
+    var tot=ws.getCell("J"+r);tot.value={formula:"SUM(K"+r+":S"+r+")"};
     [n,tot].forEach(function(c){c.font=Object.assign({},fuente,{bold:c===tot});c.alignment={horizontal:"center",vertical:"middle"};
       c.border={top:k===0?med:thin,bottom:k===lista.length-1?med:thin,left:med,right:med};});
     rangos.forEach(function(rg,i){
       var c=ws.getCell(colL[i]+r);
       c.value={formula:"COUNTIFS($F$"+rg.ini+":$F$"+rg.fin+",$I"+r+")"};
       c.font=fuente;c.alignment={horizontal:"center",vertical:"middle"};
-      c.border={top:k===0?med:thin,bottom:k===lista.length-1?med:thin,left:thin,right:i===7?med:thin};
+      c.border={top:k===0?med:thin,bottom:k===lista.length-1?med:thin,left:thin,right:i===colL.length-1?med:thin};
     });
   });
-  ws.pageSetup.printArea="A1:R"+ultima;
+  ws.pageSetup.printArea="A1:S"+ultima;
   ws.pageSetup.printTitlesRow="2:6";
   var buf2=await wb.xlsx.writeBuffer();
   descargarBuffer(buf2,"Programacion_General_"+MTTO_MESES[opc.mes-1]+"_"+opc.anio+".xlsx");
@@ -16367,7 +16390,7 @@ async function volCargarAnio(anio){
     if(r.error)throw r.error;
     filas=filas.concat(r.data||[]);if(!r.data||r.data.length<1000)break;desde+=1000;
   }
-  return filas.sort(function(a,b){return (a.mes-b.mes)||String(a.area||"").localeCompare(String(b.area||""))||((a.orden||0)-(b.orden||0))||String(a.tipo).localeCompare(String(b.tipo));});
+  return filas.sort(function(a,b){return (a.mes-b.mes)||((a.orden||0)-(b.orden||0))||String(a.tipo).localeCompare(String(b.tipo));});   // orden del cronograma
 }
 async function volImportar(c,opc){
   var hoy=new Date(),hoyK=hoy.getFullYear()*12+hoy.getMonth()+1;
