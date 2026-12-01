@@ -1138,7 +1138,7 @@ input,select,textarea,button{font-family:inherit;outline:none;}
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261201p";
+window.APP_BUILD = "20261201q";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 function asegurarLibs(nombres) {
   return new Promise(function (res) {
@@ -15008,7 +15008,8 @@ var PROG_AZUL="FF17394D",PROG_GRIS="FFD9D9D9",PROG_CELESTE="FFE8F1F4";
 async function progCargarAnio(anio){
   var res=await Promise.all([cumplCargarPreventivos(anio),cumplCargarInspecciones(anio),cumplCargarOrdenes(anio),
     aguaCargarAnio(anio).catch(function(){return [];}),   // si aún no existe la tabla de agua, sigue sin ella
-    (typeof volCargarAnio==="function"?volCargarAnio(anio):Promise.resolve([])).catch(function(){return [];})]);
+    (typeof volCargarAnio==="function"?volCargarAnio(anio):Promise.resolve([])).catch(function(){return [];}),
+    (typeof cexCargarAnio==="function"?cexCargarAnio(anio):Promise.resolve([])).catch(function(){return [];})]);
   res[3]=res[3].filter(function(o){return o.estado!=="rechazada";}).map(function(o){return {key:"a"+o.id,fuente:"agua",mes:o.mes_reprogramado||o.mes,raw:o};});
   var arrastre=[];   // solicitudes asignadas en años anteriores que siguen abiertas
   try{
@@ -15017,7 +15018,8 @@ async function progCargarAnio(anio){
     if(!r.error)arrastre=(r.data||[]).map(cumplMapOrden).map(function(t){return Object.assign({},t,{mes:0,arrastre:true});});
   }catch(e){}
   var vol=(res[4]||[]).filter(function(o){return o.estado!=="rechazada";}).map(function(o){return {key:"v"+o.id,fuente:"vol",mes:o.mes_reprogramado||o.mes,raw:o};});
-  return res[0].concat(res[1],res[2],res[3],vol,arrastre);
+  var cex=(res[5]||[]).filter(function(o){return o.estado!=="rechazada";}).map(function(o){return {key:"x"+o.id,fuente:"cex",mes:o.mes_reprogramado||o.mes,raw:o};});
+  return res[0].concat(res[1],res[2],res[3],vol,cex,arrastre);
 }
 // Tareas de una persona (o de todas) en un mes. Las solicitudes asignadas antes y todavía abiertas también entran.
 function progTareasMes(tareas,mes){
@@ -15036,6 +15038,11 @@ function progFila(t,anio,mes){
   if(t.fuente==="preventivo"){
     var corr=o.frecuencia==="Correctivo",fq=corr?"Correctivo":(MTTO_FREQ[o.frecuencia]||o.frecuencia||"");
     return [o.equipo_desc||"",o.equipo_codigo||"",o.consecutivo||"",corr?"Mantenimiento correctivo":("Mantenimiento preventivo"+(fq?" "+fq.toLowerCase():"")),fq,o.asignado_a||"",ultimo];
+  }
+  if(t.fuente==="cex"){
+    var fx=[o.instrumento||"",o.codigo||"","",(o.tipo==="calibracion"?"Calibración externa":"Mantenimiento externo"),(CEX_FREQ[o.frecuencia]||o.frecuencia||""),o.asignado_a||"",ultimo];
+    fx.ordenAgua=[0,o.orden||0,o.tipo==="calibracion"?1:0];   // en el orden del cronograma
+    return fx;
   }
   if(t.fuente==="vol"){
     var fv=[o.material||"",o.codigo||"","",(o.tipo==="calibracion"?"Calibración":"Verificación"),(VOL_FREQ[o.frecuencia]||o.frecuencia||""),o.asignado_a||"",ultimo];
@@ -15172,6 +15179,7 @@ var PROG_SECCIONES=[
   {fuente:"preventivo",titulo:"MANTENIMIENTO PREVENTIVO DE EQUIPOS (F-MAN-012 V01)",col1:"EQUIPO"},
   {fuente:"apoyo",titulo:"MANTENIMIENTO PREVENTIVO EQUIPOS APOYO CRÍTICO (F-MAN-003 V02, F-MAN-023 V01)",col1:"EQUIPO"},
   {fuente:"inspeccion",titulo:"INSPECCIONES LOCATIVAS (F-MAN-009)",col1:"ÁREA"},
+  {fuente:"cex",titulo:"CALIBRACIONES EXTERNAS A INSTRUMENTOS (F-MT-014 V03)",col1:"INSTRUMENTO"},
   {fuente:"vol",titulo:"VERIFICACIÓN Y/O CALIBRACIÓN MATERIAL VOLUMÉTRICO PEQUEÑO (F-MT-016)",col1:"MATERIAL"},
   {fuente:"orden",titulo:"SOLICITUDES DE MANTENIMIENTO ASIGNADAS",col1:"EQUIPO / ÁREA"}];
 async function progGenerarExcel(opc){
@@ -15274,7 +15282,7 @@ async function progGenerarExcel(opc){
 }
 // ── Programación general (formato completo "PROGRAMACIÓN MENSUAL DE MANTENIMIENTO PLANTA BUSSIE") ──
 // Una sola hoja con las 8 secciones del formato y, a la derecha, el cuadro de actividades por técnico.
-// Apoyo crítico = sección "APOYO TÉCNICO" del F-MAN-012. Las calibraciones todavía no existen en la app: salen vacías. Cuando existan,
+// Apoyo crítico = sección "APOYO TÉCNICO" del F-MAN-012. Calibraciones externas = F-MT-014; las internas todavía salen vacías. Cuando existan,
 // basta con que su "filas" devuelva las actividades del mes con la forma de progFila.
 var PROG_RUTINA=[
   ["CALDERA CONTINENTAL","AT-602-1","VERIFICACIÓN DIARIA DE CALDERA"],["COMPRESOR KAESER","AT-601-1","VERIFICACIÓN DIARIA DE COMPRESOR"],
@@ -15306,7 +15314,7 @@ function progSecciones(opc){
     {clave:"apoyo",corto:"MANTENIMIENTO APOYO CRÍTICO",titulo:"MANTENIMIENTO PREVENTIVO EQUIPOS APOYO CRÍTICO (F-MAN-003 V02, F-MAN-023 V01)",col1:"EQUIPO",ordenado:true,filas:porFuente("apoyo")},
     {clave:"inspeccion",corto:"INSPECCIÓN DE ÁREAS",titulo:"INSPECCIÓN PREVENTIVA DE ÁREAS (F-MAN-009 V01)",col1:"NOMBRE DEL ÁREA",ordenado:true,filas:porFuente("inspeccion")},
     {clave:"cal_int",corto:"CALIBRACIONES INTERNAS",titulo:"CALIBRACIONES INTERNAS A INSTRUMENTOS (F-MT-013 V02)",col1:"INSTRUMENTO",filas:[]},
-    {clave:"cal_ext",corto:"CALIBRACIONES EXTERNAS",titulo:"CALIBRACIONES EXTERNAS A INSTRUMENTOS (F-MT-014 V03)",col1:"INSTRUMENTO",filas:[]},
+    {clave:"cal_ext",corto:"CALIBRACIONES EXTERNAS",titulo:"CALIBRACIONES EXTERNAS A INSTRUMENTOS (F-MT-014 V03)",col1:"INSTRUMENTO",ordenado:true,filas:porFuente("cex")},
     {clave:"vol",corto:"MATERIAL VOLUMÉTRICO",titulo:"VERIFICACIÓN Y/O CALIBRACIÓN MATERIAL VOLUMÉTRICO PEQUEÑO (F-MT-016)",col1:"MATERIAL",ordenado:true,filas:porFuente("vol")},
     {clave:"rutina",corto:"ACTIVIDADES DE RUTINA",titulo:"ACTIVIDADES DE RUTINA",col1:"EQUIPO",fijo:true,
       filas:PROG_RUTINA.map(function(r){return [r[0],r[1],"",r[2],"DIARIA",PROG_RESP_RUTINA,"DIARIO"];})},
@@ -15507,7 +15515,7 @@ function ProgPersonaModal(props){
               return h("button",{key:op[0],type:"button",onClick:function(){setFormato(op[0]);},style:{flex:1,padding:"10px 8px",borderRadius:10,cursor:"pointer",
                 border:on?"2px solid var(--navy)":"1px solid var(--light)",background:on?"#EEF3F9":"#fff",color:"var(--navy)",fontFamily:"Montserrat,sans-serif",fontWeight:700,fontSize:12.5}},op[1]);}))),
         h("div",{style:{fontSize:12.5,color:"var(--gray)"}},general
-          ?"Formato completo en una hoja: preventivos, inspecciones, actividades de rutina, limpieza y órdenes de trabajo abiertas, con el resumen por técnico. Las calibraciones salen vacías hasta que estén en la app."
+          ?"Formato completo en una hoja: preventivos, inspecciones, actividades de rutina, limpieza y órdenes de trabajo abiertas, con el resumen por técnico. Las calibraciones internas salen vacías hasta que estén en la app."
           :"Genera el formato de programación mensual con una hoja por persona: preventivos, inspecciones locativas y solicitudes asignadas."),
         h("div",null,lbl("Mes"),
           h("select",{className:"ios-input",value:mes,onChange:function(ev){setMes(parseInt(ev.target.value,10));setPersona("__todas");}},
@@ -16556,6 +16564,235 @@ function VolTab(props){
           h("button",{type:"button",disabled:importando,onClick:function(){setPrevia(null);},style:{background:"transparent",border:"none",color:"var(--gray)",fontFamily:"Montserrat,sans-serif",fontWeight:700,fontSize:13,cursor:"pointer",padding:"6px"}},"Cancelar, no importar")))),
     borrar&&h(MtoBorrarModal,{alcance:borrar.alcance,mesNombre:borrar.mesNombre,anio:anio,filas:filasABorrar(),plural:"actividades",borrando:borrando,onConfirmar:confirmarBorrado,onCancelar:function(){setBorrar(null);}}));
 }
+
+// ════════════════════════════════════════════════════════════════════════════════════════════
+// ── Calibraciones externas: cronograma F-MT-014 de mantenimiento y calibración externa de instrumentos ──
+// Cada instrumento tiene marcado el mes de su mantenimiento y/o calibración con la frecuencia (T trimestral,
+// SS semestral, A anual, B bienal). La "E" al lado = ejecutado. ">" = le toca el próximo año: no se carga.
+// ════════════════════════════════════════════════════════════════════════════════════════════
+var CEX_FREQ={t:"Trimestral",ss:"Semestral",a:"Anual",b:"Bienal"};
+var CEX_TIPO={mantenimiento:"Mantenimiento",calibracion:"Calibración"};
+var CEX_TIPO_STYLE={mantenimiento:{bg:"#E3EDF7",col:"#3B6A99"},calibracion:{bg:"#EEE8F6",col:"#6B5A9A"}};
+var CEX_CACHE={};
+var CEX_SQL="create table if not exists public.mtto_cal_externa(\n"+
+"  id bigint generated always as identity primary key,\n"+
+"  anio int not null, mes int not null, tipo text not null,\n"+
+"  ubicacion text, codigo text not null, instrumento text, marca text, frecuencia text, orden int,\n"+
+"  estado text not null default 'programado',\n"+
+"  asignado_a text, asignado_por text, fecha_asignacion timestamptz, reasignado boolean default false, asignado_original text,\n"+
+"  fecha_ejecucion date, ejecutor text, observaciones text, mes_reprogramado int,\n"+
+"  motivo_rechazo text, rechazado_por text, rechazado_en timestamptz,\n"+
+"  creado_en timestamptz not null default now());\n"+
+"create unique index if not exists mtto_cal_externa_uq on public.mtto_cal_externa(anio,codigo,tipo,mes);\n"+
+"alter table public.mtto_cal_externa enable row level security;\n"+
+"drop policy if exists acceso_mtto_cal_externa on public.mtto_cal_externa;\n"+
+"create policy acceso_mtto_cal_externa on public.mtto_cal_externa for all to anon, authenticated using (true) with check (true);";
+function cexEsErrorTablaFaltante(e){var m=String((e&&(e.message||e.code))||e||"");return /mtto_cal_externa|42P01|does not exist|schema cache|PGRST205/i.test(m);}
+function cexNorm(s){return String(s==null?"":s).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase().replace(/\s+/g," ").trim();}
+// Lee el F-MT-014. Devuelve {anio, actividades:[{mes,tipo,ubicacion,codigo,instrumento,marca,frecuencia,orden,ejecutada}]}
+function parseCronogramaCex(arrayBuffer){
+  var wb=XLSX.read(arrayBuffer,{type:"array"});
+  var ws=wb.Sheets[wb.SheetNames.filter(function(n){return /MT-014/i.test(n);})[0]||wb.SheetNames[0]];
+  var rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:null,raw:true});
+  var tx=function(v){return v==null?"":String(v).replace(/\s+/g," ").trim();};
+  var anio=new Date().getFullYear(),filaCab=-1,cCod=-1,cEnero=-1;
+  rows.forEach(function(row,r){(row||[]).forEach(function(v,c){var n=cexNorm(v);
+    if(/^A[NÑ]O:?$/.test(n)){var y=parseInt(tx(row[c+1]),10);if(y>2000)anio=y;}
+    var ma=n.match(/^A[NÑ]O:?\s*(\d{4})/);if(ma)anio=parseInt(ma[1],10);
+    if(filaCab<0&&/^CODIGO/.test(n)){filaCab=r;cCod=c;}
+    if(filaCab===r&&n==="ENERO")cEnero=c;});});
+  if(filaCab<0||cEnero<0)throw new Error("No se encontró el encabezado del cronograma (Código interno … Enero).");
+  var acts=[],orden=0,validas=Object.keys(CEX_FREQ);
+  for(var r=filaCab+2;r<rows.length;r++){
+    var row=rows[r]||[];
+    var cod=tx(row[cCod]);
+    if(/^TOTAL/i.test(cod))break;
+    if(!cod)continue;
+    orden++;
+    for(var m=0;m<12;m++){
+      [["mantenimiento",cEnero+m*4],["calibracion",cEnero+m*4+2]].forEach(function(t){
+        var mk=tx(row[t[1]]).toLowerCase();
+        if(validas.indexOf(mk)>=0)acts.push({mes:m+1,tipo:t[0],ubicacion:tx(row[cCod+3]),codigo:cod,instrumento:tx(row[cCod+1]),marca:tx(row[cCod+2]),frecuencia:mk,orden:orden,
+          ejecutada:tx(row[t[1]+1]).toUpperCase()==="E"});
+      });
+    }
+  }
+  return {anio:anio,actividades:acts};
+}
+async function cexCargarAnio(anio){
+  var filas=[],desde=0;
+  while(true){
+    var r=await sb.from("mtto_cal_externa").select("*").eq("anio",anio).order("id",{ascending:true}).range(desde,desde+999);
+    if(r.error)throw r.error;
+    filas=filas.concat(r.data||[]);if(!r.data||r.data.length<1000)break;desde+=1000;
+  }
+  return filas.sort(function(a,b){return (a.mes-b.mes)||((a.orden||0)-(b.orden||0))||String(a.tipo).localeCompare(String(b.tipo));});   // orden del cronograma
+}
+async function cexImportar(c,opc){
+  var hoy=new Date(),hoyK=hoy.getFullYear()*12+hoy.getMonth()+1;
+  var ex=await cexCargarAnio(c.anio),ya={};
+  var clave=function(o){return cexNorm(o.codigo)+"|"+o.tipo+"|"+o.mes;};
+  ex.forEach(function(o){ya[clave(o)]=true;});
+  var nuevas=[];
+  c.actividades.forEach(function(a){
+    var o=Object.assign({anio:c.anio,estado:"programado"},a);delete o.ejecutada;
+    if(a.ejecutada){o.estado="ejecutado";o.observaciones="Marcada como ejecutada en el cronograma F-MT-014";}
+    if(ya[clave(o)])return;ya[clave(o)]=true;
+    if(o.estado!=="ejecutado"&&opc&&opc.historico&&c.anio*12+a.mes<hoyK){o.estado="ejecutado";o.observaciones="Histórico: se hizo antes de usar la app";}
+    nuevas.push(o);
+  });
+  for(var i=0;i<nuevas.length;i+=400){var ins=await sb.from("mtto_cal_externa").insert(nuevas.slice(i,i+400));if(ins.error)throw ins.error;}
+  return {insertadas:nuevas.length,historicas:nuevas.filter(function(o){return o.estado==="ejecutado";}).length};
+}
+function CexSheet(props){
+  var it=props.item,currentUser=props.currentUser,onClose=props.onClose,onUpdate=props.onUpdate;
+  var h=React.createElement,S=React.useState;
+  var _m=S(null),modal=_m[0],setModal=_m[1];
+  var _g=S(false),guardando=_g[0],setGuardando=_g[1];
+  var canEdit=currentUser&&["admin","almacenista"].indexOf(currentUser.role)>=0;
+  var yo=currentUser&&(currentUser.nombre||currentUser.username)||"";
+  var est=MTTO_ESTADO[it.estado]||MTTO_ESTADO.programado,hoy=new Date();
+  var vencida=mtoEstadoDe(it,hoy.getMonth()+1,hoy.getFullYear())==="vencida";
+  var ts=CEX_TIPO_STYLE[it.tipo]||CEX_TIPO_STYLE.mantenimiento;
+  var dato=function(l,v){return v?h("div",{style:{display:"flex",gap:8,fontSize:13}},h("span",{style:{color:"var(--gray)",fontWeight:600,minWidth:62}},l),h("span",{style:{color:"var(--navy)",fontWeight:600}},v)):null;};
+  return h("div",{className:"overlay",onClick:onClose},
+    h("div",{className:"sheet",onClick:function(ev){ev.stopPropagation();},style:{maxWidth:480}},
+      h("div",{className:"sheet-handle"}),
+      h("div",{className:"sheet-title",style:{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap"}},it.codigo,
+        h("span",{className:"badge "+(vencida?"badge-red":est.cls),style:{textTransform:"none"}},vencida?"Vencida":est.label)),
+      h("div",{style:{padding:"12px 20px 26px",display:"flex",flexDirection:"column",gap:14}},
+        h("div",null,h("div",{style:{fontSize:15,fontWeight:700,color:"var(--navy)"}},it.instrumento||"—"),
+          h("div",{style:{fontSize:12,color:"var(--gray)",marginTop:3,fontWeight:600}},"Ubicación "+(it.ubicacion||"—")+" · F-MT-014")),
+        h("div",{style:{display:"flex",gap:8,flexWrap:"wrap"}},
+          h("span",{className:"badge",style:{background:ts.bg,color:ts.col}},CEX_TIPO[it.tipo]||it.tipo),
+          h("span",{className:"badge badge-blue"},MTTO_MESES[it.mes-1]+" "+it.anio),
+          it.frecuencia&&h("span",{className:"badge",style:{background:"var(--light)",color:"var(--navy)"}},CEX_FREQ[it.frecuencia]||it.frecuencia)),
+        h("div",{style:{display:"flex",flexDirection:"column",gap:5}},dato("Marca",it.marca),dato("Ubicación",it.ubicacion)),
+        it.estado==="ejecutado"&&h("div",{style:{background:"#F2FBF6",border:"1px solid #C6EBD6",borderRadius:12,padding:"11px 14px",fontSize:13}},
+          h("div",null,h("b",null,"Ejecutada:")," ",it.fecha_ejecucion||"—"),h("div",null,h("b",null,"Por:")," ",it.ejecutor||"—"),
+          it.observaciones&&h("div",{style:{marginTop:4,color:"#3c5a49"}},it.observaciones)),
+        it.estado==="reprogramado"&&h("div",{style:{background:"#FFF7EC",border:"1px solid #F5DDB8",borderRadius:12,padding:"11px 14px",fontSize:13}},
+          h("div",null,h("b",null,"Nuevo mes:")," ",it.mes_reprogramado?MTTO_MESES[it.mes_reprogramado-1]:"—"),it.observaciones&&h("div",{style:{marginTop:4,color:"#7a5a2e"}},it.observaciones)),
+        h("div",{style:{display:"flex",flexDirection:"column",gap:9}},
+          canEdit&&(it.estado==="programado"||it.estado==="reprogramado")&&h("button",{className:"ios-btn ios-btn-blue",disabled:guardando,style:{padding:"13px",fontSize:14},onClick:async function(){
+            setGuardando(true);var d=new Date();var r=await onUpdate({estado:"ejecutado",fecha_ejecucion:d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"),ejecutor:it.asignado_a||yo||null});
+            if(r&&r.ok)registrarHistorial("cex_ejecutada",it.codigo+" "+(it.instrumento||"")+" · "+(CEX_TIPO[it.tipo]||it.tipo)+" ("+MTTO_MESES[it.mes-1]+")",it.asignado_a||yo);setGuardando(false);}},guardando?"Guardando…":"✓ Marcar como ejecutada"),
+          canEdit&&it.estado==="programado"&&h("button",{className:"ios-btn",style:{padding:"13px",fontSize:14,background:"var(--light)",color:"var(--navy)"},onClick:function(){setModal("reprogramar");}},"↻ Reprogramar"),
+          canEdit&&it.estado==="ejecutado"&&h("button",{className:"ios-btn",style:{padding:"11px",fontSize:13,background:"transparent",color:"#C0001A"},onClick:function(){onUpdate({estado:it.mes_reprogramado?"reprogramado":"programado",fecha_ejecucion:null,ejecutor:null});}},"Revertir a programada"))),
+      modal==="reprogramar"&&h(MttoReprogramarModal,{ord:{mes:it.mes,equipo_codigo:it.codigo,equipo_desc:it.instrumento},onClose:function(){setModal(null);},onSave:async function(patch){await onUpdate(patch);setModal(null);}})));
+}
+function CexTab(props){
+  var anio=props.anio,usuarios=props.usuarios||[],currentUser=props.currentUser,canImport=props.canImport;
+  var h=React.createElement,S=React.useState;
+  var cache0=CEX_CACHE[anio],hoy=new Date(),hoyMes=hoy.getMonth()+1,hoyAnio=hoy.getFullYear();
+  var _l=S(cache0||[]),lista=_l[0],setLista=_l[1];
+  var _c=S(!cache0),cargando=_c[0],setCargando=_c[1];
+  var _e=S(null),errorCarga=_e[0],setErrorCarga=_e[1];
+  var _s=S(null),sel=_s[0],setSel=_s[1];
+  var _f=S(null),msg=_f[0],setMsg=_f[1];
+  var _p=S(null),previa=_p[0],setPrevia=_p[1];
+  var _i=S(false),importando=_i[0],setImportando=_i[1];
+  var _hi=S(true),historico=_hi[0],setHistorico=_hi[1];
+  var _bo=S(null),borrar=_bo[0],setBorrar=_bo[1];
+  var _bd=S(false),borrando=_bd[0],setBorrando=_bd[1];
+  var _cp=S(false),copiado=_cp[0],setCopiado=_cp[1];
+  var fileRef=React.useRef(null),api=React.useRef(null);
+  function flash(t,ok){setMsg({texto:t,ok:ok!==false});setTimeout(function(){setMsg(null);},4500);}
+  async function cargar(sil){if(!sil)setCargando(true);
+    try{var f=await cexCargarAnio(anio);CEX_CACHE[anio]=f;setLista(f);setErrorCarga(null);}catch(e){setErrorCarga(cexEsErrorTablaFaltante(e)?"tabla":((e&&e.message)||String(e)));}
+    setCargando(false);}
+  React.useEffect(function(){var c=CEX_CACHE[anio];setLista(c||[]);cargar(!!c);},[anio]);
+  function reemplazar(filas){setLista(function(prev){var m={};filas.forEach(function(o){m[o.id]=o;});var n=prev.map(function(o){return m[o.id]||o;});CEX_CACHE[anio]=n;return n;});}
+  async function actualizar(it,patch){
+    var r=await sb.from("mtto_cal_externa").update(patch).eq("id",it.id).select();
+    if(r.error){flash("Error: "+r.error.message,false);return {error:r.error.message};}
+    var upd=(r.data&&r.data[0])||Object.assign({},it,patch);reemplazar([upd]);setSel(upd);
+    if(patch.estado==="ejecutado")flash("Actividad ejecutada ✓");if(patch.estado==="reprogramado")flash("Actividad reprogramada ↻");
+    return {ok:true};
+  }
+  async function leerArchivo(ev){
+    var f=ev.target.files&&ev.target.files[0];ev.target.value="";if(!f)return;
+    await asegurarLibs(["XLSX"]);
+    try{var c=parseCronogramaCex(await f.arrayBuffer());c.archivo=f.name;
+      if(!c.actividades.length){flash("El archivo no trae actividades programadas (a, b o tt).",false);return;}
+      c.anioArchivo=c.anio;c.anio=anio;   // por defecto, al año que se está viendo (se puede cambiar en la ventana)
+      setHistorico(true);setPrevia(c);}
+    catch(e){flash((e&&e.message)||String(e),false);}
+  }
+  async function confirmarImport(){
+    setImportando(true);
+    try{var r=await cexImportar(previa,{historico:historico&&previa.anio===hoyAnio});var aI=previa.anio;
+      flash(r.insertadas?"Importadas "+r.insertadas+" actividades"+(r.historicas?" · "+r.historicas+" de meses anteriores como ejecutadas":"")+" ✓":"Ese cronograma ya estaba importado. Sin cambios.");
+      if(r.insertadas)registrarHistorial("cex_import","Import F-MT-014 calibraciones externas "+aI+" · "+r.insertadas+" actividades",currentUser&&(currentUser.nombre||currentUser.username));
+      setPrevia(null);if(aI===anio){if(api.current)api.current.irAMeses();await cargar(true);}else if(props.onCambiarAnio)props.onCambiarAnio(aI);}
+    catch(e){if(cexEsErrorTablaFaltante(e)){setPrevia(null);setErrorCarga("tabla");}else flash("Error al importar: "+((e&&e.message)||JSON.stringify(e)),false);}
+    setImportando(false);
+  }
+  function filasABorrar(){return borrar?lista.filter(function(o){return borrar.alcance==="anio"||o.mes===borrar.mes;}):[];}
+  async function confirmarBorrado(){
+    var b=borrar;if(!b)return;setBorrando(true);
+    try{var q=sb.from("mtto_cal_externa").delete({count:"exact"}).eq("anio",anio);if(b.alcance==="mes")q=q.eq("mes",b.mes);
+      var r=await q;if(r.error)throw r.error;var n=(r.count!=null)?r.count:filasABorrar().length;
+      registrarHistorial("cex_borrar","Borradas "+n+" actividades de calibraciones externas de "+(b.alcance==="mes"?b.mesNombre+" ":"todo el año ")+anio,currentUser&&(currentUser.nombre||currentUser.username));
+      setBorrar(null);if(api.current)api.current.irAMeses();await cargar(true);flash(n+" actividades borradas ✓");}
+    catch(e){flash("No se pudo borrar: "+((e&&e.message)||JSON.stringify(e)),false);}
+    setBorrando(false);
+  }
+  var campos={
+    titulo:function(o){return o.instrumento||o.codigo;},
+    subtitulo:function(o){return o.codigo+" · "+(CEX_TIPO[o.tipo]||o.tipo);},
+    codigo:function(o){return o.codigo;},
+    detalle:function(o){return CEX_TIPO[o.tipo]||"";},
+    frecuenciaTexto:function(o){return (CEX_TIPO[o.tipo]||"")+(o.frecuencia?" · "+(CEX_FREQ[o.frecuencia]||o.frecuencia):"");},
+    letra:function(o){return o.tipo==="calibracion"?"C":"V";},
+    estiloLetra:function(o){return CEX_TIPO_STYLE[o.tipo]||CEX_TIPO_STYLE.mantenimiento;},
+    grupo:function(o){return o.ubicacion?"Ubicación "+o.ubicacion:"Sin ubicación";},
+    busqueda:function(o){return [o.codigo,o.instrumento,o.ubicacion,o.marca,CEX_TIPO[o.tipo]].join(" ");}
+  };
+  var errorNode=errorCarga==="tabla"
+    ?h("div",{className:"mto-vacio"},h("b",null,"Falta crear la tabla de calibraciones externas"),"Copia este SQL, pégalo en Supabase (SQL Editor), ejecútalo y toca Reintentar.",
+        h("pre",{style:{textAlign:"left",background:"var(--lighter)",borderRadius:10,padding:"10px 12px",fontSize:11,maxHeight:220,overflow:"auto",whiteSpace:"pre-wrap",marginTop:10}},CEX_SQL),
+        h("div",{style:{marginTop:12,display:"flex",gap:8,justifyContent:"center",flexWrap:"wrap"}},
+          h("button",{type:"button",className:"mto-btn",onClick:function(){try{navigator.clipboard.writeText(CEX_SQL).then(function(){setCopiado(true);setTimeout(function(){setCopiado(false);},2500);});}catch(e){}}},copiado?"✓ Copiado":"📋 Copiar SQL"),
+          h("button",{type:"button",className:"mto-btn prim",onClick:function(){cargar(false);}},"↻ Reintentar")))
+    :errorCarga?h("div",{className:"mto-vacio",style:{color:"#C0001A"}},"No se pudieron cargar las actividades: "+errorCarga):null;
+  var vacio=h("div",{className:"mto-vacio"},h("b",null,"Aún no hay calibraciones externas en "+anio),canImport?"Sube el cronograma F-MT-014 con el botón “Importar F-MT-014”.":"Aún no se ha importado el cronograma de este año.");
+  var hayPasados=previa&&previa.anio===hoyAnio&&hoyMes>1;
+  var resumen=previa?(function(){var r={mantenimiento:0,calibracion:0,ejec:0,areas:{}};previa.actividades.forEach(function(a){r[a.tipo]++;if(a.ejecutada)r.ejec++;});return r;})():null;
+  return h("div",null,
+    msg&&h("div",{style:{position:"fixed",top:16,left:"50%",transform:"translateX(-50%)",zIndex:500,background:msg.ok?"var(--navy)":"#C0001A",color:"#fff",padding:"11px 18px",borderRadius:12,fontSize:13,fontWeight:600,maxWidth:"90vw"}},msg.texto),
+    h("input",{ref:fileRef,type:"file",accept:".xls,.xlsx,.xlsm",style:{display:"none"},onChange:leerArchivo}),
+    h(MtoModulo,{api:api,anio:anio,items:lista,usuarios:usuarios,currentUser:currentUser,cargando:cargando,errorNode:errorNode,vacio:vacio,
+      textos:{plural:"actividades",singular:"actividad",columna:"Instrumento",programadas:"Programadas",buscar:"Buscar código, instrumento, ubicación o marca…"},campos:campos,onAbrir:setSel,
+      renderAccionesMeses:function(){if(!canImport||cargando||errorCarga)return null;
+        return h(React.Fragment,null,h("button",{type:"button",className:"mto-btn"+(lista.length?"":" prim"),onClick:function(){fileRef.current&&fileRef.current.click();}},"⬆ Importar F-MT-014"),
+          lista.length>0&&h("button",{type:"button",className:"mto-btn peligro",onClick:function(){setBorrar({alcance:"anio"});}},"🗑 Borrar cronograma "+anio));},
+      renderAccionesLista:function(ctx){if(!canImport||!ctx.delMes.length)return null;
+        return h("button",{type:"button",className:"mto-btn peligro",onClick:function(){setBorrar({alcance:"mes",mes:ctx.mes,mesNombre:ctx.mesNombre});}},"🗑 Borrar "+ctx.mesNombre);}}),
+    sel&&h(CexSheet,{item:sel,currentUser:currentUser,onClose:function(){setSel(null);},onUpdate:function(patch){return actualizar(sel,patch);}}),
+    previa&&h("div",{className:"overlay",onClick:function(){if(!importando)setPrevia(null);}},
+      h("div",{className:"sheet",onClick:function(ev){ev.stopPropagation();},style:{maxWidth:520}},
+        h("div",{className:"sheet-handle"}),
+        h("div",{className:"sheet-title"},"Importar F-MT-014"),
+        h("div",{style:{padding:"12px 20px 26px",display:"flex",flexDirection:"column",gap:12,fontSize:13,color:"var(--navy)",lineHeight:1.5}},
+          h("label",{style:{display:"flex",alignItems:"center",gap:10,fontWeight:700}},"Cargar en el año",
+            h("select",{value:previa.anio,disabled:importando,onChange:function(ev){var v=parseInt(ev.target.value,10);setPrevia(Object.assign({},previa,{anio:v}));},style:{padding:"7px 10px",borderRadius:10,border:"1px solid var(--border)",fontFamily:"Montserrat,sans-serif",fontWeight:700,color:"var(--navy)"}},
+              Array.from(new Set([hoyAnio-1,hoyAnio,hoyAnio+1,previa.anioArchivo])).sort().map(function(y){return h("option",{key:y,value:y},y);}))),
+          previa.anioArchivo&&previa.anioArchivo!==previa.anio&&h("div",{style:{fontSize:12,color:"#8a6420",background:"#f8efdc",borderRadius:8,padding:"6px 10px"}},"El archivo dice "+previa.anioArchivo+", pero las mismas actividades se van a cargar en "+previa.anio+", en los mismos meses."),
+          h("div",{style:{background:"var(--lighter)",borderRadius:10,padding:"10px 12px"}},
+            h("div",{style:{fontWeight:700}},"🔬 "+previa.actividades.length+" actividades en el año"),
+            h("div",{style:{fontSize:12.5,color:"var(--gray)"}},resumen.mantenimiento+" mantenimientoes · "+resumen.calibracion+" calibraciones"+(resumen.ejec?" · "+resumen.ejec+" ya ejecutadas (con E en el cronograma)":"")),
+            
+            h("div",{style:{fontSize:11.5,color:"var(--gray)"}},previa.archivo)),
+          hayPasados&&h("label",{style:{display:"flex",gap:9,alignItems:"flex-start",fontSize:12.5,cursor:"pointer"}},
+            h("input",{type:"checkbox",checked:historico,style:{marginTop:3},onChange:function(ev){setHistorico(ev.target.checked);}}),
+            h("span",null,"Las de meses anteriores a ",h("b",null,MTTO_MESES[hoyMes-1])," se cargan como ",h("b",null,"ya ejecutadas")," (histórico).")),
+          h("div",{style:{fontSize:12.5,color:"var(--gray)"}},"Lo que ya esté importado no se repite."),
+          h("button",{className:"ios-btn ios-btn-blue",disabled:importando,onClick:confirmarImport,style:{padding:"13px",fontSize:14}},importando?"Importando…":"Importar "+previa.actividades.length+" actividades"),
+          h("button",{type:"button",disabled:importando,onClick:function(){setPrevia(null);},style:{background:"transparent",border:"none",color:"var(--gray)",fontFamily:"Montserrat,sans-serif",fontWeight:700,fontSize:13,cursor:"pointer",padding:"6px"}},"Cancelar, no importar")))),
+    borrar&&h(MtoBorrarModal,{alcance:borrar.alcance,mesNombre:borrar.mesNombre,anio:anio,filas:filasABorrar(),plural:"actividades",borrando:borrando,onConfirmar:confirmarBorrado,onCancelar:function(){setBorrar(null);}}));
+}
+
 
 // ── Administrador: plantilla del F-MAN-010 (igual que la del F-MAN-008) ──
 // ── Admin: espacio usado en la base de datos de Supabase (plan gratuito: 500 MB) ──────────────
@@ -17636,7 +17873,7 @@ nuevas.forEach(function(a,i){a.consecutivo=String(base+i+1).padStart(3,"0")+"-"+
   return true;
 }
 function updateOrden(_x8,_x9){return _updateOrden.apply(this,arguments);}// ── Derivados ──
-function _updateOrden(){_updateOrden=_asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee11(ord,patch){var r,upd;return _regenerator().w(function(_context11){while(1)switch(_context11.n){case 0:_context11.n=1;return (mttoOlvidar(),sb).from("mtto_ordenes").update(patch).eq("id",ord.id).select();case 1:r=_context11.v;if(!r.error){_context11.n=2;break;}flash("Error: "+r.error.message,false);return _context11.a(2,{error:r.error.message});case 2:upd=r.data&&r.data[0];setOrdenes(function(prev){return prev.map(function(o){return o.id===ord.id?upd||Object.assign({},o,patch):o;});});if(upd)setSelOrd(upd);if(patch.estado==="ejecutado"){flash("Orden ejecutada ✓");registrarHistorial("mtto_ejecutada",ord.equipo_codigo+" "+ord.equipo_desc+" ("+MTTO_MESES[ord.mes-1]+")",patch.ejecutor);}else if(patch.estado==="reprogramado"){flash("Orden reprogramada ↻");}else if(patch.estado==="rechazada"){flash("Orden rechazada ✕");}case 3:return _context11.a(2,{ok:true});}},_callee11);}));return _updateOrden.apply(this,arguments);}var esVencida=function esVencida(o){return o.estado==="programado"&&o.anio<=hoyAnio&&(o.anio<hoyAnio||o.mes<hoyMes);};var porMes=React.useMemo(function(){var arr=[];for(var m=1;m<=12;m++){var os=ordenes.filter(function(o){return o.mes===m;});arr.push({mes:m,total:os.length,ejec:os.filter(function(o){return o.estado==="ejecutado";}).length,venc:os.filter(esVencida).length,repr:os.filter(function(o){return o.estado==="reprogramado";}).length});}return arr;},[ordenes]);var delMes=React.useMemo(function(){var lista=ordenes.filter(function(o){return o.mes===mes;});if(filtroTec){lista=lista.filter(function(o){return(o.asignado_a||"")===filtroTec;});}if(busca.trim()){var b=busca.trim().toLowerCase();lista=lista.filter(function(o){return(o.equipo_codigo||"").toLowerCase().indexOf(b)>=0||(o.equipo_desc||"").toLowerCase().indexOf(b)>=0||(o.seccion||"").toLowerCase().indexOf(b)>=0;});}return lista;},[ordenes,mes,busca,filtroTec]);var secciones=React.useMemo(function(){var map={};delMes.forEach(function(o){var s=o.seccion||"SIN SECCIÓN";(map[s]=map[s]||[]).push(o);});return Object.keys(map).map(function(s){return{seccion:s,items:map[s]};});},[delMes]);var registroFiltrado=React.useMemo(function(){var lista=ordenes.slice();if(regMes){lista=lista.filter(function(o){return o.mes===parseInt(regMes,10);});}if(regEstado){if(regEstado==="vencida"){lista=lista.filter(esVencida);}else{lista=lista.filter(function(o){return o.estado===regEstado;});}}if(regBusca.trim()){var b=regBusca.trim().toLowerCase();lista=lista.filter(function(o){return(o.consecutivo||"").toLowerCase().indexOf(b)>=0||(o.equipo_codigo||"").toLowerCase().indexOf(b)>=0||(o.equipo_desc||"").toLowerCase().indexOf(b)>=0||(o.seccion||"").toLowerCase().indexOf(b)>=0;});}return lista.sort(function(a,b){return(a.consecutivo||"").localeCompare(b.consecutivo||"");});},[ordenes,regMes,regEstado,regBusca]);function fmtFecha(v){if(!v)return"—";try{var d=new Date(v);if(isNaN(d.getTime()))return String(v).slice(0,10);return d.toLocaleDateString("es-CO",{day:"2-digit",month:"2-digit",year:"numeric"});}catch(e){return String(v).slice(0,10);}}var totAnio=ordenes.length;var totEjec=ordenes.filter(function(o){return o.estado==="ejecutado";}).length;var totVenc=ordenes.filter(esVencida).length;return/*#__PURE__*/React.createElement("div",{style:{minHeight:"100vh",background:"var(--lighter)",paddingBottom:40}},/*#__PURE__*/React.createElement("style",null,"\n        .mtto-hdr{background:var(--navy);padding:calc(14px + env(safe-area-inset-top,0px)) 20px 14px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:60;box-shadow:0 2px 12px rgba(13,47,92,0.28);}\n        .mtto-hdr-back{background:rgba(255,255,255,0.12);border:none;border-radius:8px;color:#fff;cursor:pointer;padding:6px 10px;display:flex;align-items:center;gap:5px;font-family:Montserrat,sans-serif;font-weight:700;font-size:11px;flex-shrink:0;}\n        .mtto-hdr-logo{height:40px;width:auto;display:block;border-radius:10px;flex-shrink:0;}\n        .mtto-hdr-title{font-family:Montserrat,sans-serif;font-weight:800;font-size:14px;color:#fff;letter-spacing:0.3px;}\n        .mtto-hdr-sub{font-family:Montserrat,sans-serif;font-size:9px;color:rgba(255,255,255,0.45);letter-spacing:1.5px;text-transform:uppercase;margin-top:1px;}\n        .mtto-hdr-spacer{flex:1;}\n        .mtto-hdr-import{background:rgba(255,255,255,0.14);border:1px solid rgba(255,255,255,0.22);border-radius:8px;color:#fff;cursor:pointer;padding:7px 12px;display:flex;align-items:center;gap:6px;font-family:Montserrat,sans-serif;font-weight:700;font-size:11px;white-space:nowrap;flex-shrink:0;}\n@media (max-width:767px){\n  .mtto-hdr-import-label{display:none;}\n  .mtto-hdr-import{padding:9px 10px;}\n  .mtto-hdr-title{font-size:13px;}\n  .mtto-hdr-sub{font-size:8px;}\n}\n        .mtto-hdr-import:disabled{opacity:0.65;cursor:default;}\n        .mtto-toolbar{background:rgba(255,255,255,0.97);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom:2px solid var(--navy);padding:12px 20px 10px;position:sticky;top:calc(60px + env(safe-area-inset-top,0px));z-index:55;}\n      "),/*#__PURE__*/React.createElement("div",{className:"mtto-hdr"},onBack&&/*#__PURE__*/React.createElement("button",{className:"mtto-hdr-back",onClick:onBack},"\u2190 Suite"),/*#__PURE__*/React.createElement("img",{className:"mtto-hdr-logo",src:LOGO_SRC,alt:"Bussi\xE9"}),/*#__PURE__*/React.createElement("div",null,/*#__PURE__*/React.createElement("div",{className:"mtto-hdr-title"},"Mantenimientos"),/*#__PURE__*/React.createElement("div",{className:"mtto-hdr-sub"},"Bussi\xE9 \xB7 Preventivos")),/*#__PURE__*/React.createElement("div",{className:"mtto-hdr-spacer"}),canImport&&/*#__PURE__*/React.createElement(React.Fragment,null,/*#__PURE__*/React.createElement("input",{ref:fileRef,type:"file",accept:".xlsm,.xlsx",style:{display:"none"},onChange:handleImport}),null)),/*#__PURE__*/React.createElement("div",{className:"mtto-toolbar"},/*#__PURE__*/React.createElement("div",{style:{display:"flex",alignItems:"center",gap:12,flexWrap:"wrap"}},/*#__PURE__*/React.createElement("div",{style:{fontSize:11,color:"var(--gray)",fontWeight:700,textTransform:"uppercase",letterSpacing:0.8,fontFamily:"Montserrat,sans-serif",whiteSpace:"nowrap"}},({ordenes:"Cronograma preventivo \xB7 F-MAN-012",inspecciones:"Inspecciones locativas \xB7 F-MAN-009",agua:"Agua purificada \xB7 F-MAN-003 / F-MAN-023",volumetrico:"Material volumétrico \xB7 F-MT-016",registro:"Registro de \xF3rdenes e inspecciones",cumplimiento:"Cumplimiento del a\xF1o",cumplimiento1:"Cumplimiento del a\xF1o",admin:"Administraci\xF3n"})[tab]),/*#__PURE__*/React.createElement("select",{className:"ios-input",value:anio,style:{padding:"7px 10px",fontSize:13,fontWeight:700,width:"auto"},onChange:function onChange(ev){setAnio(parseInt(ev.target.value,10));}},[hoyAnio-1,hoyAnio,hoyAnio+1].map(function(a){return/*#__PURE__*/React.createElement("option",{key:a,value:a},a);})),/*#__PURE__*/React.createElement("div",{className:"mtto-tabs",style:{maxWidth:1040}},(canImport?[["ordenes","🔧 Mantenimiento\npreventivo de equipos"],["inspecciones","🧱 Inspecciones\nlocativas"],["agua","💧 Sistemas de agua\npurificada"],["volumetrico","🧪 Material\nvolumétrico"],["registro","🗂️ Registro"],["cumplimiento","✅ Cumplimiento"],["cumplimiento1","📊 Cumplimiento1"],["admin","⚙️ Admin"]]:[["ordenes","🔧 Mantenimiento\npreventivo de equipos"],["inspecciones","🧱 Inspecciones\nlocativas"],["agua","💧 Sistemas de agua\npurificada"],["volumetrico","🧪 Material\nvolumétrico"],["registro","🗂️ Registro"],["cumplimiento","✅ Cumplimiento"],["cumplimiento1","📊 Cumplimiento1"]]).map(function(tb){var _p=String(tb[1]).split(" "),_ic=_p.shift();return/*#__PURE__*/React.createElement("button",{key:tb[0],className:"mtto-tab-btn"+(tab===tb[0]?" active":""),onClick:function onClick(){setTab(tb[0]);}},React.createElement("span",{className:"mtto-tab-ic"},_ic),React.createElement("span",{className:"mtto-tab-tx"},_p.join(" ")));})),tab==="cumplimiento"&&/*#__PURE__*/React.createElement("div",{style:{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginLeft:"auto"}},/*#__PURE__*/React.createElement("button",{type:"button",onClick:function onClick(){ifr.current&&ifr.current.contentWindow&&ifr.current.contentWindow.deleteMonth&&ifr.current.contentWindow.deleteMonth();},style:{background:"#fff",color:"var(--navy)",border:"1px solid var(--border)",borderRadius:8,padding:"7px 12px",fontFamily:"Montserrat,sans-serif",fontWeight:700,fontSize:12,cursor:"pointer",whiteSpace:"nowrap"}},"🗑 Borrar mes"),/*#__PURE__*/React.createElement("button",{type:"button",onClick:function onClick(){ifr.current&&ifr.current.contentWindow&&ifr.current.contentWindow.exportReport&&ifr.current.contentWindow.exportReport();},style:{background:"#16a34a",color:"#fff",border:"none",borderRadius:8,padding:"7px 12px",fontFamily:"Montserrat,sans-serif",fontWeight:700,fontSize:12,cursor:"pointer",whiteSpace:"nowrap"}},"⬇ Exportar informe"),/*#__PURE__*/React.createElement("button",{type:"button",disabled:generandoPptx,onClick:function onClick(){abrirInformeSemanalApp();},style:{background:"#2d7dd2",color:"#fff",border:"none",borderRadius:8,padding:"7px 12px",fontFamily:"Montserrat,sans-serif",fontWeight:700,fontSize:12,cursor:generandoPptx?"default":"pointer",opacity:generandoPptx?0.7:1,whiteSpace:"nowrap"}},generandoPptx?"⏳ Generando…":"📊 Informe PPTX")))),flashMsg&&/*#__PURE__*/React.createElement("div",{style:{position:"fixed",top:16,left:"50%",transform:"translateX(-50%)",zIndex:500,background:flashMsg.ok?"var(--navy)":"#C0001A",color:"#fff",padding:"11px 20px",borderRadius:12,fontSize:13,fontWeight:600,boxShadow:"0 8px 30px rgba(0,0,0,0.25)",maxWidth:"90vw"}},flashMsg.msg),/*#__PURE__*/React.createElement("div",{className:"mto-pagina"},React.createElement("style",null,MTO_CSS),loading?/*#__PURE__*/React.createElement("div",{style:{textAlign:"center",padding:60,color:"var(--gray)",fontWeight:600}},"Cargando cronograma\u2026"):/*#__PURE__*/React.createElement(React.Fragment,null,tab==="ordenes"&&React.createElement(OrdenesTab,{anio:anio,ordenes:ordenes,usuarios:usuarios,currentUser:initialUser,canImport:canImport,importing:importing,loading:false,onImportClick:function(){fileRef.current&&fileRef.current.click();},onAbrir:function(o){setSelOrd(o);},onBulkAssign:bulkAsignarOrdenes,onReload:load,flash:flash}),tab==="inspecciones"&&React.createElement(InspeccionesTab,{anio:anio,usuarios:usuarios,currentUser:initialUser,canImport:canImport,onCambiarAnio:setAnio}),tab==="agua"&&React.createElement(AguaTab,{anio:anio,usuarios:usuarios,currentUser:initialUser,canImport:canImport,onCambiarAnio:setAnio}),tab==="volumetrico"&&React.createElement(VolTab,{anio:anio,usuarios:usuarios,currentUser:initialUser,canImport:canImport,onCambiarAnio:setAnio}),tab==="registro"&&React.createElement(RegistroTab,{anio:anio,ordenes:ordenes,usuarios:usuarios,currentUser:initialUser,onAbrirOrden:function(o){setSelOrd(o);}}),tab==="cumplimiento"&&React.createElement("div",{style:{minHeight:420,width:"100vw",position:"relative",left:"50%",right:"50%",marginLeft:"-50vw",marginRight:"-50vw"}},React.createElement("iframe",{ref:ifr,src:"seguimiento_cumplimiento.html?v=20261027a",title:"Cumplimiento Mantenimientos",style:{width:"100%",height:"calc(100vh - 210px)",minHeight:640,border:"none",display:"block",background:"#fff"}})),tab==="cumplimiento1"&&React.createElement("div",{style:{width:"100vw",position:"relative",left:"50%",right:"50%",marginLeft:"-50vw",marginRight:"-50vw"}},React.createElement(CumplimientoInterno,{anio:anio,currentUser:initialUser,onCambio:load})),tab==="admin"&&canImport&&React.createElement(MtoAdminSecciones,{anio:anio,ordenes:ordenes,usuarios:usuarios,currentUser:initialUser,onRecargar:load}))),selOrd&&/*#__PURE__*/React.createElement(MttoOrdenSheet,{ord:selOrd,currentUser:initialUser,usuarios:usuarios,onClose:function onClose(){setSelOrd(null);},onUpdate:function onUpdate(patch){return updateOrden(selOrd,patch);}}));}// ── Solicitudes de Mantenimiento — helpers de datos ──────────────────────────
+function _updateOrden(){_updateOrden=_asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee11(ord,patch){var r,upd;return _regenerator().w(function(_context11){while(1)switch(_context11.n){case 0:_context11.n=1;return (mttoOlvidar(),sb).from("mtto_ordenes").update(patch).eq("id",ord.id).select();case 1:r=_context11.v;if(!r.error){_context11.n=2;break;}flash("Error: "+r.error.message,false);return _context11.a(2,{error:r.error.message});case 2:upd=r.data&&r.data[0];setOrdenes(function(prev){return prev.map(function(o){return o.id===ord.id?upd||Object.assign({},o,patch):o;});});if(upd)setSelOrd(upd);if(patch.estado==="ejecutado"){flash("Orden ejecutada ✓");registrarHistorial("mtto_ejecutada",ord.equipo_codigo+" "+ord.equipo_desc+" ("+MTTO_MESES[ord.mes-1]+")",patch.ejecutor);}else if(patch.estado==="reprogramado"){flash("Orden reprogramada ↻");}else if(patch.estado==="rechazada"){flash("Orden rechazada ✕");}case 3:return _context11.a(2,{ok:true});}},_callee11);}));return _updateOrden.apply(this,arguments);}var esVencida=function esVencida(o){return o.estado==="programado"&&o.anio<=hoyAnio&&(o.anio<hoyAnio||o.mes<hoyMes);};var porMes=React.useMemo(function(){var arr=[];for(var m=1;m<=12;m++){var os=ordenes.filter(function(o){return o.mes===m;});arr.push({mes:m,total:os.length,ejec:os.filter(function(o){return o.estado==="ejecutado";}).length,venc:os.filter(esVencida).length,repr:os.filter(function(o){return o.estado==="reprogramado";}).length});}return arr;},[ordenes]);var delMes=React.useMemo(function(){var lista=ordenes.filter(function(o){return o.mes===mes;});if(filtroTec){lista=lista.filter(function(o){return(o.asignado_a||"")===filtroTec;});}if(busca.trim()){var b=busca.trim().toLowerCase();lista=lista.filter(function(o){return(o.equipo_codigo||"").toLowerCase().indexOf(b)>=0||(o.equipo_desc||"").toLowerCase().indexOf(b)>=0||(o.seccion||"").toLowerCase().indexOf(b)>=0;});}return lista;},[ordenes,mes,busca,filtroTec]);var secciones=React.useMemo(function(){var map={};delMes.forEach(function(o){var s=o.seccion||"SIN SECCIÓN";(map[s]=map[s]||[]).push(o);});return Object.keys(map).map(function(s){return{seccion:s,items:map[s]};});},[delMes]);var registroFiltrado=React.useMemo(function(){var lista=ordenes.slice();if(regMes){lista=lista.filter(function(o){return o.mes===parseInt(regMes,10);});}if(regEstado){if(regEstado==="vencida"){lista=lista.filter(esVencida);}else{lista=lista.filter(function(o){return o.estado===regEstado;});}}if(regBusca.trim()){var b=regBusca.trim().toLowerCase();lista=lista.filter(function(o){return(o.consecutivo||"").toLowerCase().indexOf(b)>=0||(o.equipo_codigo||"").toLowerCase().indexOf(b)>=0||(o.equipo_desc||"").toLowerCase().indexOf(b)>=0||(o.seccion||"").toLowerCase().indexOf(b)>=0;});}return lista.sort(function(a,b){return(a.consecutivo||"").localeCompare(b.consecutivo||"");});},[ordenes,regMes,regEstado,regBusca]);function fmtFecha(v){if(!v)return"—";try{var d=new Date(v);if(isNaN(d.getTime()))return String(v).slice(0,10);return d.toLocaleDateString("es-CO",{day:"2-digit",month:"2-digit",year:"numeric"});}catch(e){return String(v).slice(0,10);}}var totAnio=ordenes.length;var totEjec=ordenes.filter(function(o){return o.estado==="ejecutado";}).length;var totVenc=ordenes.filter(esVencida).length;return/*#__PURE__*/React.createElement("div",{style:{minHeight:"100vh",background:"var(--lighter)",paddingBottom:40}},/*#__PURE__*/React.createElement("style",null,"\n        .mtto-hdr{background:var(--navy);padding:calc(14px + env(safe-area-inset-top,0px)) 20px 14px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:60;box-shadow:0 2px 12px rgba(13,47,92,0.28);}\n        .mtto-hdr-back{background:rgba(255,255,255,0.12);border:none;border-radius:8px;color:#fff;cursor:pointer;padding:6px 10px;display:flex;align-items:center;gap:5px;font-family:Montserrat,sans-serif;font-weight:700;font-size:11px;flex-shrink:0;}\n        .mtto-hdr-logo{height:40px;width:auto;display:block;border-radius:10px;flex-shrink:0;}\n        .mtto-hdr-title{font-family:Montserrat,sans-serif;font-weight:800;font-size:14px;color:#fff;letter-spacing:0.3px;}\n        .mtto-hdr-sub{font-family:Montserrat,sans-serif;font-size:9px;color:rgba(255,255,255,0.45);letter-spacing:1.5px;text-transform:uppercase;margin-top:1px;}\n        .mtto-hdr-spacer{flex:1;}\n        .mtto-hdr-import{background:rgba(255,255,255,0.14);border:1px solid rgba(255,255,255,0.22);border-radius:8px;color:#fff;cursor:pointer;padding:7px 12px;display:flex;align-items:center;gap:6px;font-family:Montserrat,sans-serif;font-weight:700;font-size:11px;white-space:nowrap;flex-shrink:0;}\n@media (max-width:767px){\n  .mtto-hdr-import-label{display:none;}\n  .mtto-hdr-import{padding:9px 10px;}\n  .mtto-hdr-title{font-size:13px;}\n  .mtto-hdr-sub{font-size:8px;}\n}\n        .mtto-hdr-import:disabled{opacity:0.65;cursor:default;}\n        .mtto-toolbar{background:rgba(255,255,255,0.97);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom:2px solid var(--navy);padding:12px 20px 10px;position:sticky;top:calc(60px + env(safe-area-inset-top,0px));z-index:55;}\n      "),/*#__PURE__*/React.createElement("div",{className:"mtto-hdr"},onBack&&/*#__PURE__*/React.createElement("button",{className:"mtto-hdr-back",onClick:onBack},"\u2190 Suite"),/*#__PURE__*/React.createElement("img",{className:"mtto-hdr-logo",src:LOGO_SRC,alt:"Bussi\xE9"}),/*#__PURE__*/React.createElement("div",null,/*#__PURE__*/React.createElement("div",{className:"mtto-hdr-title"},"Mantenimientos"),/*#__PURE__*/React.createElement("div",{className:"mtto-hdr-sub"},"Bussi\xE9 \xB7 Preventivos")),/*#__PURE__*/React.createElement("div",{className:"mtto-hdr-spacer"}),canImport&&/*#__PURE__*/React.createElement(React.Fragment,null,/*#__PURE__*/React.createElement("input",{ref:fileRef,type:"file",accept:".xlsm,.xlsx",style:{display:"none"},onChange:handleImport}),null)),/*#__PURE__*/React.createElement("div",{className:"mtto-toolbar"},/*#__PURE__*/React.createElement("div",{style:{display:"flex",alignItems:"center",gap:12,flexWrap:"wrap"}},/*#__PURE__*/React.createElement("div",{style:{fontSize:11,color:"var(--gray)",fontWeight:700,textTransform:"uppercase",letterSpacing:0.8,fontFamily:"Montserrat,sans-serif",whiteSpace:"nowrap"}},({ordenes:"Cronograma preventivo \xB7 F-MAN-012",inspecciones:"Inspecciones locativas \xB7 F-MAN-009",agua:"Agua purificada \xB7 F-MAN-003 / F-MAN-023",volumetrico:"Material volumétrico \xB7 F-MT-016",calexterna:"Calibraciones externas \xB7 F-MT-014",registro:"Registro de \xF3rdenes e inspecciones",cumplimiento:"Cumplimiento del a\xF1o",cumplimiento1:"Cumplimiento del a\xF1o",admin:"Administraci\xF3n"})[tab]),/*#__PURE__*/React.createElement("select",{className:"ios-input",value:anio,style:{padding:"7px 10px",fontSize:13,fontWeight:700,width:"auto"},onChange:function onChange(ev){setAnio(parseInt(ev.target.value,10));}},[hoyAnio-1,hoyAnio,hoyAnio+1].map(function(a){return/*#__PURE__*/React.createElement("option",{key:a,value:a},a);})),/*#__PURE__*/React.createElement("div",{className:"mtto-tabs",style:{maxWidth:1200}},(canImport?[["ordenes","🔧 Mantenimiento\npreventivo de equipos"],["inspecciones","🧱 Inspecciones\nlocativas"],["agua","💧 Sistemas de agua\npurificada"],["volumetrico","🧪 Material\nvolumétrico"],["calexterna","🔬 Calibraciones\nexternas"],["registro","🗂️ Registro"],["cumplimiento","✅ Cumplimiento"],["cumplimiento1","📊 Cumplimiento1"],["admin","⚙️ Admin"]]:[["ordenes","🔧 Mantenimiento\npreventivo de equipos"],["inspecciones","🧱 Inspecciones\nlocativas"],["agua","💧 Sistemas de agua\npurificada"],["volumetrico","🧪 Material\nvolumétrico"],["calexterna","🔬 Calibraciones\nexternas"],["registro","🗂️ Registro"],["cumplimiento","✅ Cumplimiento"],["cumplimiento1","📊 Cumplimiento1"]]).map(function(tb){var _p=String(tb[1]).split(" "),_ic=_p.shift();return/*#__PURE__*/React.createElement("button",{key:tb[0],className:"mtto-tab-btn"+(tab===tb[0]?" active":""),onClick:function onClick(){setTab(tb[0]);}},React.createElement("span",{className:"mtto-tab-ic"},_ic),React.createElement("span",{className:"mtto-tab-tx"},_p.join(" ")));})),tab==="cumplimiento"&&/*#__PURE__*/React.createElement("div",{style:{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginLeft:"auto"}},/*#__PURE__*/React.createElement("button",{type:"button",onClick:function onClick(){ifr.current&&ifr.current.contentWindow&&ifr.current.contentWindow.deleteMonth&&ifr.current.contentWindow.deleteMonth();},style:{background:"#fff",color:"var(--navy)",border:"1px solid var(--border)",borderRadius:8,padding:"7px 12px",fontFamily:"Montserrat,sans-serif",fontWeight:700,fontSize:12,cursor:"pointer",whiteSpace:"nowrap"}},"🗑 Borrar mes"),/*#__PURE__*/React.createElement("button",{type:"button",onClick:function onClick(){ifr.current&&ifr.current.contentWindow&&ifr.current.contentWindow.exportReport&&ifr.current.contentWindow.exportReport();},style:{background:"#16a34a",color:"#fff",border:"none",borderRadius:8,padding:"7px 12px",fontFamily:"Montserrat,sans-serif",fontWeight:700,fontSize:12,cursor:"pointer",whiteSpace:"nowrap"}},"⬇ Exportar informe"),/*#__PURE__*/React.createElement("button",{type:"button",disabled:generandoPptx,onClick:function onClick(){abrirInformeSemanalApp();},style:{background:"#2d7dd2",color:"#fff",border:"none",borderRadius:8,padding:"7px 12px",fontFamily:"Montserrat,sans-serif",fontWeight:700,fontSize:12,cursor:generandoPptx?"default":"pointer",opacity:generandoPptx?0.7:1,whiteSpace:"nowrap"}},generandoPptx?"⏳ Generando…":"📊 Informe PPTX")))),flashMsg&&/*#__PURE__*/React.createElement("div",{style:{position:"fixed",top:16,left:"50%",transform:"translateX(-50%)",zIndex:500,background:flashMsg.ok?"var(--navy)":"#C0001A",color:"#fff",padding:"11px 20px",borderRadius:12,fontSize:13,fontWeight:600,boxShadow:"0 8px 30px rgba(0,0,0,0.25)",maxWidth:"90vw"}},flashMsg.msg),/*#__PURE__*/React.createElement("div",{className:"mto-pagina"},React.createElement("style",null,MTO_CSS),loading?/*#__PURE__*/React.createElement("div",{style:{textAlign:"center",padding:60,color:"var(--gray)",fontWeight:600}},"Cargando cronograma\u2026"):/*#__PURE__*/React.createElement(React.Fragment,null,tab==="ordenes"&&React.createElement(OrdenesTab,{anio:anio,ordenes:ordenes,usuarios:usuarios,currentUser:initialUser,canImport:canImport,importing:importing,loading:false,onImportClick:function(){fileRef.current&&fileRef.current.click();},onAbrir:function(o){setSelOrd(o);},onBulkAssign:bulkAsignarOrdenes,onReload:load,flash:flash}),tab==="inspecciones"&&React.createElement(InspeccionesTab,{anio:anio,usuarios:usuarios,currentUser:initialUser,canImport:canImport,onCambiarAnio:setAnio}),tab==="agua"&&React.createElement(AguaTab,{anio:anio,usuarios:usuarios,currentUser:initialUser,canImport:canImport,onCambiarAnio:setAnio}),tab==="volumetrico"&&React.createElement(VolTab,{anio:anio,usuarios:usuarios,currentUser:initialUser,canImport:canImport,onCambiarAnio:setAnio}),tab==="calexterna"&&React.createElement(CexTab,{anio:anio,usuarios:usuarios,currentUser:initialUser,canImport:canImport,onCambiarAnio:setAnio}),tab==="registro"&&React.createElement(RegistroTab,{anio:anio,ordenes:ordenes,usuarios:usuarios,currentUser:initialUser,onAbrirOrden:function(o){setSelOrd(o);}}),tab==="cumplimiento"&&React.createElement("div",{style:{minHeight:420,width:"100vw",position:"relative",left:"50%",right:"50%",marginLeft:"-50vw",marginRight:"-50vw"}},React.createElement("iframe",{ref:ifr,src:"seguimiento_cumplimiento.html?v=20261027a",title:"Cumplimiento Mantenimientos",style:{width:"100%",height:"calc(100vh - 210px)",minHeight:640,border:"none",display:"block",background:"#fff"}})),tab==="cumplimiento1"&&React.createElement("div",{style:{width:"100vw",position:"relative",left:"50%",right:"50%",marginLeft:"-50vw",marginRight:"-50vw"}},React.createElement(CumplimientoInterno,{anio:anio,currentUser:initialUser,onCambio:load})),tab==="admin"&&canImport&&React.createElement(MtoAdminSecciones,{anio:anio,ordenes:ordenes,usuarios:usuarios,currentUser:initialUser,onRecargar:load}))),selOrd&&/*#__PURE__*/React.createElement(MttoOrdenSheet,{ord:selOrd,currentUser:initialUser,usuarios:usuarios,onClose:function onClose(){setSelOrd(null);},onUpdate:function onUpdate(patch){return updateOrden(selOrd,patch);}}));}// ── Solicitudes de Mantenimiento — helpers de datos ──────────────────────────
 // Los equipos de producción vienen como "COD-ÁREA-N - NOMBRE" (ej: "EP-322-1 - ENVASADORA PPR").
 // El código de área es todo antes del último "-N". Con ese número final buscamos el
 // nombre real del área en AREAS_LOC ("NOMBRE (322)") para mostrar una etiqueta legible.
