@@ -1153,7 +1153,7 @@ html body .mtto-toolbar>div>div.mtto-tabs2.mtto-tabs2{order:10 !important;flex:1
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261202b";
+window.APP_BUILD = "20261202c";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -1918,14 +1918,14 @@ function LoginScreen(_ref2) {
               _context2.n = 4;
               break;
             }
-            setError("Supabase error: " + JSON.stringify(err));
+            setError("No se pudo conectar. Intenta de nuevo.");
             return _context2.a(2);
           case 4:
             if (!(!data || data.length === 0)) {
               _context2.n = 5;
               break;
             }
-            setError("No se encontró usuario activo. Datos: " + JSON.stringify(data));
+            setError("Usuario o contraseña incorrectos.");
             return _context2.a(2);
           case 5:
             user = data.find(function (u) {
@@ -1935,9 +1935,7 @@ function LoginScreen(_ref2) {
               _context2.n = 6;
               break;
             }
-            setError("Contraseña no coincide. Usuarios encontrados: " + data.map(function (u) {
-              return u.username + "(pw:" + u.password + ")";
-            }).join(","));
+            setError("Usuario o contraseña incorrectos.");
             return _context2.a(2);
           case 6:
             onLogin(user);
@@ -20309,10 +20307,26 @@ function SolAsignacion(p){
     onRechazar:(sol.asignado_a||sol.estado==="asignada"||sol.estado==="cerrada")?null:function(motivo,meta){return p.onRechazar(sol,motivo,meta);}}));
 }
 
-function RootApp(){var s=React.useState(null);var mod=s[0];var setMod=s[1];var u=React.useState(null);var rootUser=u[0];var setRootUser=u[1];window.__currentUser=rootUser;React.useEffect(function(){if(mod){window.history.pushState({bussie:"module",mod:mod},"");var handler=function handler(e){setMod(null);window.history.pushState({bussie:"suite"},"");};window.addEventListener("popstate",handler);return function(){window.removeEventListener("popstate",handler);};}else{if(!window.history.state||!window.history.state.bussie){window.history.replaceState({bussie:"suite"},"");}}},[mod]);var modOk=!!mod&&accModuloPermitido(rootUser,mod);
+// Sesión recordada en este dispositivo: solo el usuario y la fecha (nunca la contraseña). Dura 30 días o hasta "Cerrar sesión".
+var SESION_KEY="bussie_sesion";
+function sesionLeer(){try{var v=JSON.parse(localStorage.getItem(SESION_KEY)||"null");if(v&&v.username&&Date.now()-(v.ts||0)<30*864e5)return v;}catch(e){}return null;}
+function sesionGuardar(user){try{localStorage.setItem(SESION_KEY,JSON.stringify({username:user.username,ts:Date.now()}));}catch(e){}}
+function sesionBorrar(){try{localStorage.removeItem(SESION_KEY);}catch(e){}}
+function RootApp(){var s=React.useState(null);var mod=s[0];var setMod=s[1];var u=React.useState(null);var rootUser=u[0];var setRootUser=u[1];window.__currentUser=rootUser;
+var rs=React.useState(function(){return !!sesionLeer();});var restaurando=rs[0];var setRestaurando=rs[1];
+React.useEffect(function(){var ses=sesionLeer();if(!ses){setRestaurando(false);return;}
+  var vivo=true,intentos=0;
+  (function pedir(){sb.from("usuarios").select("*").eq("username",ses.username).eq("activo",true).limit(1).then(function(r){
+    if(!vivo)return;
+    if(r.error){if(++intentos<3){setTimeout(pedir,800*intentos);return;}setRestaurando(false);return;}   // sin conexión: se reintenta antes de rendirse
+    var usr=r.data&&r.data[0];if(usr){sesionGuardar(usr);setRootUser(usr);}else sesionBorrar();
+    setRestaurando(false);});})();
+  return function(){vivo=false;};},[]);React.useEffect(function(){if(mod){window.history.pushState({bussie:"module",mod:mod},"");var handler=function handler(e){setMod(null);window.history.pushState({bussie:"suite"},"");};window.addEventListener("popstate",handler);return function(){window.removeEventListener("popstate",handler);};}else{if(!window.history.state||!window.history.state.bussie){window.history.replaceState({bussie:"suite"},"");}}},[mod]);var modOk=!!mod&&accModuloPermitido(rootUser,mod);
 React.useEffect(function(){if(mod&&rootUser&&!modOk)setMod(null);},[mod,modOk,rootUser]);
 var userMod=React.useMemo(function(){if(!rootUser)return rootUser;var mapa={almacen:"almacen",bitacora:"bitacora",mantenimientos:"mantenimientos",solicitudes_metrologia:"solicitudes"};return mapa[mod]?accUsuarioParaModulo(rootUser,mapa[mod]):rootUser;},[rootUser,mod]);
-var lk=React.useRef(0);if(!rootUser)return/*#__PURE__*/React.createElement(LoginScreen,{key:lk.current,onLogin:function onLogin(user){setMod(null);setRootUser(user);}});if(!modOk)return/*#__PURE__*/React.createElement(SuiteSelector,{onSelect:setMod,currentUser:rootUser,onLogout:function onLogout(){lk.current++;setRootUser(null);setMod(null);}});function handleLogout(){lk.current++;setRootUser(null);setMod(null);}if(mod==="almacen")return/*#__PURE__*/React.createElement(AlmacenApp,{onBack:function onBack(){setMod(null);},initialUser:userMod});if(mod==="bitacora")return/*#__PURE__*/React.createElement(BitacoraApp,{onBack:function onBack(){setMod(null);},initialUser:userMod});if(mod==="mantenimientos")return/*#__PURE__*/React.createElement(MantenimientosApp,{onBack:function onBack(){setMod(null);},initialUser:userMod});if(mod==="solicitudes_metrologia")return/*#__PURE__*/React.createElement(SolicitudesMetrologiaApp,{onBack:function onBack(){setMod(null);},initialUser:userMod});if(mod==="usuarios_accesos")return/*#__PURE__*/React.createElement(UsuariosModuloApp,{onBack:function onBack(){setMod(null);},initialUser:rootUser});if(mod==="indicadores")return/*#__PURE__*/React.createElement(IndicadoresApp,{onBack:function onBack(){setMod(null);},initialUser:rootUser});return null;}ReactDOM.render(React.createElement(RootApp),document.getElementById("root"));// ── Swipe-down global para cerrar cualquier .sheet ───────────────────────────
+var lk=React.useRef(0);
+if(!rootUser&&restaurando)return React.createElement("div",{style:{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",background:"linear-gradient(135deg,#0D2F5C 0%,#1a4a82 55%,#2d7dd2 100%)",color:"#fff",fontFamily:"Montserrat,sans-serif",fontWeight:700,fontSize:14}},"Entrando…");
+if(!rootUser)return/*#__PURE__*/React.createElement(LoginScreen,{key:lk.current,onLogin:function onLogin(user){sesionGuardar(user);setMod(null);setRootUser(user);}});if(!modOk)return/*#__PURE__*/React.createElement(SuiteSelector,{onSelect:setMod,currentUser:rootUser,onLogout:function onLogout(){sesionBorrar();lk.current++;setRootUser(null);setMod(null);}});function handleLogout(){sesionBorrar();lk.current++;setRootUser(null);setMod(null);}if(mod==="almacen")return/*#__PURE__*/React.createElement(AlmacenApp,{onBack:function onBack(){setMod(null);},initialUser:userMod});if(mod==="bitacora")return/*#__PURE__*/React.createElement(BitacoraApp,{onBack:function onBack(){setMod(null);},initialUser:userMod});if(mod==="mantenimientos")return/*#__PURE__*/React.createElement(MantenimientosApp,{onBack:function onBack(){setMod(null);},initialUser:userMod});if(mod==="solicitudes_metrologia")return/*#__PURE__*/React.createElement(SolicitudesMetrologiaApp,{onBack:function onBack(){setMod(null);},initialUser:userMod});if(mod==="usuarios_accesos")return/*#__PURE__*/React.createElement(UsuariosModuloApp,{onBack:function onBack(){setMod(null);},initialUser:rootUser});if(mod==="indicadores")return/*#__PURE__*/React.createElement(IndicadoresApp,{onBack:function onBack(){setMod(null);},initialUser:rootUser});return null;}ReactDOM.render(React.createElement(RootApp),document.getElementById("root"));// ── Swipe-down global para cerrar cualquier .sheet ───────────────────────────
 (function(){var sheet=null,startY=0,startScrollTop=0;document.addEventListener("touchstart",function(e){var el=e.target.closest(".sheet");if(!el)return;sheet=el;startY=e.touches[0].clientY;startScrollTop=el.scrollTop;},{passive:true});document.addEventListener("touchmove",function(e){if(!sheet||startScrollTop>0)return;var dy=e.touches[0].clientY-startY;if(dy>0){sheet.style.transform="translateY("+Math.min(dy*0.5,120)+"px)";sheet.style.transition="none";}},{passive:true});document.addEventListener("touchend",function(e){if(!sheet)return;var dy=e.changedTouches[0].clientY-startY;if(dy>80&&startScrollTop===0){sheet.style.transform="translateY(110%)";sheet.style.transition="transform 0.28s cubic-bezier(0.32,0.72,0,1)";var overlay=sheet.closest(".overlay")||sheet.parentElement;setTimeout(function(){if(overlay)overlay.click();sheet.style.transform="";sheet.style.transition="";sheet=null;},260);}else{sheet.style.transform="";sheet.style.transition="transform 0.2s ease";sheet=null;}},{passive:true});})();</script>
 <div id="bussie-chat-root"></div>
 <style>
