@@ -1138,7 +1138,7 @@ input,select,textarea,button{font-family:inherit;outline:none;}
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261201j";
+window.APP_BUILD = "20261201k";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 function asegurarLibs(nombres) {
   return new Promise(function (res) {
@@ -18247,13 +18247,18 @@ function IndSolicitudes(p){
     !mes&&h(IndCaja,{titulo:"Mes a mes",sub:hv?hv.m+": "+hv.t+" recibidas · "+hv.c+" cerradas · "+(hv.t-hv.c-hv.r)+" sin cerrar"+(hv.r?" · "+hv.r+" rechazadas":""):"Pasa el cursor o toca un mes para ver el detalle."},
       h("div",{style:{display:"flex",alignItems:"flex-end",gap:8,height:170,borderBottom:"1px solid #eef2f7"},onMouseLeave:function(){setHover(null);}},porMes.map(function(q,i){
         var alto=function(n){return listo?Math.round(n/maxM*140):0;};
+        // cada parte de la barra lleva su número si cabe (ej. 8 sin cerrar sobre 7 cerradas)
+        var segmento=function(n,color,arriba){var hpx=alto(n);
+          return h("div",{style:{height:hpx+"px",background:color,borderRadius:arriba?"6px 6px 0 0":0,transition:"height .7s ease",display:"flex",alignItems:"center",justifyContent:"center",overflow:"hidden",color:color==="#cbd5e1"?"#334155":"#fff",fontSize:11,fontWeight:800}},n&&hpx>=15?n:"");};
         return h("div",{key:i,onMouseEnter:function(){setHover(i);},onClick:function(){setMes(i+1);},style:{flex:1,height:"100%",display:"flex",flexDirection:"column",justifyContent:"flex-end",alignItems:"center",cursor:"pointer",opacity:hover==null||hover===i?1:.45,transition:"opacity .2s"}},
           h("div",{style:{fontSize:11,fontWeight:800,color:"#0D2F5C",marginBottom:3}},q.t||""),
-          h("div",{style:{width:"62%",maxWidth:36,display:"flex",flexDirection:"column",justifyContent:"flex-end"}},
-            h("div",{style:{height:alto(q.t-q.c-q.r)+"px",background:"#f59e0b",borderRadius:"6px 6px 0 0",transition:"height .7s ease"}}),
-            h("div",{style:{height:alto(q.r)+"px",background:"#cbd5e1",transition:"height .7s ease"}}),
-            h("div",{style:{height:alto(q.c)+"px",background:"#16a34a",borderRadius:q.t===q.c?"6px 6px 0 0":0,transition:"height .7s ease"}})));})),
-      h("div",{style:{display:"flex",gap:8,marginTop:6}},porMes.map(function(q,i){return h("div",{key:i,style:{flex:1,textAlign:"center",fontSize:11,fontWeight:700,color:hover===i?"#0D2F5C":"#94a3b8"}},q.m.slice(0,3));}))),
+          h("div",{style:{width:"70%",maxWidth:40,display:"flex",flexDirection:"column",justifyContent:"flex-end"}},
+            segmento(q.t-q.c-q.r,"#f59e0b",true),
+            segmento(q.r,"#cbd5e1",q.c===0&&q.t===q.r),
+            segmento(q.c,"#16a34a",q.t===q.c)));})),
+      h("div",{style:{display:"flex",gap:8,marginTop:6}},porMes.map(function(q,i){return h("div",{key:i,style:{flex:1,textAlign:"center",fontSize:11,fontWeight:700,color:hover===i?"#0D2F5C":"#94a3b8"}},q.m.slice(0,3));})),
+      h("div",{style:{display:"flex",gap:16,flexWrap:"wrap",marginTop:10,fontSize:12,color:"#334155"}},[["#16a34a","Cerradas"],["#f59e0b","Sin cerrar (abiertas o asignadas)"],["#cbd5e1","Rechazadas"]].map(function(x,i){
+        return h("span",{key:i,style:{display:"inline-flex",alignItems:"center",gap:6}},h("span",{style:{width:11,height:11,borderRadius:3,background:x[0]}}),x[1]);}))),
     h("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(300px,1fr))",gap:16}},
       // ── técnicos (clic = filtrar)
       h(IndCaja,{titulo:"Técnicos",sub:"Cerradas de las asignadas. Toca uno para filtrar todo por esa persona.",style:{marginBottom:0}},
