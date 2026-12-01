@@ -1138,7 +1138,7 @@ input,select,textarea,button{font-family:inherit;outline:none;}
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261201e";
+window.APP_BUILD = "20261201f";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 function asegurarLibs(nombres) {
   return new Promise(function (res) {
@@ -18223,41 +18223,83 @@ function IndSolicitudes(p){
     h(IndCaja,{titulo:"¿Cuánto llevan esperando las que siguen abiertas?",sub:"Hoy hay "+abiertas.length+" solicitudes sin cerrar (de cualquier fecha)."},
       edad.map(function(b,i){return h(IndBarra,{key:i,label:b.t,pct:abiertas.length?Math.round(b.n/abiertas.length*100):0,color:["#16a34a","#d97706","#ea580c","#dc2626"][i],valor:b.n});})));
 }
-// ── Bitácora por turnos ──
+// ── Bitácora por turnos: por persona, día por día y por semana ──
+function indRango(rango){
+  var hoy=new Date(),d0,d1=new Date(hoy);
+  var lunes=function(d){var x=new Date(d);x.setDate(x.getDate()-((x.getDay()+6)%7));return x;};
+  if(rango==="hoy")d0=new Date(hoy);
+  else if(rango==="ayer"){d0=new Date(hoy);d0.setDate(d0.getDate()-1);d1=new Date(d0);}
+  else if(rango==="semana")d0=lunes(hoy);
+  else if(rango==="semana_ant"){d0=lunes(hoy);d0.setDate(d0.getDate()-7);d1=new Date(d0);d1.setDate(d1.getDate()+6);}
+  else if(rango==="mes")d0=new Date(hoy.getFullYear(),hoy.getMonth(),1);
+  else {d0=new Date(hoy.getFullYear(),hoy.getMonth()-1,1);d1=new Date(hoy.getFullYear(),hoy.getMonth(),0);}
+  return {desde:indISO(d0),hasta:indISO(d1)};
+}
+var IND_RANGOS=[{v:"hoy",t:"Hoy"},{v:"ayer",t:"Ayer"},{v:"semana",t:"Esta semana"},{v:"semana_ant",t:"Semana anterior"},{v:"mes",t:"Este mes"},{v:"anterior",t:"Mes anterior"}];
+var IND_DIAS=["Dom","Lun","Mar","Mié","Jue","Vie","Sáb"];
+function indFechaCorta(iso){var p=iso.split("-");var d=new Date(+p[0],+p[1]-1,+p[2]);return IND_DIAS[d.getDay()]+" "+p[2]+"/"+p[1];}
+function indTextoRango(r){return {hoy:"hoy",ayer:"ayer",semana:"esta semana",semana_ant:"la semana anterior",mes:"este mes",anterior:"el mes anterior"}[r]||"el periodo";}
 function IndBitacora(p){
   var h=React.createElement,S=React.useState;
-  var _r=S("mes"),rango=_r[0],setRango=_r[1];
-  var _s=S(null),sel=_s[0],setSel=_s[1];
-  var hoy=new Date(),anioR=hoy.getFullYear();
-  var x=useIndDatos(anioR);if(!x.d)return h(IndCargando,{error:x.error});var d=x.d;
-  var desde,hasta=indISO(hoy);
-  if(rango==="hoy")desde=hasta;
-  else if(rango==="ayer"){var a=new Date(hoy);a.setDate(a.getDate()-1);desde=hasta=indISO(a);}
-  else if(rango==="semana"){var l=new Date(hoy);l.setDate(l.getDate()-((l.getDay()+6)%7));desde=indISO(l);}
-  else if(rango==="mes")desde=indISO(new Date(hoy.getFullYear(),hoy.getMonth(),1));
-  else {var m=new Date(hoy.getFullYear(),hoy.getMonth()-1,1);desde=indISO(m);hasta=indISO(new Date(hoy.getFullYear(),hoy.getMonth(),0));}
-  var tur=indTurnos(d.bit,desde,hasta);
-  var porTec={};tur.forEach(function(t){var q=porTec[t.tec]=porTec[t.tec]||{turnos:0,mT:0,mR:0,lista:[]};q.turnos++;q.mT+=t.minTurno||0;q.mR+=t.minRep;q.lista.push(t);});
-  var tecs=Object.keys(porTec).sort(function(a,b){var A=porTec[a],B=porTec[b];return (B.mT?B.mR/B.mT:0)-(A.mT?A.mR/A.mT:0);});
-  var mT=tur.reduce(function(a,t){return a+(t.minTurno||0);},0),mR=tur.reduce(function(a,t){return a+(t.minTurno?t.minRep:0);},0),pc=mT?Math.round(mR/mT*100):null;
+  var _r=S("semana"),rango=_r[0],setRango=_r[1];
+  var _p=S(""),persona=_p[0],setPersona=_p[1];
+  var x=useIndDatos(new Date().getFullYear());if(!x.d)return h(IndCargando,{error:x.error});var d=x.d;
+  var rg=indRango(rango);
+  var tur=indTurnos(d.bit,rg.desde,rg.hasta).filter(function(t){return t.minTurno;});
+  var personas=Array.from(new Set(indTurnos(d.bit,"0000","9999").map(function(t){return t.tec;}))).sort(function(a,b){return a.localeCompare(b,"es");});
   var yo=p.currentUser&&indNombreTec(p.currentUser.nombre||p.currentUser.username);
-  var det=sel&&porTec[sel];
-  return h("div",null,
-    h(IndFiltros,null,h(IndSelect,{label:"Periodo",opciones:[{v:"hoy",t:"Hoy"},{v:"ayer",t:"Ayer"},{v:"semana",t:"Esta semana"},{v:"mes",t:"Este mes"},{v:"anterior",t:"Mes anterior"}],valor:rango,onChange:function(v){setRango(v);setSel(null);}})),
-    h(IndLeyenda,null),
+  var filtros=h(IndFiltros,null,
+    h(IndSelect,{label:"Persona",opciones:[{v:"",t:"Todas las personas"}].concat(personas.map(function(n){return {v:n,t:n+(n===yo?" (yo)":"")};})),valor:persona,onChange:setPersona}),
+    h(IndSelect,{label:"Periodo",opciones:IND_RANGOS,valor:rango,onChange:setRango}));
+  var nota=h("div",{style:{fontSize:11.5,color:"#64748b",lineHeight:1.5}},"Las horas que debían ser salen del horario de cada turno reportado (Turno A 6:00-14:00 = 8 h). Lo reportado es la suma de las actividades con hora de inicio y fin, sin contar dos veces las que se cruzan. Si un día no hay reporte, ese día no suma horas esperadas porque la app no sabe si la persona trabajó.");
+
+  // ── Todas las personas
+  if(!persona){
+    var porTec={};tur.forEach(function(t){var q=porTec[t.tec]=porTec[t.tec]||{dias:{},mT:0,mR:0};q.dias[t.fecha]=1;q.mT+=t.minTurno;q.mR+=t.minRep;});
+    var tecs=Object.keys(porTec).sort(function(a,b){var A=porTec[a],B=porTec[b];return (A.mR/A.mT)-(B.mR/B.mT);});
+    var mT=tur.reduce(function(a,t){return a+t.minTurno;},0),mR=tur.reduce(function(a,t){return a+t.minRep;},0),pc=mT?Math.round(mR/mT*100):null;
+    return h("div",null,filtros,h(IndLeyenda,null),
+      h("div",{style:{display:"flex",gap:14,flexWrap:"wrap",marginBottom:16}},
+        h(IndKpi,{label:"Tiempo reportado del equipo",pct:pc,det:"En "+indTextoRango(rango)+" debieron ser "+indHoras(mT)+" de turno y se reportaron "+indHoras(mR)+"."})),
+      h(IndCaja,{titulo:"Cada persona en "+indTextoRango(rango),sub:"Debió · reportó. Primero quienes menos reportaron. Toca a alguien para ver su detalle día por día."},
+        tecs.length?tecs.map(function(k){var q=porTec[k],pp=Math.round(q.mR/q.mT*100),nd=Object.keys(q.dias).length;
+          return h(IndBarra,{key:k,label:(k===yo?"★ ":"")+k,pct:pp,onClick:function(){setPersona(k);},
+            valor:"debió "+indHoras(q.mT)+" · reportó "+indHoras(q.mR)+" · "+pp+" % ("+nd+" día"+(nd===1?"":"s")+")"});})
+          :h("div",{style:{fontSize:12.5,color:"#64748b"}},"No hay reportes de turno en "+indTextoRango(rango)+".")),
+      nota);
+  }
+
+  // ── Una persona: día por día, agrupado por semana
+  var mias=tur.filter(function(t){return t.tec===persona;});
+  var porDia={};mias.forEach(function(t){var q=porDia[t.fecha]=porDia[t.fecha]||{mT:0,mR:0,turnos:[],n:0};q.mT+=t.minTurno;q.mR+=t.minRep;q.n+=t.n;q.turnos.push(String(t.turno).replace(/\s*\(.*\)/,"")+" ("+indHoras(t.minTurno)+")");});
+  var fechas=[];for(var f=new Date(rg.desde+"T12:00:00");indISO(f)<=rg.hasta;f.setDate(f.getDate()+1))fechas.push(indISO(f));
+  fechas.reverse();
+  var semanas=[],actual=null;
+  fechas.forEach(function(fe){
+    var dt=new Date(fe+"T12:00:00"),lun=new Date(dt);lun.setDate(lun.getDate()-((lun.getDay()+6)%7));var k=indISO(lun);
+    if(!actual||actual.k!==k){actual={k:k,dias:[]};semanas.push(actual);}
+    actual.dias.push(fe);
+  });
+  var mT=mias.reduce(function(a,t){return a+t.minTurno;},0),mR=mias.reduce(function(a,t){return a+t.minRep;},0),pc=mT?Math.round(mR/mT*100):null;
+  var conReporte=Object.keys(porDia).length;
+  var filaDia=function(fe){var q=porDia[fe];
+    if(!q)return h("div",{key:fe,style:{display:"flex",justifyContent:"space-between",padding:"9px 0",borderBottom:"1px solid #f1f4f8",fontSize:13}},
+      h("span",{style:{fontWeight:700,color:"#94a3b8"}},indFechaCorta(fe)),h("span",{style:{color:"#94a3b8"}},"Sin reporte"));
+    var pp=Math.round(q.mR/q.mT*100);
+    return h(IndBarra,{key:fe,label:indFechaCorta(fe)+" · "+q.turnos.join(" + "),pct:pp,valor:"debió "+indHoras(q.mT)+" · reportó "+indHoras(q.mR)+" · "+pp+" %"});};
+  return h("div",null,filtros,h(IndLeyenda,null),
     h("div",{style:{display:"flex",gap:14,flexWrap:"wrap",marginBottom:16}},
-      h(IndKpi,{label:"Tiempo reportado",pct:pc,det:"De "+indHoras(mT)+" de turno, quedaron registradas "+indHoras(mR)+" en actividades."}),
-      h(IndKpi,{label:"Turnos con reporte",icono:"📓",valor:tur.length,det:"de "+tecs.length+" persona"+(tecs.length===1?"":"s")+"."})),
-    h(IndCaja,{titulo:"¿Cuánto de su turno reportó cada persona?",sub:"Horas con actividades frente a las horas de sus turnos. Toca a alguien para ver turno por turno."},
-      tecs.length?tecs.map(function(k){var q=porTec[k],pp=q.mT?Math.round(q.mR/q.mT*100):null;
-        return h(IndBarra,{key:k,label:(k===yo?"★ ":"")+k,pct:pp||0,anchoValor:170,onClick:function(){setSel(sel===k?null:k);},
-          valor:indHoras(q.mR)+" de "+indHoras(q.mT)+(pp==null?"":" · "+pp+" %")});})
-        :h("div",{style:{fontSize:12.5,color:"var(--gray)"}},"No hay reportes de turno en este periodo.")),
-    det&&h(IndCaja,{titulo:sel+" · cada turno",sub:det.turnos+" turnos · "+indHoras(det.mR)+" reportadas de "+indHoras(det.mT)},
-      det.lista.slice().sort(function(a,b){return b.fecha.localeCompare(a.fecha);}).map(function(t,i){var pp=t.minTurno?Math.round(t.minRep/t.minTurno*100):null;
-        return h(IndBarra,{key:i,label:t.fecha.split("-").reverse().join("/")+" · "+String(t.turno).replace(/\s*\(.*\)/,""),anchoLabel:190,anchoValor:200,pct:pp||0,
-          valor:indHoras(t.minRep)+" de "+indHoras(t.minTurno)+" · "+t.n+" actividades"});})),
-    h("div",{style:{fontSize:11.5,color:"var(--gray)",lineHeight:1.5}},"Cómo se calcula: la duración del turno sale de su horario (ej. Turno A 6:00-14:00 = 8 h) y el tiempo reportado es la suma de las horas de inicio y fin de cada actividad del reporte, sin contar dos veces las que se cruzan. Los reportes movidos al Archivo de la Bitácora no se incluyen."));
+      h(IndKpi,{label:persona,pct:pc,det:"En "+indTextoRango(rango)+" debieron ser "+indHoras(mT)+" ("+conReporte+" día"+(conReporte===1?"":"s")+" con turno) y reportó "+indHoras(mR)+"."})),
+    semanas.map(function(sem){
+      var dT=sem.dias.reduce(function(a,fe){return a+(porDia[fe]?porDia[fe].mT:0);},0),dR=sem.dias.reduce(function(a,fe){return a+(porDia[fe]?porDia[fe].mR:0);},0);
+      var ini=sem.dias[sem.dias.length-1],fin=sem.dias[0];
+      var pS=dT?Math.round(dR/dT*100):null,ver=indVeredicto(pS);
+      return h(IndCaja,{key:sem.k,titulo:"Semana del "+ini.slice(8)+"/"+ini.slice(5,7)+" al "+fin.slice(8)+"/"+fin.slice(5,7),
+        sub:dT?"Debieron ser "+indHoras(dT)+" y reportó "+indHoras(dR)+" ("+pS+" %).":"Sin turnos reportados esta semana."},
+        dT?h("div",{style:{marginTop:-6,marginBottom:8}},h("span",{style:{fontSize:11,fontWeight:800,color:ver.c,background:ver.bg,borderRadius:20,padding:"2px 10px"}},ver.t)):null,
+        sem.dias.map(filaDia));
+    }),
+    nota);
 }
 function IndicadoresV2(p){
   var h=React.createElement,S=React.useState,hoy=new Date();
