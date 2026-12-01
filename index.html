@@ -1138,7 +1138,7 @@ input,select,textarea,button{font-family:inherit;outline:none;}
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261201i";
+window.APP_BUILD = "20261201j";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 function asegurarLibs(nombres) {
   return new Promise(function (res) {
@@ -18019,7 +18019,7 @@ function indInspPeso(o){return 1+(o.esclusa_c41&&o.esclusa_c41!==o.area_nombre?1
 async function indLeerSolicitudes(){
   var filas=[],desde=0;
   while(true){
-    var r=await sb.from("solicitudes_mantenimiento").select("id,consecutivo,anio,tipo,area_codigo,area_nombre,item_nombre,estado,asignado_a,enviado_en,asignado_en,cerrado_en,rechazado_en").order("id").range(desde,desde+999);
+    var r=await sb.from("solicitudes_mantenimiento").select("id,consecutivo,anio,tipo,area_codigo,area_nombre,item_codigo,item_nombre,estado,asignado_a,enviado_en,asignado_en,cerrado_en,rechazado_en").order("id").range(desde,desde+999);
     if(r.error)throw r.error;
     filas=filas.concat(r.data||[]);if(!r.data||r.data.length<1000)break;desde+=1000;
   }
@@ -18202,12 +18202,14 @@ function IndSolicitudes(p){
   var _m=S(0),mes=_m[0],setMes=_m[1];
   var _t=S(""),fTec=_t[0],setFTec=_t[1];
   var _a=S(""),fArea=_a[0],setFArea=_a[1];
+  var _q=S(""),fEq=_q[0],setFEq=_q[1];
   var _h=S(null),hover=_h[0],setHover=_h[1];
   var _l=S(false),listo=_l[0],setListo=_l[1];
   React.useEffect(function(){var t=setTimeout(function(){setListo(true);},60);return function(){clearTimeout(t);};},[]);
   var x=useIndDatos(p.anio);if(!x.d)return h(IndCargando,{error:x.error});var d=x.d;
   var areaDe=function(s){return [s.area_codigo,s.area_nombre].filter(Boolean).join(" ")||"Sin área";};
-  var pasa=function(s){return (!fTec||(s.asignado_a||"Sin asignar")===fTec)&&(!fArea||areaDe(s)===fArea);};
+  var equipoDe=function(s){return s.item_codigo||s.item_nombre?[s.item_codigo,s.item_nombre].filter(Boolean).join(" "):"";};
+  var pasa=function(s){return (!fTec||(s.asignado_a||"Sin asignar")===fTec)&&(!fArea||areaDe(s)===fArea)&&(!fEq||equipoDe(s)===fEq);};
   var enRango=function(s,a,b){var f=String(s.enviado_en||"").slice(0,10);return f>=a&&f<=b;};
   var ini=mes?indISO(new Date(p.anio,mes-1,1)):p.anio+"-01-01",fin=mes?indISO(new Date(p.anio,mes,0)):p.anio+"-12-31";
   var base=d.sol.filter(function(s){return enRango(s,ini,fin);});
@@ -18218,7 +18220,9 @@ function IndSolicitudes(p){
   // técnicos y áreas (sobre el periodo, respetando el otro filtro)
   var porTec={};base.filter(function(s){return !fArea||areaDe(s)===fArea;}).forEach(function(s){if(s.estado==="rechazada")return;var k=s.asignado_a||"Sin asignar";var q=porTec[k]=porTec[k]||{t:0,c:0};q.t++;if(s.estado==="cerrada")q.c++;});
   var tecs=Object.keys(porTec).sort(function(a,b){return porTec[b].t-porTec[a].t;});
-  var porArea={};base.filter(function(s){return !fTec||(s.asignado_a||"Sin asignar")===fTec;}).forEach(function(s){var k=areaDe(s);porArea[k]=(porArea[k]||0)+1;});
+  var porArea={};base.filter(function(s){return (!fTec||(s.asignado_a||"Sin asignar")===fTec)&&(!fEq||equipoDe(s)===fEq);}).forEach(function(s){var k=areaDe(s);porArea[k]=(porArea[k]||0)+1;});
+  var porEq={};base.filter(function(s){return (!fTec||(s.asignado_a||"Sin asignar")===fTec)&&(!fArea||areaDe(s)===fArea);}).forEach(function(s){var k=equipoDe(s);if(k)porEq[k]=(porEq[k]||0)+1;});
+  var equipos=Object.keys(porEq).sort(function(a,b){return porEq[b]-porEq[a];}).slice(0,8),maxE=equipos.length?porEq[equipos[0]]:1;
   var areas=Object.keys(porArea).sort(function(a,b){return porArea[b]-porArea[a];}).slice(0,8),maxA=areas.length?porArea[areas[0]]:1;
   var porMes=MTTO_MESES.map(function(n,i){var a=indISO(new Date(p.anio,i,1)),b=indISO(new Date(p.anio,i+1,0));var l=d.sol.filter(function(s){return enRango(s,a,b)&&pasa(s);});
     return {m:n,t:l.length,c:l.filter(function(s){return s.estado==="cerrada";}).length,r:l.filter(function(s){return s.estado==="rechazada";}).length};});
@@ -18229,13 +18233,13 @@ function IndSolicitudes(p){
   var hv=hover!=null?porMes[hover]:null;
   return h("div",null,
     h(IndFiltros,null,h(IndSelect,{label:"Periodo",opciones:IND_MESES_OP(true),valor:mes,onChange:setMes}),
-      fTec&&chip("Técnico: "+fTec,function(){setFTec("");}),fArea&&chip("Área: "+fArea,function(){setFArea("");})),
+      fTec&&chip("Técnico: "+fTec,function(){setFTec("");}),fArea&&chip("Área: "+fArea,function(){setFArea("");}),fEq&&chip("Equipo: "+fEq,function(){setFEq("");})),
     // ── estado general
     h(IndCaja,null,
       h("div",{style:{display:"flex",gap:22,alignItems:"center",flexWrap:"wrap"}},
         h(IndDona,{listo:listo,centro:del.length,sub:"recibidas",partes:[{v:cerr,c:"#16a34a",t:"Cerradas"},{v:pend,c:"#f59e0b",t:"Sin cerrar"},{v:rech,c:"#94a3b8",t:"Rechazadas"}]}),
         h("div",{style:{flex:"1 1 220px",display:"flex",flexDirection:"column",gap:8}},
-          h("div",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:15,color:"#0D2F5C"}},(mes?MTTO_MESES[mes-1]:"Todo "+p.anio)+(fTec?" · "+fTec:"")+(fArea?" · "+fArea:"")),
+          h("div",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:15,color:"#0D2F5C"}},(mes?MTTO_MESES[mes-1]:"Todo "+p.anio)+(fTec?" · "+fTec:"")+(fArea?" · "+fArea:"")+(fEq?" · "+fEq:"")),
           [["Cerradas",cerr,"#16a34a"],["Sin cerrar",pend,"#f59e0b"],["Rechazadas",rech,"#94a3b8"]].map(function(r,i){
             return h("div",{key:i,style:{display:"flex",alignItems:"center",gap:10,fontSize:13}},h("span",{style:{width:12,height:12,borderRadius:4,background:r[2]}}),h("span",{style:{flex:1,color:"#334155"}},r[0]),h("b",{style:{color:"#0D2F5C"}},r[1]));}),
           h("div",{style:{marginTop:4}},h("span",{style:{fontSize:11.5,fontWeight:800,color:indVeredicto(pc).c,background:indVeredicto(pc).bg,borderRadius:20,padding:"3px 11px"}},(pc==null?"—":pc+" % atendidas")+" · "+indVeredicto(pc).t))))),
@@ -18258,13 +18262,19 @@ function IndSolicitudes(p){
             h("div",{style:{display:"flex",justifyContent:"space-between",fontSize:13,marginBottom:5}},h("b",{style:{color:"#0D2F5C"}},k),h("span",{style:{color:"#475569"}},q.c+" de "+q.t)),
             h("div",{style:{height:8,background:"#eef2f7",borderRadius:99,overflow:"hidden"}},h("div",{style:{width:(listo?pp:0)+"%",height:"100%",background:indColor(pp),borderRadius:99,transition:"width .8s ease"}})));})),
       // ── áreas (clic = filtrar)
-      h(IndCaja,{titulo:"Áreas que más piden",sub:"Toca una para filtrar.",style:{marginBottom:0}},
+      h(IndCaja,{titulo:"Áreas que más solicitan",sub:"Toca una para filtrar.",style:{marginBottom:0}},
         areas.map(function(k){var on=fArea===k,w=Math.round(porArea[k]/maxA*100);
           return h("div",{key:k,onClick:function(){setFArea(on?"":k);},style:{padding:"8px 10px",margin:"0 -10px",borderRadius:10,cursor:"pointer",background:on?"#eef3f9":"transparent"}},
             h("div",{style:{display:"flex",justifyContent:"space-between",fontSize:13,marginBottom:5,gap:8}},h("b",{style:{color:"#0D2F5C",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}},k),h("span",{style:{color:"#475569"}},porArea[k])),
-            h("div",{style:{height:8,background:"#eef2f7",borderRadius:99,overflow:"hidden"}},h("div",{style:{width:(listo?w:0)+"%",height:"100%",background:"#2d7dd2",borderRadius:99,transition:"width .8s ease"}})));}))),
+            h("div",{style:{height:8,background:"#eef2f7",borderRadius:99,overflow:"hidden"}},h("div",{style:{width:(listo?w:0)+"%",height:"100%",background:"#2d7dd2",borderRadius:99,transition:"width .8s ease"}})));})),
+      h(IndCaja,{titulo:"Equipos que más solicitan",sub:equipos.length?"Toca uno para filtrar.":"No hay solicitudes de equipos en este periodo.",style:{marginBottom:0}},
+        equipos.map(function(k){var on=fEq===k,w=Math.round(porEq[k]/maxE*100);
+          return h("div",{key:k,onClick:function(){setFEq(on?"":k);},style:{padding:"8px 10px",margin:"0 -10px",borderRadius:10,cursor:"pointer",background:on?"#eef3f9":"transparent"}},
+            h("div",{style:{display:"flex",justifyContent:"space-between",fontSize:13,marginBottom:5,gap:8}},h("b",{style:{color:"#0D2F5C",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}},k),h("span",{style:{color:"#475569"}},porEq[k])),
+            h("div",{style:{height:8,background:"#eef2f7",borderRadius:99,overflow:"hidden"}},h("div",{style:{width:(listo?w:0)+"%",height:"100%",background:"#7c3aed",borderRadius:99,transition:"width .8s ease"}})));}))),
+
     // ── antigüedad de las abiertas
-    h(IndCaja,{titulo:"¿Cuánto llevan esperando las que siguen abiertas?",sub:"Hoy hay "+abiertas.length+" sin cerrar"+(fTec||fArea?" con este filtro":"")+".",style:{marginTop:16}},
+    h(IndCaja,{titulo:"¿Cuánto llevan esperando las que siguen abiertas?",sub:"Hoy hay "+abiertas.length+" sin cerrar"+(fTec||fArea||fEq?" con este filtro":"")+".",style:{marginTop:16}},
       abiertas.length?h("div",null,
         h("div",{style:{display:"flex",height:22,borderRadius:99,overflow:"hidden",background:"#eef2f7"}},edad.map(function(b,i){var w=b.n/abiertas.length*100;
           return b.n?h("div",{key:i,title:b.t+": "+b.n,style:{width:(listo?w:0)+"%",background:b.c,transition:"width .8s ease",display:"flex",alignItems:"center",justifyContent:"center",color:"#fff",fontSize:11,fontWeight:800}},w>7?b.n:""):null;})),
