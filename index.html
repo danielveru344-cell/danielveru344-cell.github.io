@@ -1138,7 +1138,7 @@ input,select,textarea,button{font-family:inherit;outline:none;}
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261201m";
+window.APP_BUILD = "20261201n";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 function asegurarLibs(nombres) {
   return new Promise(function (res) {
@@ -16301,6 +16301,8 @@ function AguaTab(props){
 // ── Material volumétrico: cronograma F-MT-016 de verificación y/o calibración ──────────────────
 // Cada material (balones, pipetas, probetas…) tiene marcado en el cronograma el mes en que se verifica o se
 // calibra, con su frecuencia (a = anual, b = bienal, tt = trienal). Una marca = una actividad en la app.
+// Al lado de la frecuencia va una "E": si esa celda está en verde, la actividad ya se ejecutó.
+// La flecha "->" indica que ese material no toca este año sino el mismo mes del año siguiente: no se carga.
 // ════════════════════════════════════════════════════════════════════════════════════════════
 var VOL_FREQ={a:"Anual",b:"Bienal",tt:"Trienal"};
 var VOL_TIPO={verificacion:"Verificación",calibracion:"Calibración"};
@@ -16323,9 +16325,14 @@ function volEsErrorTablaFaltante(e){var m=String((e&&(e.message||e.code))||e||""
 function volNorm(s){return String(s==null?"":s).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase().replace(/\s+/g," ").trim();}
 // Lee el F-MT-016. Devuelve {anio, actividades:[{mes,tipo,area,codigo,material,clase,lote,marca,frecuencia,orden}]}
 function parseCronogramaVol(arrayBuffer){
-  var wb=XLSX.read(arrayBuffer,{type:"array"});
+  var wb=XLSX.read(arrayBuffer,{type:"array",cellStyles:true});
   var hoja=wb.SheetNames.filter(function(n){return /VOLUM/i.test(n);})[0]||wb.SheetNames[0];
-  var rows=XLSX.utils.sheet_to_json(wb.Sheets[hoja],{header:1,defval:null,raw:true});
+  var ws=wb.Sheets[hoja];
+  var rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:null,raw:true});
+  var rango=XLSX.utils.decode_range(ws["!ref"]);
+  // ¿la celda está pintada de verde? (relleno con mucho verde y poco rojo y azul)
+  var esVerde=function(r,c){var cel=ws[XLSX.utils.encode_cell({r:r+rango.s.r,c:c+rango.s.c})];var rgb=cel&&cel.s&&cel.s.fgColor&&cel.s.fgColor.rgb;
+    if(!rgb)return false;rgb=String(rgb).slice(-6);var R=parseInt(rgb.slice(0,2),16),G=parseInt(rgb.slice(2,4),16),B=parseInt(rgb.slice(4,6),16);return G>=150&&R<=150&&B<=150;};
   var tx=function(v){return v==null?"":String(v).replace(/\s+/g," ").trim();};
   var anio=new Date().getFullYear(),filaCab=-1,cCod=-1,cEnero=-1;
   rows.forEach(function(row,r){(row||[]).forEach(function(v,c){var n=volNorm(v);
@@ -16346,7 +16353,8 @@ function parseCronogramaVol(arrayBuffer){
     for(var m=0;m<12;m++){
       [["verificacion",cEnero+m*4],["calibracion",cEnero+m*4+2]].forEach(function(t){
         var mk=tx(row[t[1]]).toLowerCase();
-        if(validas.indexOf(mk)>=0)acts.push({mes:m+1,tipo:t[0],area:area,codigo:cod,material:mat,clase:tx(row[cCod+2]),lote:tx(row[cCod+3]),marca:tx(row[cCod+4]),frecuencia:mk,orden:orden});
+        if(validas.indexOf(mk)>=0)acts.push({mes:m+1,tipo:t[0],area:area,codigo:cod,material:mat,clase:tx(row[cCod+2]),lote:tx(row[cCod+3]),marca:tx(row[cCod+4]),frecuencia:mk,orden:orden,
+          ejecutada:tx(row[t[1]+1]).toUpperCase()==="E"&&esVerde(r,t[1]+1)});
       });
     }
   }
@@ -16368,9 +16376,10 @@ async function volImportar(c,opc){
   ex.forEach(function(o){ya[clave(o)]=true;});
   var nuevas=[];
   c.actividades.forEach(function(a){
-    var o=Object.assign({anio:c.anio,estado:"programado"},a);
+    var o=Object.assign({anio:c.anio,estado:"programado"},a);delete o.ejecutada;
+    if(a.ejecutada){o.estado="ejecutado";o.observaciones="Marcada como ejecutada en el cronograma F-MT-016";}
     if(ya[clave(o)])return;ya[clave(o)]=true;
-    if(opc&&opc.historico&&c.anio*12+a.mes<hoyK){o.estado="ejecutado";o.observaciones="Histórico: se hizo antes de usar la app";}
+    if(o.estado!=="ejecutado"&&opc&&opc.historico&&c.anio*12+a.mes<hoyK){o.estado="ejecutado";o.observaciones="Histórico: se hizo antes de usar la app";}
     nuevas.push(o);
   });
   for(var i=0;i<nuevas.length;i+=400){var ins=await sb.from("mtto_volumetrico").insert(nuevas.slice(i,i+400));if(ins.error)throw ins.error;}
@@ -16489,7 +16498,7 @@ function VolTab(props){
     :errorCarga?h("div",{className:"mto-vacio",style:{color:"#C0001A"}},"No se pudieron cargar las actividades: "+errorCarga):null;
   var vacio=h("div",{className:"mto-vacio"},h("b",null,"Aún no hay material volumétrico en "+anio),canImport?"Sube el cronograma F-MT-016 con el botón “Importar F-MT-016”.":"Aún no se ha importado el cronograma de este año.");
   var hayPasados=previa&&previa.anio===hoyAnio&&hoyMes>1;
-  var resumen=previa?(function(){var r={verificacion:0,calibracion:0,areas:{}};previa.actividades.forEach(function(a){r[a.tipo]++;r.areas[a.area||"Sin área"]=(r.areas[a.area||"Sin área"]||0)+1;});return r;})():null;
+  var resumen=previa?(function(){var r={verificacion:0,calibracion:0,ejec:0,areas:{}};previa.actividades.forEach(function(a){r[a.tipo]++;if(a.ejecutada)r.ejec++;r.areas[a.area||"Sin área"]=(r.areas[a.area||"Sin área"]||0)+1;});return r;})():null;
   return h("div",null,
     msg&&h("div",{style:{position:"fixed",top:16,left:"50%",transform:"translateX(-50%)",zIndex:500,background:msg.ok?"var(--navy)":"#C0001A",color:"#fff",padding:"11px 18px",borderRadius:12,fontSize:13,fontWeight:600,maxWidth:"90vw"}},msg.texto),
     h("input",{ref:fileRef,type:"file",accept:".xls,.xlsx,.xlsm",style:{display:"none"},onChange:leerArchivo}),
@@ -16508,7 +16517,7 @@ function VolTab(props){
         h("div",{style:{padding:"12px 20px 26px",display:"flex",flexDirection:"column",gap:12,fontSize:13,color:"var(--navy)",lineHeight:1.5}},
           h("div",{style:{background:"var(--lighter)",borderRadius:10,padding:"10px 12px"}},
             h("div",{style:{fontWeight:700}},"🧪 "+previa.actividades.length+" actividades en el año"),
-            h("div",{style:{fontSize:12.5,color:"var(--gray)"}},resumen.verificacion+" verificaciones · "+resumen.calibracion+" calibraciones"),
+            h("div",{style:{fontSize:12.5,color:"var(--gray)"}},resumen.verificacion+" verificaciones · "+resumen.calibracion+" calibraciones"+(resumen.ejec?" · "+resumen.ejec+" ya ejecutadas (en verde en el cronograma)":"")),
             h("div",{style:{fontSize:12.5,color:"var(--gray)"}},Object.keys(resumen.areas).map(function(a){return a+": "+resumen.areas[a];}).join(" · ")),
             h("div",{style:{fontSize:11.5,color:"var(--gray)"}},previa.archivo)),
           hayPasados&&h("label",{style:{display:"flex",gap:9,alignItems:"flex-start",fontSize:12.5,cursor:"pointer"}},
