@@ -254,8 +254,12 @@ input,select,textarea,button{font-family:inherit;outline:none;}
 
 /* Segmented control local a un módulo (p.ej. Mantenimientos: Calendario/Órdenes/Cumplimiento).
    Clases propias para que las reglas de escritorio del sidebar (.seg-ctrl/.seg-btn) no lo afecten. */
-.mtto-tabs2{display:flex;align-items:center;gap:7px;flex-basis:100%;width:100%;order:10;overflow-x:auto;scrollbar-width:none;padding:8px 2px 4px;}
-.mtto-tabs2::-webkit-scrollbar{display:none;}
+.mtto-tabs2{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;flex-basis:100%;width:100%;max-width:100% !important;order:10;padding:8px 2px 4px;box-sizing:border-box;}
+html body .mtto-toolbar>div{flex-wrap:wrap !important;}
+html body .mtto-toolbar>div>div.mtto-tabs2.mtto-tabs2{order:10 !important;flex:1 1 100% !important;margin-left:0 !important;align-self:stretch !important;}
+.mtto-gbox{display:flex;flex-wrap:wrap;align-items:center;gap:7px;min-width:0;}
+.mtto-gbox+.mtto-gbox{padding-left:16px;border-left:1px solid #e3e8ef;}
+@media (max-width:900px){.mtto-gbox+.mtto-gbox{padding-left:0;border-left:none;}}
 .mtto-grupo{font-family:"Montserrat",sans-serif;font-size:10px;font-weight:800;letter-spacing:1.1px;color:#9aa6b8;text-transform:uppercase;margin:0 2px 0 4px;white-space:nowrap;}
 .mtto-sep{width:1px;align-self:stretch;background:#e3e8ef;margin:6px 8px;flex-shrink:0;}
 .mtto-chip{display:inline-flex;align-items:center;gap:8px;flex-shrink:0;padding:5px 15px 5px 5px;border-radius:999px;border:1px solid #e3e8ef;background:#fff;color:#3b4a5f;font-family:"Montserrat",sans-serif;font-weight:700;font-size:12.5px;cursor:pointer;white-space:nowrap;box-shadow:0 1px 2px rgba(13,47,92,.05);transition:all .18s ease;}
@@ -1147,7 +1151,7 @@ input,select,textarea,button{font-family:inherit;outline:none;}
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261201u";
+window.APP_BUILD = "20261201v";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 function asegurarLibs(nombres) {
   return new Promise(function (res) {
@@ -18129,8 +18133,7 @@ var MTTO_PESTANAS=[
 function MttoPestanas(p){
   var h=React.createElement;
   return h("div",{className:"mtto-tabs2"},MTTO_PESTANAS.map(function(gr,gi){
-    return h(React.Fragment,{key:gr.g},
-      gi>0&&h("span",{className:"mtto-sep"}),
+    return h("div",{key:gr.g,className:"mtto-gbox"},
       h("span",{className:"mtto-grupo"},gr.g),
       gr.items.filter(function(it){return !it[5]||p.canImport;}).map(function(it){var on=p.tab===it[0];
         return h("button",{key:it[0],type:"button",title:it[3],className:"mtto-chip"+(on?" on":""),onClick:function(){p.setTab(it[0]);}},
