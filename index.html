@@ -1153,7 +1153,7 @@ html body .mtto-toolbar>div>div.mtto-tabs2.mtto-tabs2{order:10 !important;flex:1
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261201w";
+window.APP_BUILD = "20261201x";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 function asegurarLibs(nombres) {
   return new Promise(function (res) {
@@ -20099,6 +20099,10 @@ function ResponsablesPanel(p){
   var _d=S(null),datos=_d[0],setDatos=_d[1];            // mapa guardado (tipo|clave → {principal,respaldo})
   var _c=S([]),catEq=_c[0],setCatEq=_c[1];               // catálogo común de equipos
   var _i=S(INSP_CACHE[anio]||null),insps=_i[0],setInsps=_i[1];
+  // Material volumétrico y calibraciones: se guardan como tipo "equipo" con su código (así los encuentra la asignación)
+  var _x=S({}),extras=_x[0],setExtras=_x[1];
+  var tipoBD=tipo==="area"?"area":"equipo";
+  var esExtra=tipo==="vol"||tipo==="cin"||tipo==="cex";
   var _b=S(""),busca=_b[0],setBusca=_b[1];
   var _s=S(false),soloSin=_s[0],setSoloSin=_s[1];
   var _g=S(""),grupo=_g[0],setGrupo=_g[1];
@@ -20113,6 +20117,10 @@ function ResponsablesPanel(p){
   React.useEffect(function(){respCargar(true).then(function(m){setDatos(Object.assign({},m));});},[]);
   React.useEffect(function(){catEquiposCargar().then(setCatEq).catch(function(){});},[]);
   React.useEffect(function(){
+    var fuentes={vol:typeof volCargarAnio==="function"?volCargarAnio:null,cin:typeof cinCargarAnio==="function"?cinCargarAnio:null,cex:typeof cexCargarAnio==="function"?cexCargarAnio:null};
+    Object.keys(fuentes).forEach(function(k){if(!fuentes[k])return;fuentes[k](anio).then(function(f){setExtras(function(x){var n=Object.assign({},x);n[k]=f;return n;});},function(){setExtras(function(x){var n=Object.assign({},x);n[k]=[];return n;});});});
+  },[anio]);
+  React.useEffect(function(){
     if(INSP_CACHE[anio]){setInsps(INSP_CACHE[anio]);return;}
     inspCargarAnio(anio).then(function(f){INSP_CACHE[anio]=f;setInsps(f);}).catch(function(){setInsps([]);});
   },[anio]);
@@ -20124,14 +20132,16 @@ function ResponsablesPanel(p){
       ordenes.forEach(function(o){var k=respClaveNorm(o.equipo_codigo);if(k&&!mapa[k])mapa[k]={clave:k,codigo:o.equipo_codigo,nombre:o.equipo_desc||"",grupo:o.seccion||"Sin sección"};});
       (catEq||[]).forEach(function(raw){var c=catParse(raw),k=respClaveNorm(c.code);if(k&&!mapa[k])mapa[k]={clave:k,codigo:c.code,nombre:c.name,grupo:"Solo en el catálogo"};});
       ["1200 L/h","600 L/h","120 L/h"].forEach(function(sis){var cod="AGUA "+sis,k=respClaveNorm(cod);if(!mapa[k])mapa[k]={clave:k,codigo:cod,nombre:"Sistema de agua purificada "+sis,grupo:"Sistemas de agua purificada"};});
+    }else if(esExtra){
+      (extras[tipo]||[]).forEach(function(o){var k=respClaveNorm(o.codigo);if(k&&!mapa[k])mapa[k]={clave:k,codigo:o.codigo,nombre:o.material||o.instrumento||"",grupo:tipo==="vol"?(o.area||"Sin área"):(o.ubicacion?"Ubicación "+o.ubicacion:"Sin ubicación")};});
     }else{
       (insps||[]).forEach(function(o){var cod=o.area_codigo||"",k=respClaveNorm(cod||o.area_nombre);if(k&&!mapa[k])mapa[k]={clave:k,codigo:cod,nombre:String(o.area_nombre||"").replace(/\s*\([^()]*\)\s*$/,""),grupo:""};});
       (typeof AREAS_LOC!=="undefined"?AREAS_LOC:[]).forEach(function(raw){var a=respAreaDeCatalogo(raw),k=respClaveNorm(a.codigo||a.nombre);if(k&&!mapa[k])mapa[k]={clave:k,codigo:a.codigo,nombre:a.nombre,grupo:""};});
     }
     return Object.keys(mapa).map(function(k){return mapa[k];}).sort(function(a,b){return String(a.grupo).localeCompare(String(b.grupo))||String(a.codigo).localeCompare(String(b.codigo));});
-  },[tipo,ordenes,catEq,insps]);
+  },[tipo,ordenes,catEq,insps,extras]);
   var grupos=Array.from(new Set(filas.map(function(f){return f.grupo;}))).filter(Boolean);
-  var valor=function(f){return (datos&&datos[respClave(tipo,f.clave)])||{principal:"",respaldo:""};};
+  var valor=function(f){return (datos&&datos[respClave(tipoBD,f.clave)])||{principal:"",respaldo:""};};
   var q=busca.trim().toLowerCase();
   var vis=filas.filter(function(f){
     if(grupo&&f.grupo!==grupo)return false;
@@ -20143,13 +20153,13 @@ function ResponsablesPanel(p){
 
   async function guardar(lista,etiqueta){
     var quien=me&&(me.nombre||me.username)||null,ahora=new Date().toISOString();
-    var rows=lista.map(function(x){return{tipo:tipo,clave:x.clave,nombre_ref:x.nombre||null,principal:x.principal||null,respaldo:x.respaldo||null,actualizado_por:quien,actualizado_en:ahora};});
+    var rows=lista.map(function(x){return{tipo:tipoBD,clave:x.clave,nombre_ref:x.nombre||null,principal:x.principal||null,respaldo:x.respaldo||null,actualizado_por:quien,actualizado_en:ahora};});
     for(var i=0;i<rows.length;i+=200){
       var r=await sb.from("responsables_actividad").upsert(rows.slice(i,i+200),{onConflict:"tipo,clave"});
       if(r.error){aviso("⚠️ "+(/relation|schema|does not exist/i.test(r.error.message||"")?"Falta crear la tabla (ver instrucciones arriba)":r.error.message));return false;}
     }
     var nuevo=Object.assign({},datos);
-    lista.forEach(function(x){nuevo[respClave(tipo,x.clave)]={principal:x.principal||"",respaldo:x.respaldo||""};});
+    lista.forEach(function(x){nuevo[respClave(tipoBD,x.clave)]={principal:x.principal||"",respaldo:x.respaldo||""};});
     setDatos(nuevo);RESP_CACHE=nuevo;RESP_ESTADO.tabla=true;
     if(etiqueta)aviso(etiqueta);
     return true;
@@ -20162,10 +20172,11 @@ function ResponsablesPanel(p){
     var lista=vis.map(function(f){var a=valor(f);var n={clave:f.clave,nombre:f.nombre,principal:a.principal,respaldo:a.respaldo};n[campo]=v;return n;}).filter(function(n){return !(n.principal&&n.principal===n.respaldo);});
     var omitidos=vis.length-lista.length;   // los que ya tienen a esa misma persona como el otro rol (habitual y respaldo no pueden ser la misma)
     if(!lista.length){aviso("⚠️ Ninguno se puede cambiar: ya tienen a "+v+" como "+(campo==="principal"?"respaldo":"habitual"));return;}
-    if(!window.confirm("¿Poner a "+v+" como "+(campo==="principal"?"responsable habitual":"respaldo")+" de "+lista.length+" "+(tipo==="equipo"?"equipos":"áreas")+"?"+(omitidos?"\n("+omitidos+" se omiten porque ya la tienen como "+(campo==="principal"?"respaldo":"habitual")+")":"")))return;
+    if(!window.confirm("¿Poner a "+v+" como "+(campo==="principal"?"responsable habitual":"respaldo")+" de "+lista.length+" "+(tipo==="area"?"áreas":"equipos")+"?"+(omitidos?"\n("+omitidos+" se omiten porque ya la tienen como "+(campo==="principal"?"respaldo":"habitual")+")":"")))return;
     if(await guardar(lista,"✓ "+lista.length+" actualizados"+(omitidos?" · "+omitidos+" omitidos":""))){if(campo==="principal")setLoteP("");else setLoteR("");}
   }
   function calcularSugerencias(){
+    if(esExtra){setSug([]);return;}
     var hist=tipo==="equipo"?respSugerencias(ordenes,function(o){return respClaveNorm(o.equipo_codigo);}):respSugerencias(insps||[],function(o){return respClaveNorm(o.area_codigo||o.area_nombre);});
     var lista=filas.filter(function(f){return !valor(f).principal&&hist[f.clave]&&nombres.indexOf(hist[f.clave].nombre)>=0;}).map(function(f){return{clave:f.clave,nombre:f.nombre,codigo:f.codigo,principal:hist[f.clave].nombre,respaldo:valor(f).respaldo,veces:hist[f.clave].veces};});
     setSug(lista);
@@ -20186,17 +20197,19 @@ function ResponsablesPanel(p){
     h("div",{style:{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}},
       h("div",{className:"mto-vista",style:{marginLeft:0}},
         h("button",{type:"button",className:tipo==="equipo"?"on":"","data-tipo":"equipo",onClick:function(){setTipo("equipo");setGrupo("");setLimite(150);setSug(null);}},"🔧 Equipos"),
-        h("button",{type:"button",className:tipo==="area"?"on":"","data-tipo":"area",onClick:function(){setTipo("area");setGrupo("");setLimite(150);setSug(null);}},"🧱 Áreas")),
+        h("button",{type:"button",className:tipo==="area"?"on":"","data-tipo":"area",onClick:function(){setTipo("area");setGrupo("");setLimite(150);setSug(null);}},"🧱 Áreas"),
+        [["vol","🧪 Volumétrico"],["cin","🧭 Cal. internas"],["cex","🔬 Cal. externas"]].map(function(x){
+          return h("button",{key:x[0],type:"button",className:tipo===x[0]?"on":"","data-tipo":x[0],onClick:function(){setTipo(x[0]);setGrupo("");setLimite(150);setSug(null);}},x[1]);})),
       h("div",{style:{fontSize:12.5,fontWeight:700,color:"var(--gray)"}},conPrincipal+" de "+filas.length+" con responsable habitual"),
       msg&&h("div",{className:"resp-msg",style:{marginLeft:"auto",fontSize:12.5,fontWeight:700,color:msg.indexOf("⚠️")===0?"#C0001A":"#1D7A3E"}},msg)),
     h("div",{style:{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}},
       h("input",{className:"ios-input",placeholder:"Buscar código, nombre o sección…",value:busca,style:{flex:"1 1 220px",maxWidth:380},onChange:function(ev){setBusca(ev.target.value);setLimite(150);}}),
-      tipo==="equipo"&&grupos.length>1&&h("select",{className:"ios-input",value:grupo,style:{maxWidth:260,fontWeight:600},onChange:function(ev){setGrupo(ev.target.value);setLimite(150);}},h("option",{value:""},"Todas las secciones"),grupos.map(function(g){return h("option",{key:g,value:g},g);})),
+      (tipo==="equipo"||esExtra)&&grupos.length>1&&h("select",{className:"ios-input",value:grupo,style:{maxWidth:260,fontWeight:600},onChange:function(ev){setGrupo(ev.target.value);setLimite(150);}},h("option",{value:""},"Todas las secciones"),grupos.map(function(g){return h("option",{key:g,value:g},g);})),
       h("label",{style:{display:"flex",gap:6,alignItems:"center",fontSize:12.5,fontWeight:700,cursor:"pointer"}},h("input",{type:"checkbox",checked:soloSin,onChange:function(ev){setSoloSin(ev.target.checked);setLimite(150);}}),"Solo sin responsable"),
       h("button",{type:"button",className:"mto-btn","data-resp-accion":"sugerir",onClick:calcularSugerencias},"💡 Sugerir según el historial")),
     sug&&h("div",{className:"asg-panel"},
       sug.length
-        ?h(React.Fragment,null,h("div",null,h("b",null,sug.length+" "+(tipo==="equipo"?"equipos":"áreas"))," sin responsable tienen historial: se les propone quien más veces la tuvo asignada. No se toca lo que ya definiste."),
+        ?h(React.Fragment,null,h("div",null,h("b",null,sug.length+" "+(tipo==="area"?"áreas":"equipos"))," sin responsable tienen historial: se les propone quien más veces la tuvo asignada. No se toca lo que ya definiste."),
             h("div",{style:{maxHeight:110,overflowY:"auto",fontSize:12,color:"var(--gray)",fontWeight:600}},sug.slice(0,40).map(function(x){return h("div",{key:x.clave},(x.codigo||x.nombre)+" → "+x.principal+" ("+x.veces+" veces)");}),sug.length>40&&h("div",null,"…y "+(sug.length-40)+" más")),
             h("div",{className:"asg-fila"},h("button",{type:"button",className:"asg-ok","data-resp-accion":"aplicar-sugerencias",onClick:aplicarSugerencias},"Aplicar las "+sug.length),h("button",{type:"button",className:"asg-cancel",onClick:function(){setSug(null);}},"Cancelar")))
         :h(React.Fragment,null,h("div",{className:"asg-nota"},"No hay nada que sugerir: ninguna de las que no tienen responsable cuenta con historial de asignaciones."),h("button",{type:"button",className:"asg-cancel",onClick:function(){setSug(null);}},"Cerrar"))),
@@ -20206,14 +20219,14 @@ function ResponsablesPanel(p){
       h("button",{type:"button",className:"asg-ok","data-resp-accion":"lote-principal",disabled:!loteP,onClick:function(){aplicarLote("principal",loteP);}},"Poner habitual"),
       h("select",{className:"asg-sel","data-resp":"lote-respaldo",style:{width:"auto",minWidth:170},value:loteR,onChange:function(ev){setLoteR(ev.target.value);}},h("option",{value:""},"Respaldo…"),nombres.map(function(n){return h("option",{key:n,value:n},n);})),
       h("button",{type:"button",className:"asg-ok","data-resp-accion":"lote-respaldo",disabled:!loteR,onClick:function(){aplicarLote("respaldo",loteR);}},"Poner respaldo")),
-    !vis.length?h("div",{className:"mto-vacio"},filas.length?"Ninguno coincide con el filtro.":(tipo==="equipo"?"Aún no hay equipos (importa el cronograma F-MAN-012).":"Aún no hay áreas (importa el cronograma F-MAN-009).")):
+    !vis.length?h("div",{className:"mto-vacio"},filas.length?"Ninguno coincide con el filtro.":(tipo==="equipo"?"Aún no hay equipos (importa el cronograma F-MAN-012).":tipo==="area"?"Aún no hay áreas (importa el cronograma F-MAN-009).":"Aún no hay datos de "+anio+" (importa el cronograma en su pestaña de Mantenimientos).")):
     h("div",{className:"mto-tabla-wrap mto-reg",style:{maxHeight:520,overflowY:"auto"}},h("table",{className:"mto-tabla"},
-      h("thead",null,h("tr",null,["Código","Nombre",tipo==="equipo"?"Sección":"","Responsable habitual","Respaldo"].map(function(t,i){return h("th",{key:i,style:{position:"sticky",top:0}},t);}))),
+      h("thead",null,h("tr",null,["Código","Nombre",tipo==="equipo"?"Sección":tipo==="vol"?"Área":esExtra?"Ubicación":"","Responsable habitual","Respaldo"].map(function(t,i){return h("th",{key:i,style:{position:"sticky",top:0}},t);}))),
       h("tbody",null,vis.slice(0,limite).map(function(f){
         return h("tr",{key:f.clave,className:"resp-fila","data-clave":f.clave,style:{cursor:"default"}},
           h("td",null,h("span",{className:"mto-cod"},f.codigo||"—")),
           h("td",{style:{whiteSpace:"normal",minWidth:200}},f.nombre||"—"),
-          h("td",{style:{color:"var(--gray)"}},tipo==="equipo"?f.grupo:""),
+          h("td",{style:{color:"var(--gray)"}},tipo==="equipo"||esExtra?f.grupo:""),
           h("td",{style:{minWidth:190}},sel(f,"principal")),
           h("td",{style:{minWidth:190}},sel(f,"respaldo")));
       })))),
