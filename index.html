@@ -1138,7 +1138,7 @@ input,select,textarea,button{font-family:inherit;outline:none;}
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261128m";
+window.APP_BUILD = "20261128n";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 function asegurarLibs(nombres) {
   return new Promise(function (res) {
@@ -17284,6 +17284,13 @@ function CumplimientoInterno(props){
   var pct=function(l){return l.length?Math.round(l.filter(function(t){return t.hecho;}).length/l.length*100):0;};
   var pctMes=pct(delMes),pctMias=pct(mias);
 
+  // Mantenimientos (preventivos e inspecciones) y solicitudes de mantenimiento, cada uno en su propio bloque
+  function separados(lista){
+    var mt=lista.filter(function(t){return t.fuente!=="orden";}),so=lista.filter(function(t){return t.fuente==="orden";});
+    var tit=function(txt,n,color){return h("div",{style:{fontSize:11,fontWeight:800,letterSpacing:.4,color:color,margin:"10px 2px 6px",display:"flex",alignItems:"center",gap:6}},txt,h("span",{style:{background:"#f1f5f9",color:"#475569",borderRadius:10,padding:"1px 8px",fontSize:10.5}},n));};
+    return [mt.length?h(React.Fragment,{key:"mt"},tit("🔧 MANTENIMIENTOS",mt.length,"#0D2F5C"),mt.map(tarjeta)):null,
+            so.length?h(React.Fragment,{key:"so"},tit("📋 SOLICITUDES DE MANTENIMIENTO",so.length,"#7c2d12"),so.map(tarjeta)):null];
+  }
   function tarjeta(t){
     var cat=CUMPL_CATEGORIAS[t.cat]||{label:t.cat,color:"#475569",bg:"#f1f5f9"};
     var clic=puede&&(t.fuente==="preventivo"||t.fuente==="inspeccion");
@@ -17327,14 +17334,14 @@ function CumplimientoInterno(props){
         h("div",{className:"ci-hs"},h("div",{className:"ci-hv",style:{color:"#16a34a"}},hechas.length),h("div",{className:"ci-hl"},"realizados")),
         h("div",{className:"ci-hs"},h("div",{className:"ci-hv",style:{color:"#ca8a04"}},pend.length),h("div",{className:"ci-hl"},"pendientes")),
         h("div",null,h("div",{className:"ci-hbar"},h("div",{className:"ci-hfill",style:{width:pctMias+"%",background:cumplPctColor(pctMias)}})),
-          h("div",{style:{fontSize:10,color:"#94a3b8",marginTop:3}},mias.length+" actividades"))),
+          h("div",{style:{fontSize:10,color:"#94a3b8",marginTop:3}},mias.filter(function(t){return t.fuente!=="orden";}).length+" mantenimientos · "+mias.filter(function(t){return t.fuente==="orden";}).length+" solicitudes"))),
       h("div",{className:"ci-cols"},
         h("div",{className:"ci-col"},
           h("div",{className:"ci-sec"},"⏳ Pendientes ("+pend.length+")"),
-          pend.length?pend.map(tarjeta):h("div",{className:"ci-col-vacia"},"No hay pendientes 🎉")),
+          pend.length?separados(pend):h("div",{className:"ci-col-vacia"},"No hay pendientes 🎉")),
         h("div",{className:"ci-col"},
           h("div",{className:"ci-sec"},"✅ Realizados ("+hechas.length+")"),
-          hechas.length?hechas.map(tarjeta):h("div",{className:"ci-col-vacia"},"Aún no hay realizados"))));
+          hechas.length?separados(hechas):h("div",{className:"ci-col-vacia"},"Aún no hay realizados"))));
     cuerpo=h("div",{className:"ci-body"},h("div",{className:"ci-side"},glob,navTecs),h("div",{className:"ci-main"},panel));
   }
 
