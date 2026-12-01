@@ -1138,7 +1138,7 @@ input,select,textarea,button{font-family:inherit;outline:none;}
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261201o";
+window.APP_BUILD = "20261201p";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 function asegurarLibs(nombres) {
   return new Promise(function (res) {
@@ -16479,6 +16479,7 @@ function VolTab(props){
     await asegurarLibs(["XLSX"]);
     try{var c=parseCronogramaVol(await f.arrayBuffer());c.archivo=f.name;
       if(!c.actividades.length){flash("El archivo no trae actividades programadas (a, b o tt).",false);return;}
+      c.anioArchivo=c.anio;c.anio=anio;   // por defecto, al año que se está viendo (se puede cambiar en la ventana)
       setHistorico(true);setPrevia(c);}
     catch(e){flash((e&&e.message)||String(e),false);}
   }
@@ -16536,8 +16537,12 @@ function VolTab(props){
     previa&&h("div",{className:"overlay",onClick:function(){if(!importando)setPrevia(null);}},
       h("div",{className:"sheet",onClick:function(ev){ev.stopPropagation();},style:{maxWidth:520}},
         h("div",{className:"sheet-handle"}),
-        h("div",{className:"sheet-title"},"Importar F-MT-016 · "+previa.anio),
+        h("div",{className:"sheet-title"},"Importar F-MT-016"),
         h("div",{style:{padding:"12px 20px 26px",display:"flex",flexDirection:"column",gap:12,fontSize:13,color:"var(--navy)",lineHeight:1.5}},
+          h("label",{style:{display:"flex",alignItems:"center",gap:10,fontWeight:700}},"Cargar en el año",
+            h("select",{value:previa.anio,disabled:importando,onChange:function(ev){var v=parseInt(ev.target.value,10);setPrevia(Object.assign({},previa,{anio:v}));},style:{padding:"7px 10px",borderRadius:10,border:"1px solid var(--border)",fontFamily:"Montserrat,sans-serif",fontWeight:700,color:"var(--navy)"}},
+              Array.from(new Set([hoyAnio-1,hoyAnio,hoyAnio+1,previa.anioArchivo])).sort().map(function(y){return h("option",{key:y,value:y},y);}))),
+          previa.anioArchivo&&previa.anioArchivo!==previa.anio&&h("div",{style:{fontSize:12,color:"#8a6420",background:"#f8efdc",borderRadius:8,padding:"6px 10px"}},"El archivo dice "+previa.anioArchivo+", pero las mismas actividades se van a cargar en "+previa.anio+", en los mismos meses."),
           h("div",{style:{background:"var(--lighter)",borderRadius:10,padding:"10px 12px"}},
             h("div",{style:{fontWeight:700}},"🧪 "+previa.actividades.length+" actividades en el año"),
             h("div",{style:{fontSize:12.5,color:"var(--gray)"}},resumen.verificacion+" verificaciones · "+resumen.calibracion+" calibraciones"+(resumen.ejec?" · "+resumen.ejec+" ya ejecutadas (en verde en el cronograma)":"")),
