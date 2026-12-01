@@ -1147,7 +1147,7 @@ input,select,textarea,button{font-family:inherit;outline:none;}
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261201t";
+window.APP_BUILD = "20261201u";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 function asegurarLibs(nombres) {
   return new Promise(function (res) {
@@ -17182,12 +17182,15 @@ function AdminFotosPanel(){
 // agua purificada; las órdenes de trabajo / solicitudes no cuentan aquí). Global: de qué equipos y áreas es responsable habitual (o de respaldo).
 var CARGA_FUENTES=[
   {id:"preventivo",ico:"🔧",corto:"Equipos"},{id:"inspeccion",ico:"🧱",corto:"Áreas"},
-  {id:"agua",ico:"💧",corto:"Agua"}];
+  {id:"agua",ico:"💧",corto:"Agua"},{id:"vol",ico:"🧪",corto:"Volumétrico"},{id:"cin",ico:"🧭",corto:"Cal. internas"},{id:"cex",ico:"🔬",corto:"Cal. externas"}];
 function cargaItem(t){
   var o=t.raw;
   if(t.fuente==="preventivo")return {cod:o.equipo_codigo||"",txt:o.equipo_desc||"",extra:o.consecutivo||""};
   if(t.fuente==="inspeccion"){var esc=[];if(o.esclusa_c41&&o.esclusa_c41!==o.area_nombre)esc.push("esclusa personal");if(o.esclusa_c56)esc.push("esclusa materiales");return {cod:o.area_codigo||"",txt:(o.area_nombre||"")+(esc.length?" + "+esc.join(" y "):""),extra:o.consecutivo||""};}
   if(t.fuente==="agua")return {cod:"Agua "+(o.sistema||""),txt:(o.actividad||"")+" (semana "+(AGUA_ROMANO[(o.semana||1)-1]||"")+")",extra:""};
+  if(t.fuente==="vol")return {cod:o.codigo||"",txt:(o.material||"")+" · "+(o.tipo==="calibracion"?"Calibración":"Verificación"),extra:o.area||""};
+  if(t.fuente==="cin")return {cod:o.codigo||"",txt:(o.instrumento||"")+" · "+(o.tipo==="calibracion"?"Calibración interna":"Verificación interna"),extra:o.ubicacion?"Ubic. "+o.ubicacion:""};
+  if(t.fuente==="cex")return {cod:o.codigo||"",txt:(o.instrumento||"")+" · "+(o.tipo==="calibracion"?"Calibración externa":"Mantenimiento externo"),extra:o.ubicacion?"Ubic. "+o.ubicacion:""};
   return {cod:o.consecutivo||"",txt:typeof smResumenSolicitud==="function"?smResumenSolicitud(o):(o.descripcion||"Solicitud"),extra:""};
 }
 function cargaHecha(t){var e=t.raw.estado;return e==="ejecutado"||e==="cerrada";}
@@ -17198,6 +17201,8 @@ function cargaTareasRapidas(anio,ordenes){
   (ordenes||[]).filter(function(o){return o.anio===anio&&o.estado!=="rechazada";}).forEach(function(o){t.push(cumplMapPreventivo(o));});
   (INSP_CACHE[anio]||[]).filter(function(o){return o.estado!=="rechazada";}).forEach(function(o){t.push(cumplMapInspeccion(o));});
   (AGUA_CACHE[anio]||[]).filter(function(o){return o.estado!=="rechazada";}).forEach(function(o){t.push({key:"a"+o.id,fuente:"agua",mes:o.mes_reprogramado||o.mes,raw:o});});
+  [["vol",typeof VOL_CACHE!=="undefined"?VOL_CACHE:{}],["cin",typeof CIN_CACHE!=="undefined"?CIN_CACHE:{}],["cex",typeof CEX_CACHE!=="undefined"?CEX_CACHE:{}]].forEach(function(par){
+    (par[1][anio]||[]).filter(function(o){return o.estado!=="rechazada";}).forEach(function(o){t.push({key:({vol:"v",cin:"n",cex:"x"})[par[0]]+o.id,fuente:par[0],mes:o.mes_reprogramado||o.mes,raw:o});});});
   return t.length?t:null;
 }
 // Se precarga al entrar a Admin para que Responsables abra sin esperar
@@ -17207,8 +17212,9 @@ function cargaPrecargar(anio){
   progCargarAnio(anio).then(function(t){PROG_TAREAS_CACHE[anio]=t;}).catch(function(){}).then(function(){cargaPrecargar._en=null;});
 }
 // Ventana "Sin asignar" de Carga por técnico: deja escoger el técnico de cada actividad y guardar ahí mismo.
-var CARGA_TABLA={preventivo:"mtto_ordenes",inspeccion:"mtto_inspecciones",agua:"mtto_agua"};
-var CARGA_CLAVES={preventivo:function(o){return [["equipo",o.equipo_codigo]];},inspeccion:function(o){return [["area",o.area_codigo||o.area_nombre]];},agua:function(o){return [["equipo","AGUA "+o.sistema]];}};
+var CARGA_TABLA={preventivo:"mtto_ordenes",inspeccion:"mtto_inspecciones",agua:"mtto_agua",vol:"mtto_volumetrico",cin:"mtto_cal_interna",cex:"mtto_cal_externa"};
+var CARGA_CLAVES={preventivo:function(o){return [["equipo",o.equipo_codigo]];},inspeccion:function(o){return [["area",o.area_codigo||o.area_nombre]];},agua:function(o){return [["equipo","AGUA "+o.sistema]];},
+  vol:function(o){return [["equipo",o.codigo]];},cin:function(o){return [["equipo",o.codigo]];},cex:function(o){return [["equipo",o.codigo]];}};
 function CargaSinAsignar(p){
   var h=React.createElement,S=React.useState;
   var lista=(p.lista||[]).filter(function(t){return CARGA_TABLA[t.fuente];});
@@ -17393,9 +17399,12 @@ function ResponsablesSeccion(p){
 var ASIG_TABLAS=[
   {id:"ordenes",tabla:"mtto_ordenes",nombre:"Equipos",claves:function(o){return [["equipo",o.equipo_codigo]];},txt:function(o){return (o.equipo_codigo||"")+" · "+(o.equipo_desc||"");}},
   {id:"inspecciones",tabla:"mtto_inspecciones",nombre:"Áreas",claves:function(o){return [["area",o.area_codigo||o.area_nombre]];},txt:function(o){return (o.area_nombre||"")+(o.consecutivo?" · "+o.consecutivo:"");}},
-  {id:"agua",tabla:"mtto_agua",nombre:"Agua purificada",claves:function(o){return [["equipo","AGUA "+o.sistema]];},txt:function(o){return "Agua "+o.sistema+" · "+o.actividad+" (sem. "+(AGUA_ROMANO[(o.semana||1)-1]||"")+")";}}];
+  {id:"agua",tabla:"mtto_agua",nombre:"Agua purificada",claves:function(o){return [["equipo","AGUA "+o.sistema]];},txt:function(o){return "Agua "+o.sistema+" · "+o.actividad+" (sem. "+(AGUA_ROMANO[(o.semana||1)-1]||"")+")";}},
+  {id:"vol",tabla:"mtto_volumetrico",nombre:"Material volumétrico",claves:function(o){return [["equipo",o.codigo]];},txt:function(o){return o.codigo+" · "+(o.material||"")+" ("+(o.tipo==="calibracion"?"calibración":"verificación")+")";}},
+  {id:"cin",tabla:"mtto_cal_interna",nombre:"Calibraciones internas",claves:function(o){return [["equipo",o.codigo]];},txt:function(o){return o.codigo+" · "+(o.instrumento||"")+" ("+(o.tipo==="calibracion"?"calibración":"verificación")+")";}},
+  {id:"cex",tabla:"mtto_cal_externa",nombre:"Calibraciones externas",claves:function(o){return [["equipo",o.codigo]];},txt:function(o){return o.codigo+" · "+(o.instrumento||"")+" ("+(o.tipo==="calibracion"?"calibración":"mantenimiento")+")";}}];
 // Solo lo pendiente del mes, con las columnas necesarias y las tres tablas a la vez (antes era todo el año, una tras otra)
-var ASIG_COLS={ordenes:"equipo_codigo,equipo_desc",inspecciones:"area_codigo,area_nombre,consecutivo",agua:"sistema,actividad,semana"};
+var ASIG_COLS={ordenes:"equipo_codigo,equipo_desc",inspecciones:"area_codigo,area_nombre,consecutivo",agua:"sistema,actividad,semana",vol:"codigo,material,tipo,area",cin:"codigo,instrumento,tipo,ubicacion",cex:"codigo,instrumento,tipo,ubicacion"};
 async function asigCargarMes(anio,mes){
   var res={};
   await Promise.all(ASIG_TABLAS.map(async function(t){
