@@ -1138,7 +1138,7 @@ input,select,textarea,button{font-family:inherit;outline:none;}
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261201r";
+window.APP_BUILD = "20261201s";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 function asegurarLibs(nombres) {
   return new Promise(function (res) {
@@ -16546,9 +16546,11 @@ function VolTab(props){
       textos:{plural:"actividades",singular:"actividad",columna:"Material",programadas:"Programadas",buscar:"Buscar código, material, área o marca…"},campos:campos,onAbrir:setSel,
       renderAccionesMeses:function(){if(!canImport||cargando||errorCarga)return null;
         return h(React.Fragment,null,h("button",{type:"button",className:"mto-btn"+(lista.length?"":" prim"),onClick:function(){fileRef.current&&fileRef.current.click();}},"⬆ Importar F-MT-016"),
+          lista.length>0&&h(ProgPersonaBoton,{anio:anio,currentUser:currentUser}),
           lista.length>0&&h("button",{type:"button",className:"mto-btn peligro",onClick:function(){setBorrar({alcance:"anio"});}},"🗑 Borrar cronograma "+anio));},
       renderAccionesLista:function(ctx){if(!canImport||!ctx.delMes.length)return null;
-        return h("button",{type:"button",className:"mto-btn peligro",onClick:function(){setBorrar({alcance:"mes",mes:ctx.mes,mesNombre:ctx.mesNombre});}},"🗑 Borrar "+ctx.mesNombre);}}),
+        return h(React.Fragment,null,h(ProgPersonaBoton,{anio:anio,mes:ctx.mes,currentUser:currentUser}),
+          h("button",{type:"button",className:"mto-btn peligro",onClick:function(){setBorrar({alcance:"mes",mes:ctx.mes,mesNombre:ctx.mesNombre});}},"🗑 Borrar "+ctx.mesNombre));}}),
     sel&&h(VolSheet,{item:sel,currentUser:currentUser,onClose:function(){setSel(null);},onUpdate:function(patch){return actualizar(sel,patch);}}),
     previa&&h("div",{className:"overlay",onClick:function(){if(!importando)setPrevia(null);}},
       h("div",{className:"sheet",onClick:function(ev){ev.stopPropagation();},style:{maxWidth:520}},
@@ -16774,9 +16776,11 @@ function CexTab(props){
       textos:{plural:"actividades",singular:"actividad",columna:"Instrumento",programadas:"Programadas",buscar:"Buscar código, instrumento, ubicación o marca…"},campos:campos,onAbrir:setSel,
       renderAccionesMeses:function(){if(!canImport||cargando||errorCarga)return null;
         return h(React.Fragment,null,h("button",{type:"button",className:"mto-btn"+(lista.length?"":" prim"),onClick:function(){fileRef.current&&fileRef.current.click();}},"⬆ Importar F-MT-014"),
+          lista.length>0&&h(ProgPersonaBoton,{anio:anio,currentUser:currentUser}),
           lista.length>0&&h("button",{type:"button",className:"mto-btn peligro",onClick:function(){setBorrar({alcance:"anio"});}},"🗑 Borrar cronograma "+anio));},
       renderAccionesLista:function(ctx){if(!canImport||!ctx.delMes.length)return null;
-        return h("button",{type:"button",className:"mto-btn peligro",onClick:function(){setBorrar({alcance:"mes",mes:ctx.mes,mesNombre:ctx.mesNombre});}},"🗑 Borrar "+ctx.mesNombre);}}),
+        return h(React.Fragment,null,h(ProgPersonaBoton,{anio:anio,mes:ctx.mes,currentUser:currentUser}),
+          h("button",{type:"button",className:"mto-btn peligro",onClick:function(){setBorrar({alcance:"mes",mes:ctx.mes,mesNombre:ctx.mesNombre});}},"🗑 Borrar "+ctx.mesNombre));}}),
     sel&&h(CexSheet,{item:sel,currentUser:currentUser,onClose:function(){setSel(null);},onUpdate:function(patch){return actualizar(sel,patch);}}),
     previa&&h("div",{className:"overlay",onClick:function(){if(!importando)setPrevia(null);}},
       h("div",{className:"sheet",onClick:function(ev){ev.stopPropagation();},style:{maxWidth:520}},
@@ -17003,9 +17007,11 @@ function CinTab(props){
       textos:{plural:"actividades",singular:"actividad",columna:"Instrumento",programadas:"Programadas",buscar:"Buscar código, instrumento, ubicación o marca…"},campos:campos,onAbrir:setSel,
       renderAccionesMeses:function(){if(!canImport||cargando||errorCarga)return null;
         return h(React.Fragment,null,h("button",{type:"button",className:"mto-btn"+(lista.length?"":" prim"),onClick:function(){fileRef.current&&fileRef.current.click();}},"⬆ Importar F-MT-013"),
+          lista.length>0&&h(ProgPersonaBoton,{anio:anio,currentUser:currentUser}),
           lista.length>0&&h("button",{type:"button",className:"mto-btn peligro",onClick:function(){setBorrar({alcance:"anio"});}},"🗑 Borrar cronograma "+anio));},
       renderAccionesLista:function(ctx){if(!canImport||!ctx.delMes.length)return null;
-        return h("button",{type:"button",className:"mto-btn peligro",onClick:function(){setBorrar({alcance:"mes",mes:ctx.mes,mesNombre:ctx.mesNombre});}},"🗑 Borrar "+ctx.mesNombre);}}),
+        return h(React.Fragment,null,h(ProgPersonaBoton,{anio:anio,mes:ctx.mes,currentUser:currentUser}),
+          h("button",{type:"button",className:"mto-btn peligro",onClick:function(){setBorrar({alcance:"mes",mes:ctx.mes,mesNombre:ctx.mesNombre});}},"🗑 Borrar "+ctx.mesNombre));}}),
     sel&&h(CinSheet,{item:sel,currentUser:currentUser,onClose:function(){setSel(null);},onUpdate:function(patch){return actualizar(sel,patch);}}),
     previa&&h("div",{className:"overlay",onClick:function(){if(!importando)setPrevia(null);}},
       h("div",{className:"sheet",onClick:function(ev){ev.stopPropagation();},style:{maxWidth:520}},
