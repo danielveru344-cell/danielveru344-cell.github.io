@@ -1153,7 +1153,7 @@ html body .mtto-toolbar>div>div.mtto-tabs2.mtto-tabs2{order:10 !important;flex:1
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261201y";
+window.APP_BUILD = "20261201z";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 function asegurarLibs(nombres) {
   return new Promise(function (res) {
@@ -13432,17 +13432,17 @@ async function btkLeerArchivoAnio(anio){
   try{var t=await r.data.text();var v=JSON.parse(t);return Array.isArray(v)?v:[];}catch(e){return [];}
 }
 // Mueve al archivo los reportes anteriores a hace `meses` meses que no tengan pendientes abiertos
-async function btkArchivar(meses,onPaso){
+async function btkArchivar(meses,onPaso,todo){   // todo = archivar todo hasta hoy (también con pendientes abiertos): la Bitácora empieza de cero
   await btkArch();
   var paso=function(t){if(onPaso)onPaso(t);};
   paso("Leyendo la bitácora…");
   var remoto=await btkGet(KS.e);
   if(!Array.isArray(remoto))throw new Error("No se pudo leer la bitácora del servidor.");
-  var hoy=new Date(),corte=new Date(hoy.getFullYear(),hoy.getMonth()-meses,1);
-  var corteISO=corte.getFullYear()+"-"+String(corte.getMonth()+1).padStart(2,"0")+"-01";
-  var mover=remoto.filter(function(e){var f=btkFechaEntrada(e);return f&&f<corteISO&&!(e.pendientes||[]).some(function(p){return !p.cerrado;});});
+  var hoy=new Date(),corte=todo?new Date(hoy.getFullYear(),hoy.getMonth(),hoy.getDate()+1):new Date(hoy.getFullYear(),hoy.getMonth()-meses,1);
+  var corteISO=corte.getFullYear()+"-"+String(corte.getMonth()+1).padStart(2,"0")+"-"+(todo?String(corte.getDate()).padStart(2,"0"):"01");
+  var mover=remoto.filter(function(e){var f=btkFechaEntrada(e);if(todo)return !f||f<corteISO;return f&&f<corteISO&&!(e.pendientes||[]).some(function(p){return !p.cerrado;});});
   if(!mover.length)return {movidos:0,corte:corteISO,antes:JSON.stringify(remoto).length,despues:JSON.stringify(remoto).length};
-  var porAnio={};mover.forEach(function(e){var a=btkFechaEntrada(e).slice(0,4);(porAnio[a]=porAnio[a]||[]).push(e);});
+  var porAnio={};mover.forEach(function(e){var a=(btkFechaEntrada(e)||String(new Date().getFullYear())).slice(0,4);(porAnio[a]=porAnio[a]||[]).push(e);});
   var anios=Object.keys(porAnio).sort();
   for(var i=0;i<anios.length;i++){
     var a=anios[i];paso("Guardando el archivo "+a+"…");
@@ -13474,10 +13474,13 @@ function AdminBitacoraArchivoPanel(){
   var _i=S(null),info=_i[0],setInfo=_i[1];
   React.useEffect(function(){btkArch().then(function(a){setInfo({n:a.ids.size,archivos:a.archivos});});},[]);
   async function correr(){
-    if(!window.confirm("Se van a mover al archivo los reportes de la Bitácora de antes de hace "+meses+" meses que no tengan pendientes abiertos. Se podrán seguir consultando desde el botón \"Archivo\" de la Bitácora. ¿Continuar?"))return;
+    if(meses===0){
+      if(!window.confirm("Se van a mover al archivo TODOS los reportes de la Bitácora hasta hoy, incluidos los que tienen pendientes abiertos. La Bitácora queda en cero y empieza desde hoy. Todo se podrá seguir consultando desde el botón \"Archivo\" de la Bitácora. ¿Continuar?"))return;
+      if(!window.confirm("¿Seguro? Los pendientes abiertos dejarán de aparecer en la Bitácora y en la alerta de los técnicos (solo quedarán en el archivo)."))return;
+    }else if(!window.confirm("Se van a mover al archivo los reportes de la Bitácora de antes de hace "+meses+" meses que no tengan pendientes abiertos. Se podrán seguir consultando desde el botón \"Archivo\" de la Bitácora. ¿Continuar?"))return;
     setErr(null);setRes(null);setFalta(false);
     try{
-      var r=await btkArchivar(meses,setPaso);setRes(r);setInfo({n:BTK_ARCH.ids.size,archivos:BTK_ARCH.archivos});
+      var r=await btkArchivar(meses,setPaso,meses===0);setRes(r);setInfo({n:BTK_ARCH.ids.size,archivos:BTK_ARCH.archivos});
       if(r.movidos)registrarHistorial("bitacora_archivo","Archivados "+r.movidos+" reportes de la Bitácora anteriores a "+r.corte,(window.__currentUser&&(window.__currentUser.nombre||window.__currentUser.username))||"admin");
     }catch(e){if(e&&e.faltaBucket)setFalta(true);else setErr((e&&e.message)||String(e));}
     setPaso(null);
@@ -13489,13 +13492,13 @@ function AdminBitacoraArchivoPanel(){
       h("div",{style:{fontSize:13,color:"var(--gray)",marginBottom:12,lineHeight:1.5}},"Saca de la base de datos los reportes de turno viejos y los guarda como archivos por año en el almacenamiento de Supabase. La Bitácora abre más rápido y la base ocupa menos. Los reportes con pendientes abiertos nunca se archivan."),
       info&&info.archivos.length>0&&h("div",{style:{background:"var(--lighter)",borderRadius:10,padding:"8px 12px",fontSize:12.5,color:"var(--navy)",marginBottom:12}},"Archivados hasta ahora: "+info.n+" reportes ("+info.archivos.map(function(a){return a.anio+": "+a.n;}).join(" · ")+")"),
       h("div",{style:{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",marginBottom:12,fontSize:13,color:"var(--navy)"}},
-        "Archivar reportes de antes de hace",
+        meses===0?"Archivar":"Archivar reportes de antes de hace",
         h("select",{value:meses,disabled:!!paso,onChange:function(ev){setMeses(parseInt(ev.target.value,10));},style:{padding:"6px 8px",borderRadius:8,border:"1px solid var(--border)",fontFamily:"inherit"}},
-          [3,6,12].map(function(m){return h("option",{key:m,value:m},m+" meses");}))),
+          [3,6,12].map(function(m){return h("option",{key:m,value:m},m+" meses");}).concat([h("option",{key:0,value:0},"hoy · archivar TODO y empezar de cero")]))),
       falta&&h("div",{style:{fontSize:12.5,color:"var(--navy)",marginBottom:10}},"Falta un paso en Supabase: pega esto en el SQL Editor, dale Run y vuelve a intentarlo.",
         h("pre",{style:{background:"var(--lighter)",borderRadius:8,padding:"8px 10px",fontSize:11.5,whiteSpace:"pre-wrap",margin:"6px 0 0",userSelect:"all"}},BTK_ARCH_SQL)),
       err&&h("div",{style:{fontSize:12.5,color:"#C0001A",marginBottom:10}},"No se pudo: "+err),
-      res&&h("div",{style:{fontSize:12.5,color:"#1D7A3E",fontWeight:600,marginBottom:10}},res.movidos?"✅ "+res.movidos+" reportes archivados ("+res.anios.join(", ")+"). La Bitácora pasó de "+kb(res.antes)+" a "+kb(res.despues)+".":"No hay reportes de antes del "+res.corte.split("-").reverse().join("/")+" sin pendientes abiertos. Nada que archivar."),
+      res&&h("div",{style:{fontSize:12.5,color:"#1D7A3E",fontWeight:600,marginBottom:10}},res.movidos?"✅ "+res.movidos+" reportes archivados ("+res.anios.join(", ")+"). La Bitácora pasó de "+kb(res.antes)+" a "+kb(res.despues)+".":(meses===0?"La Bitácora ya estaba vacía. Nada que archivar.":"No hay reportes de antes del "+res.corte.split("-").reverse().join("/")+" sin pendientes abiertos. Nada que archivar.")),
       h("button",{type:"button",className:"mto-btn prim",disabled:!!paso,onClick:correr},paso||"Archivar ahora")));
 }
 // Botón y ventana para consultar el archivo desde la Bitácora (solo lectura)
