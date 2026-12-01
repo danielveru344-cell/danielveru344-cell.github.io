@@ -1138,7 +1138,7 @@ input,select,textarea,button{font-family:inherit;outline:none;}
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261201d";
+window.APP_BUILD = "20261201e";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 function asegurarLibs(nombres) {
   return new Promise(function (res) {
@@ -18085,28 +18085,47 @@ function indTurnos(entries,desde,hasta){
 function indHoras(min){if(min==null)return "—";var h=Math.floor(min/60),m=Math.round(min%60);return h+" h"+(m?" "+String(m).padStart(2,"0")+" min":"");}
 function indISO(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
 
-// ── piezas visuales sencillas ──
-function IndCaja(p){var h=React.createElement;return h("div",{style:Object.assign({background:"#fff",border:"1px solid var(--border)",borderRadius:16,padding:"16px 18px",marginBottom:14},p.style||{})},
-  p.titulo&&h("div",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:13.5,color:"var(--navy)",marginBottom:p.sub?2:12}},p.titulo),
-  p.sub&&h("div",{style:{fontSize:12,color:"var(--gray)",fontWeight:600,marginBottom:12}},p.sub),p.children);}
-function IndKpi(p){var h=React.createElement;return h("div",{style:{flex:"1 1 160px",background:"#fff",border:"1px solid var(--border)",borderRadius:14,padding:"14px 16px"}},
-  h("div",{style:{fontSize:11,fontWeight:700,color:"var(--gray)",letterSpacing:.4,textTransform:"uppercase"}},p.label),
-  h("div",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:26,color:p.color||"var(--navy)",margin:"4px 0 2px"}},p.valor),
-  p.det&&h("div",{style:{fontSize:11.5,color:"var(--gray)",fontWeight:600}},p.det));}
+// ── piezas visuales ──
+function indVeredicto(p){return p==null?{t:"Sin datos",c:"#94a3b8",bg:"#f1f5f9"}:p>=85?{t:"Vamos bien",c:"#15803d",bg:"#dcfce7"}:p>=60?{t:"Atención",c:"#b45309",bg:"#fef3c7"}:{t:"Bajo",c:"#b91c1c",bg:"#fee2e2"};}
+function IndAnillo(p){var h=React.createElement,r=30,c=2*Math.PI*r,v=Math.max(0,Math.min(100,p.pct||0));
+  return h("svg",{width:78,height:78,viewBox:"0 0 78 78",style:{flexShrink:0}},
+    h("circle",{cx:39,cy:39,r:r,fill:"none",stroke:"#eef2f7",strokeWidth:9}),
+    p.pct!=null&&h("circle",{cx:39,cy:39,r:r,fill:"none",stroke:indColor(p.pct),strokeWidth:9,strokeLinecap:"round",strokeDasharray:(c*v/100)+" "+c,transform:"rotate(-90 39 39)"}),
+    h("text",{x:39,y:44,textAnchor:"middle",style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:16,fill:"#0D2F5C"}},p.pct==null?"—":p.pct+"%"));}
+function IndCaja(p){var h=React.createElement;return h("div",{style:Object.assign({background:"#fff",border:"1px solid #e6ebf2",borderRadius:18,padding:"18px 20px",marginBottom:16,boxShadow:"0 1px 3px rgba(13,47,92,0.04)"},p.style||{})},
+  p.titulo&&h("div",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:14,color:"#0D2F5C"}},p.titulo),
+  p.sub&&h("div",{style:{fontSize:12.5,color:"#64748b",marginTop:3}},p.sub),
+  h("div",{style:{marginTop:p.titulo||p.sub?14:0}},p.children));}
+// Tarjeta principal: anillo (si es porcentaje), número, explicación en palabras y veredicto
+function IndKpi(p){var h=React.createElement,ver=p.pct!==undefined?indVeredicto(p.pct):null;
+  return h("div",{style:{flex:"1 1 230px",background:"#fff",border:"1px solid #e6ebf2",borderRadius:18,padding:"16px 18px",display:"flex",gap:14,alignItems:"center",boxShadow:"0 1px 3px rgba(13,47,92,0.04)"}},
+    p.pct!==undefined?h(IndAnillo,{pct:p.pct}):h("div",{style:{width:56,height:56,borderRadius:16,background:p.fondo||"#eef3f9",display:"flex",alignItems:"center",justifyContent:"center",fontSize:24,flexShrink:0}},p.icono||"📌"),
+    h("div",{style:{minWidth:0}},
+      h("div",{style:{fontSize:12,fontWeight:700,color:"#64748b"}},p.label),
+      p.pct===undefined&&h("div",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:26,color:p.color||"#0D2F5C",lineHeight:1.15}},p.valor),
+      p.det&&h("div",{style:{fontSize:12.5,color:"#334155",marginTop:3,lineHeight:1.35}},p.det),
+      ver&&h("span",{style:{display:"inline-block",marginTop:6,fontSize:11,fontWeight:800,color:ver.c,background:ver.bg,borderRadius:20,padding:"2px 10px"}},ver.t)));}
 function IndBarra(p){var h=React.createElement;var pct=Math.max(0,Math.min(100,p.pct||0));
-  return h("div",{style:{display:"flex",alignItems:"center",gap:10,padding:"6px 0",cursor:p.onClick?"pointer":"default"},onClick:p.onClick},
-    h("div",{style:{width:p.anchoLabel||150,fontSize:12.5,fontWeight:600,color:"var(--navy)",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}},p.label),
-    h("div",{style:{flex:1,height:10,background:"#eef2f7",borderRadius:99,overflow:"hidden"}},h("div",{style:{width:pct+"%",height:"100%",background:p.color||indColor(p.pct),borderRadius:99}})),
-    h("div",{style:{width:p.anchoValor||110,textAlign:"right",fontSize:12,color:"var(--gray)",fontWeight:700}},p.valor));}
-function IndChips(p){var h=React.createElement;return h("div",{style:{display:"flex",gap:6,flexWrap:"wrap",marginBottom:14}},p.opciones.map(function(o){var on=p.valor===o.v;
-  return h("button",{key:String(o.v),type:"button",onClick:function(){p.onChange(o.v);},style:{padding:"7px 12px",borderRadius:10,cursor:"pointer",border:on?"2px solid var(--navy)":"1px solid var(--border)",background:on?"#EEF3F9":"#fff",color:"var(--navy)",fontFamily:"Montserrat,sans-serif",fontWeight:700,fontSize:12.5}},o.t);}));}
+  return h("div",{style:{padding:"9px 0",borderBottom:"1px solid #f1f4f8",cursor:p.onClick?"pointer":"default"},onClick:p.onClick},
+    h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"baseline",gap:10,marginBottom:6}},
+      h("span",{style:{fontSize:13,fontWeight:700,color:"#0D2F5C",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}},p.label),
+      h("span",{style:{fontSize:12.5,color:"#475569",whiteSpace:"nowrap"}},p.valor)),
+    h("div",{style:{height:8,background:"#eef2f7",borderRadius:99,overflow:"hidden"}},h("div",{style:{width:pct+"%",height:"100%",background:p.color||indColor(p.pct),borderRadius:99,transition:"width .4s"}})));}
+// Selector compacto (en vez de muchos botones)
+function IndSelect(p){var h=React.createElement;return h("label",{style:{display:"inline-flex",alignItems:"center",gap:8,fontSize:12.5,fontWeight:700,color:"#64748b"}},p.label,
+  h("select",{value:p.valor,onChange:function(ev){var v=ev.target.value;p.onChange(/^\d+$/.test(v)?parseInt(v,10):v);},style:{padding:"8px 12px",borderRadius:10,border:"1px solid #d8e0ea",fontFamily:"Montserrat,sans-serif",fontWeight:700,fontSize:13,color:"#0D2F5C",background:"#fff",cursor:"pointer"}},
+    p.opciones.map(function(o){return h("option",{key:String(o.v),value:o.v},o.t);})));}
+function IndChips(p){return React.createElement(IndSelect,p);}
+function IndFiltros(p){return React.createElement("div",{style:{display:"flex",gap:16,flexWrap:"wrap",alignItems:"center",marginBottom:16}},p.children);}
+function IndLeyenda(){var h=React.createElement;return h("div",{style:{display:"flex",gap:14,flexWrap:"wrap",fontSize:11.5,color:"#64748b",marginBottom:14}},
+  [["#16a34a","85 % o más: vamos bien"],["#d97706","60 a 84 %: atención"],["#dc2626","menos de 60 %: bajo"]].map(function(x,i){return h("span",{key:i,style:{display:"inline-flex",alignItems:"center",gap:6}},h("span",{style:{width:10,height:10,borderRadius:5,background:x[0]}}),x[1]);}));}
 function useIndDatos(anio){
   var S=React.useState;var _d=S(null),d=_d[0],setD=_d[1];var _e=S(null),e=_e[0],setE=_e[1];
   React.useEffect(function(){var vivo=true;setD(null);indCargar(anio).then(function(x){if(vivo)setD(x);},function(err){if(vivo)setE(String(err&&err.message||err));});return function(){vivo=false;};},[anio]);
   return {d:d,error:e};
 }
 function IndCargando(p){return React.createElement("div",{style:{color:"var(--gray)",fontSize:13,padding:"30px 4px"}},p.error?"No se pudieron cargar los datos: "+p.error:"Cargando indicadores…");}
-var IND_MESES_OP=function(conTodo){var o=MTTO_MESES.map(function(m,i){return {v:i+1,t:m.slice(0,3)};});return conTodo?[{v:0,t:"Todo el año"}].concat(o):o;};
+var IND_MESES_OP=function(conTodo){var o=MTTO_MESES.map(function(m,i){return {v:i+1,t:m};});return conTodo?[{v:0,t:"Todo el año"}].concat(o):o;};
 
 // ── Resumen ──
 function IndResumen(p){
@@ -18122,20 +18141,21 @@ function IndResumen(p){
   var mT=tur.reduce(function(a,t){return a+t.minTurno;},0),mR=tur.reduce(function(a,t){return a+t.minRep;},0),pB=mT?Math.round(mR/mT*100):null;
   var tendencia=MTTO_MESES.map(function(n,i){var r=indPrevMes(d,i+1);return {m:n.slice(0,3),p:indPct(r.total),t:r.total.total};});
   return h("div",null,
-    h(IndChips,{opciones:IND_MESES_OP(false),valor:mes,onChange:setMes}),
-    h("div",{style:{display:"flex",gap:12,flexWrap:"wrap",marginBottom:14}},
-      h(IndKpi,{label:"Cumplimiento preventivos",valor:pT==null?"—":pT+"%",color:indColor(pT),det:pr.total.hechas+" de "+pr.total.total+" en "+MTTO_MESES[mes-1]}),
-      h(IndKpi,{label:"Solicitudes del mes",valor:solMes.length,det:solCerr+" cerradas · "+abiertas+" abiertas en total"}),
-      h(IndKpi,{label:"Tiempo reportado en turnos",valor:pB==null?"—":pB+"%",color:indColor(pB),det:indHoras(mR)+" de "+indHoras(mT)+" ("+tur.length+" turnos)"})),
-    h(IndCaja,{titulo:"Preventivos de "+MTTO_MESES[mes-1]},
+    h(IndFiltros,null,h(IndSelect,{label:"Mes",opciones:IND_MESES_OP(false),valor:mes,onChange:setMes})),
+    h(IndLeyenda,null),
+    h("div",{style:{display:"flex",gap:14,flexWrap:"wrap",marginBottom:16}},
+      h(IndKpi,{label:"Mantenimientos preventivos",pct:pT,det:"Se han hecho "+pr.total.hechas+" de los "+pr.total.total+" programados en "+MTTO_MESES[mes-1].toLowerCase()+"."}),
+      h(IndKpi,{label:"Solicitudes de mantenimiento",icono:"📨",valor:solMes.length,det:"Llegaron en "+MTTO_MESES[mes-1].toLowerCase()+" y "+solCerr+(solCerr===1?" ya está cerrada.":" ya están cerradas.")+" En total hay "+abiertas+" sin cerrar."}),
+      h(IndKpi,{label:"Tiempo reportado en la Bitácora",pct:pB,det:"De "+indHoras(mT)+" de turno se reportaron "+indHoras(mR)+" con actividades ("+tur.length+" turnos)."})),
+    h(IndCaja,{titulo:"¿Cómo van los preventivos de "+MTTO_MESES[mes-1].toLowerCase()+"?",sub:"Hechos frente a programados en cada tipo."},
       [["Equipos","equipos"],["Inspecciones locativas","inspecciones"],["Agua purificada","agua"]].map(function(k){var q=pr[k[1]],pc=indPct(q);
-        return h(IndBarra,{key:k[1],label:k[0],pct:pc||0,valor:q.total?(q.hechas+" / "+q.total+" · "+pc+"%"):"sin actividades"});})),
-    h(IndCaja,{titulo:"Cumplimiento de preventivos por mes · "+p.anio},
-      h("div",{style:{display:"flex",alignItems:"flex-end",gap:6,height:130,paddingTop:10}},tendencia.map(function(t,i){
-        return h("div",{key:i,style:{flex:1,display:"flex",flexDirection:"column",alignItems:"center",gap:4,cursor:"pointer"},onClick:function(){setMes(i+1);}},
-          h("div",{style:{fontSize:10.5,fontWeight:700,color:indColor(t.p)}},t.p==null?"":t.p+"%"),
-          h("div",{style:{width:"70%",height:Math.max(2,(t.p||0))+"px",background:i+1===mes?"var(--navy)":indColor(t.p),borderRadius:"4px 4px 0 0",opacity:t.t?1:.25}}),
-          h("div",{style:{fontSize:10.5,color:i+1===mes?"var(--navy)":"var(--gray)",fontWeight:700}},t.m));}))));
+        return h(IndBarra,{key:k[1],label:k[0],pct:pc||0,valor:q.total?(q.hechas+" de "+q.total+" · "+pc+" %"):"sin actividades este mes"});})),
+    h(IndCaja,{titulo:"Cumplimiento de preventivos durante "+p.anio,sub:"Cada barra es un mes. Toca una para verla arriba."},
+      h("div",{style:{display:"flex",alignItems:"flex-end",gap:8,height:150,padding:"8px 0 0",borderBottom:"1px solid #eef2f7"}},tendencia.map(function(t,i){
+        return h("div",{key:i,title:t.p==null?"Sin actividades":t.p+" % de cumplimiento",style:{flex:1,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"flex-end",gap:4,height:"100%",cursor:"pointer"},onClick:function(){setMes(i+1);}},
+          h("div",{style:{fontSize:11,fontWeight:800,color:t.t?indColor(t.p):"#cbd5e1"}},t.p==null?"":t.p+"%"),
+          h("div",{style:{width:"64%",maxWidth:34,height:Math.max(3,(t.p||0)*1.1)+"px",background:indColor(t.p),borderRadius:"6px 6px 0 0",opacity:t.t?(i+1===mes?1:.75):.2,outline:i+1===mes?"2px solid #0D2F5C":"none",outlineOffset:2}}));})),
+      h("div",{style:{display:"flex",gap:8,marginTop:6}},tendencia.map(function(t,i){return h("div",{key:i,style:{flex:1,textAlign:"center",fontSize:11,fontWeight:700,color:i+1===mes?"#0D2F5C":"#94a3b8"}},t.m);}))));
 }
 // ── Preventivos ──
 function IndPreventivos(p){
@@ -18154,14 +18174,14 @@ function IndPreventivos(p){
   var tecs=Object.keys(porTec).sort(function(a,b){if(a==="Sin asignar")return 1;if(b==="Sin asignar")return -1;return porTec[b].t-porTec[a].t;});
   var pc=tot?Math.round(hech/tot*100):null;
   return h("div",null,
-    h(IndChips,{opciones:IND_MESES_OP(false),valor:mes,onChange:setMes}),
-    h(IndChips,{opciones:[{v:"todos",t:"Todos"},{v:"equipos",t:"Equipos"},{v:"inspecciones",t:"Inspecciones"},{v:"agua",t:"Agua purificada"}],valor:tipo,onChange:setTipo}),
-    h("div",{style:{display:"flex",gap:12,flexWrap:"wrap",marginBottom:14}},
-      h(IndKpi,{label:"Programados",valor:tot}),h(IndKpi,{label:"Ejecutados",valor:hech,color:"#16a34a"}),
-      h(IndKpi,{label:vencido?"No ejecutados":"Pendientes",valor:tot-hech,color:vencido?"#dc2626":"#d97706"}),
-      h(IndKpi,{label:"Cumplimiento",valor:pc==null?"—":pc+"%",color:indColor(pc)})),
-    h(IndCaja,{titulo:"Por técnico · "+MTTO_MESES[mes-1]},
-      tecs.length?tecs.map(function(k){var q=porTec[k],pp=Math.round(q.h/q.t*100);return h(IndBarra,{key:k,label:k,pct:pp,valor:q.h+" / "+q.t+" · "+pp+"%"});})
+    h(IndFiltros,null,h(IndSelect,{label:"Mes",opciones:IND_MESES_OP(false),valor:mes,onChange:setMes}),
+      h(IndSelect,{label:"Tipo",opciones:[{v:"todos",t:"Todos"},{v:"equipos",t:"Equipos"},{v:"inspecciones",t:"Inspecciones locativas"},{v:"agua",t:"Agua purificada"}],valor:tipo,onChange:setTipo})),
+    h(IndLeyenda,null),
+    h("div",{style:{display:"flex",gap:14,flexWrap:"wrap",marginBottom:16}},
+      h(IndKpi,{label:"Cumplimiento",pct:pc,det:hech+" hechos de "+tot+" programados."}),
+      h(IndKpi,{label:vencido?"Quedaron sin hacer":"Faltan por hacer",icono:vencido?"⚠️":"⏳",fondo:vencido?"#fee2e2":"#fef3c7",valor:tot-hech,color:vencido?"#dc2626":"#d97706",det:vencido?"El mes ya terminó.":"Todavía hay tiempo este mes."})),
+    h(IndCaja,{titulo:"¿Cómo va cada técnico?",sub:"Hechos frente a asignados en "+MTTO_MESES[mes-1].toLowerCase()+"."},
+      tecs.length?tecs.map(function(k){var q=porTec[k],pp=Math.round(q.h/q.t*100);return h(IndBarra,{key:k,label:k,pct:pp,valor:q.h+" de "+q.t+" · "+pp+" %"});})
         :h("div",{style:{fontSize:12.5,color:"var(--gray)"}},"No hay actividades en "+MTTO_MESES[mes-1]+".")));
 }
 // ── Solicitudes ──
@@ -18184,13 +18204,12 @@ function IndSolicitudes(p){
   var hoyT=Date.now(),abiertas=d.sol.filter(function(s){return s.estado==="abierta"||s.estado==="asignada";});
   var edad=[["Menos de 7 días",0,7],["7 a 30 días",7,30],["1 a 3 meses",30,90],["Más de 3 meses",90,1e9]].map(function(b){return {t:b[0],n:abiertas.filter(function(s){var dd=(hoyT-new Date(s.enviado_en).getTime())/864e5;return dd>=b[1]&&dd<b[2];}).length};});
   return h("div",null,
-    h(IndChips,{opciones:IND_MESES_OP(true),valor:mes,onChange:setMes}),
-    h("div",{style:{display:"flex",gap:12,flexWrap:"wrap",marginBottom:14}},
-      h(IndKpi,{label:"Recibidas",valor:del.length,det:mes?MTTO_MESES[mes-1]+" "+p.anio:"año "+p.anio}),
-      h(IndKpi,{label:"Cerradas",valor:cerr,color:"#16a34a",det:pc==null?"":pc+"% de las que se aceptaron"}),
-      h(IndKpi,{label:"Pendientes",valor:pend,color:"#d97706",det:"abiertas o asignadas"}),
-      h(IndKpi,{label:"Rechazadas",valor:rech,color:"#64748b"})),
-    !mes&&h(IndCaja,{titulo:"Recibidas y cerradas por mes · "+p.anio},
+    h(IndFiltros,null,h(IndSelect,{label:"Periodo",opciones:IND_MESES_OP(true),valor:mes,onChange:setMes})),
+    h("div",{style:{display:"flex",gap:14,flexWrap:"wrap",marginBottom:16}},
+      h(IndKpi,{label:"Solicitudes atendidas",pct:pc,det:"Se cerraron "+cerr+" de las "+(del.length-rech)+" aceptadas "+(mes?"en "+MTTO_MESES[mes-1].toLowerCase():"en "+p.anio)+"."}),
+      h(IndKpi,{label:"Recibidas",icono:"📨",valor:del.length,det:rech?rech+" fueron rechazadas.":"Ninguna rechazada."}),
+      h(IndKpi,{label:"Sin cerrar",icono:"⏳",fondo:"#fef3c7",valor:pend,color:"#d97706",det:"Abiertas o asignadas de este periodo."})),
+    !mes&&h(IndCaja,{titulo:"Solicitudes de cada mes",sub:"Altura = recibidas. Verde = ya cerradas · amarillo = sin cerrar. Toca un mes para ver el detalle."},
       h("div",{style:{display:"flex",alignItems:"flex-end",gap:6,height:140,paddingTop:10}},porMes.map(function(q,i){
         return h("div",{key:i,style:{flex:1,display:"flex",flexDirection:"column",alignItems:"center",gap:3,cursor:"pointer"},onClick:function(){setMes(i+1);},title:q.t+" recibidas · "+q.c+" cerradas"},
           h("div",{style:{fontSize:10.5,fontWeight:700,color:"var(--navy)"}},q.t||""),
@@ -18198,10 +18217,10 @@ function IndSolicitudes(p){
             h("div",{style:{height:Math.round((q.t-q.c)/maxM*100)+"px",background:"#fcd34d",borderRadius:"4px 4px 0 0"}}),
             h("div",{style:{height:Math.round(q.c/maxM*100)+"px",background:"#16a34a",borderRadius:q.t===q.c?"4px 4px 0 0":0}})),
           h("div",{style:{fontSize:10.5,color:"var(--gray)",fontWeight:700}},q.m));})),
-      h("div",{style:{fontSize:11.5,color:"var(--gray)",marginTop:8}},"Verde: cerradas · Amarillo: sin cerrar")),
-    h(IndCaja,{titulo:"Por técnico"},tecs.map(function(k){var q=porTec[k],pp=Math.round(q.c/q.t*100);return h(IndBarra,{key:k,label:k,pct:pp,valor:q.c+" / "+q.t+" cerradas"});})),
-    h(IndCaja,{titulo:"Áreas con más solicitudes"},areas.map(function(k){return h(IndBarra,{key:k,label:k,anchoLabel:220,pct:Math.round(porArea[k]/maxA*100),color:"#2d7dd2",valor:porArea[k]});})),
-    h(IndCaja,{titulo:"Antigüedad de las solicitudes pendientes",sub:abiertas.length+" abiertas o asignadas hoy (de cualquier fecha)"},
+      null),
+    h(IndCaja,{titulo:"¿Cuántas ha cerrado cada técnico?",sub:"Cerradas frente a asignadas."},tecs.map(function(k){var q=porTec[k],pp=Math.round(q.c/q.t*100);return h(IndBarra,{key:k,label:k,pct:pp,valor:q.c+" de "+q.t+" cerradas"});})),
+    h(IndCaja,{titulo:"¿De dónde llegan más solicitudes?",sub:"Las 8 áreas que más piden."},areas.map(function(k){return h(IndBarra,{key:k,label:k,anchoLabel:220,pct:Math.round(porArea[k]/maxA*100),color:"#2d7dd2",valor:porArea[k]});})),
+    h(IndCaja,{titulo:"¿Cuánto llevan esperando las que siguen abiertas?",sub:"Hoy hay "+abiertas.length+" solicitudes sin cerrar (de cualquier fecha)."},
       edad.map(function(b,i){return h(IndBarra,{key:i,label:b.t,pct:abiertas.length?Math.round(b.n/abiertas.length*100):0,color:["#16a34a","#d97706","#ea580c","#dc2626"][i],valor:b.n});})));
 }
 // ── Bitácora por turnos ──
@@ -18224,15 +18243,15 @@ function IndBitacora(p){
   var yo=p.currentUser&&indNombreTec(p.currentUser.nombre||p.currentUser.username);
   var det=sel&&porTec[sel];
   return h("div",null,
-    h(IndChips,{opciones:[{v:"hoy",t:"Hoy"},{v:"ayer",t:"Ayer"},{v:"semana",t:"Esta semana"},{v:"mes",t:"Este mes"},{v:"anterior",t:"Mes anterior"}],valor:rango,onChange:function(v){setRango(v);setSel(null);}}),
-    h("div",{style:{display:"flex",gap:12,flexWrap:"wrap",marginBottom:14}},
-      h(IndKpi,{label:"Tiempo reportado",valor:pc==null?"—":pc+"%",color:indColor(pc),det:"del tiempo de los turnos"}),
-      h(IndKpi,{label:"Horas reportadas",valor:indHoras(mR),det:"de "+indHoras(mT)+" de turno"}),
-      h(IndKpi,{label:"Turnos con reporte",valor:tur.length,det:tecs.length+" personas"})),
-    h(IndCaja,{titulo:"Por persona",sub:"Horas con actividades registradas frente a las horas de sus turnos. Toca una persona para ver cada turno."},
+    h(IndFiltros,null,h(IndSelect,{label:"Periodo",opciones:[{v:"hoy",t:"Hoy"},{v:"ayer",t:"Ayer"},{v:"semana",t:"Esta semana"},{v:"mes",t:"Este mes"},{v:"anterior",t:"Mes anterior"}],valor:rango,onChange:function(v){setRango(v);setSel(null);}})),
+    h(IndLeyenda,null),
+    h("div",{style:{display:"flex",gap:14,flexWrap:"wrap",marginBottom:16}},
+      h(IndKpi,{label:"Tiempo reportado",pct:pc,det:"De "+indHoras(mT)+" de turno, quedaron registradas "+indHoras(mR)+" en actividades."}),
+      h(IndKpi,{label:"Turnos con reporte",icono:"📓",valor:tur.length,det:"de "+tecs.length+" persona"+(tecs.length===1?"":"s")+"."})),
+    h(IndCaja,{titulo:"¿Cuánto de su turno reportó cada persona?",sub:"Horas con actividades frente a las horas de sus turnos. Toca a alguien para ver turno por turno."},
       tecs.length?tecs.map(function(k){var q=porTec[k],pp=q.mT?Math.round(q.mR/q.mT*100):null;
         return h(IndBarra,{key:k,label:(k===yo?"★ ":"")+k,pct:pp||0,anchoValor:170,onClick:function(){setSel(sel===k?null:k);},
-          valor:indHoras(q.mR)+" / "+indHoras(q.mT)+(pp==null?"":" · "+pp+"%")});})
+          valor:indHoras(q.mR)+" de "+indHoras(q.mT)+(pp==null?"":" · "+pp+" %")});})
         :h("div",{style:{fontSize:12.5,color:"var(--gray)"}},"No hay reportes de turno en este periodo.")),
     det&&h(IndCaja,{titulo:sel+" · cada turno",sub:det.turnos+" turnos · "+indHoras(det.mR)+" reportadas de "+indHoras(det.mT)},
       det.lista.slice().sort(function(a,b){return b.fecha.localeCompare(a.fecha);}).map(function(t,i){var pp=t.minTurno?Math.round(t.minRep/t.minTurno*100):null;
