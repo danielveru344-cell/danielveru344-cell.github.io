@@ -1153,7 +1153,7 @@ html body .mtto-toolbar>div>div.mtto-tabs2.mtto-tabs2{order:10 !important;flex:1
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261202c";
+window.APP_BUILD = "20261202d";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -20200,11 +20200,14 @@ function ResponsablesPanel(p){
   },[tipo,ordenes,catEq,insps,extras]);
   var grupos=Array.from(new Set(filas.map(function(f){return f.grupo;}))).filter(Boolean);
   var valor=function(f){return (datos&&datos[respClave(tipoBD,f.clave)])||{principal:"",respaldo:""};};
-  var q=busca.trim().toLowerCase();
+  // Busca también por técnico (habitual o respaldo), sin importar tildes ni el orden de las palabras: "daniel" o "castillo daniel"
+  var sinTilde=function(x){return String(x||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");};
+  var palabras=sinTilde(busca.trim()).split(/\s+/).filter(Boolean);
   var vis=filas.filter(function(f){
     if(grupo&&f.grupo!==grupo)return false;
     if(soloSin&&valor(f).principal)return false;
-    if(q&&(f.codigo+" "+f.nombre+" "+f.grupo).toLowerCase().indexOf(q)<0)return false;
+    if(palabras.length){var v=valor(f),texto=sinTilde([f.codigo,f.nombre,f.grupo,v.principal,v.respaldo].join(" "));
+      if(!palabras.every(function(w){return texto.indexOf(w)>=0;}))return false;}
     return true;
   });
   var conPrincipal=filas.filter(function(f){return valor(f).principal;}).length;
@@ -20261,7 +20264,7 @@ function ResponsablesPanel(p){
       h("div",{style:{fontSize:12.5,fontWeight:700,color:"var(--gray)"}},conPrincipal+" de "+filas.length+" con responsable habitual"),
       msg&&h("div",{className:"resp-msg",style:{marginLeft:"auto",fontSize:12.5,fontWeight:700,color:msg.indexOf("⚠️")===0?"#C0001A":"#1D7A3E"}},msg)),
     h("div",{style:{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}},
-      h("input",{className:"ios-input",placeholder:"Buscar código, nombre o sección…",value:busca,style:{flex:"1 1 220px",maxWidth:380},onChange:function(ev){setBusca(ev.target.value);setLimite(150);}}),
+      h("input",{className:"ios-input",placeholder:"Buscar código, nombre, sección o técnico…",value:busca,style:{flex:"1 1 220px",maxWidth:380},onChange:function(ev){setBusca(ev.target.value);setLimite(150);}}),
       (tipo==="equipo"||esExtra)&&grupos.length>1&&h("select",{className:"ios-input",value:grupo,style:{maxWidth:260,fontWeight:600},onChange:function(ev){setGrupo(ev.target.value);setLimite(150);}},h("option",{value:""},"Todas las secciones"),grupos.map(function(g){return h("option",{key:g,value:g},g);})),
       h("label",{style:{display:"flex",gap:6,alignItems:"center",fontSize:12.5,fontWeight:700,cursor:"pointer"}},h("input",{type:"checkbox",checked:soloSin,onChange:function(ev){setSoloSin(ev.target.checked);setLimite(150);}}),"Solo sin responsable"),
       h("button",{type:"button",className:"mto-btn","data-resp-accion":"sugerir",onClick:calcularSugerencias},"💡 Sugerir según el historial")),
