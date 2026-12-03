@@ -1153,7 +1153,7 @@ html body .mtto-toolbar>div>div.mtto-tabs2.mtto-tabs2{order:10 !important;flex:1
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261202h";
+window.APP_BUILD = "20261202i";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -13954,6 +13954,27 @@ async function aplicarProximoMantenimientoFMAN008(ws,ord,progCache){
   celda.value=texto;
   celda.alignment=Object.assign({},celda.alignment,{horizontal:"center",vertical:"middle",wrapText:false,shrinkToFit:true});
 }
+// Modo del F-MAN-008 (se elige en Admin → Formatos):
+//  · "general": formato con las actividades generales; solo se llena el encabezado, sin consecutivo (el que se usa hoy).
+//  · "instructivo": el formato anterior; lleva consecutivo y las actividades del instructivo de cada equipo.
+var FMAN008_MODO=null;
+async function fman008Modo(forzar){
+  if(FMAN008_MODO&&!forzar)return FMAN008_MODO;
+  try{var v=typeof btkGet==="function"?await btkGet("fman008_modo"):null;FMAN008_MODO=v==="instructivo"?"instructivo":"general";}catch(e){FMAN008_MODO=FMAN008_MODO||"general";}
+  return FMAN008_MODO;
+}
+async function obtenerPlantillaFMAN008Modo(modo){
+  if(modo==="instructivo"){
+    var g=await plantillaGuardada("fman008_template_instructivo");if(g)return g;
+    return await plantillaPorDefecto("/assets/fman008_template_instructivo.xlsx","F-MAN-008 (por instructivo)");
+  }
+  return await obtenerPlantillaFMAN008();
+}
+function fman008Consecutivo(ws,ord){
+  var celdaCons=ws.getCell("K1");
+  celdaCons.value=ord.consecutivo||"";
+  celdaCons.alignment=Object.assign({},celdaCons.alignment,{horizontal:"center",vertical:"center",shrinkToFit:true});
+}
 // El área (J4) a veces es un nombre largo (p. ej. "CEDI Y ALMACEN GENERAL"): la letra se reduce sola para que quepa,
 // sin cambiar el formato. Se copia el estilo para no afectar otras celdas que lo compartan en la plantilla.
 function fman008AjustarArea(ws){
@@ -13962,8 +13983,9 @@ function fman008AjustarArea(ws){
   var largo=String(c.value||"").length;
   if(largo>14&&c.font){c.font=Object.assign({},c.font,{size:Math.max(7,Math.min(c.font.size||11,Math.floor(11*16/largo)))});}   // por si el programa no reduce solo
 }
-async function generarBufferFMAN008(ord,templateBuf){
+async function generarBufferFMAN008(ord,templateBuf,modo){
   await asegurarLibs(["ExcelJS"]);
+  modo=modo||await fman008Modo();
   var wb=new ExcelJS.Workbook();
   await wb.xlsx.load(templateBuf.slice(0));
   var ws=wb.worksheets[0];
@@ -13978,7 +14000,7 @@ async function generarBufferFMAN008(ord,templateBuf){
   ws.getRow(38).addPageBreak();
   var esCorrectivo=ord.frecuencia==="Correctivo";
   var freqTexto=esCorrectivo?"Correctivo":(MTTO_FREQ[ord.frecuencia]||ord.frecuencia||"");
-  // El formato ya trae sus actividades; solo se llena el encabezado (sin consecutivo)
+  if(modo==="instructivo")fman008Consecutivo(ws,ord);   // en el formato general no va consecutivo
   ws.getCell("H3").value=null;ws.getCell("H4").value=null;
   ws.getCell(esCorrectivo?"H4":"H3").value="X";
   ws.getCell("I3").value=freqTexto;
@@ -13993,7 +14015,8 @@ async function generarBufferFMAN008(ord,templateBuf){
   celdaObs.alignment=Object.assign({},celdaObs.alignment,{wrapText:true,vertical:"top",horizontal:"left"});
   ws.getCell("A78").value=ord.ejecutor||"";
   await aplicarProximoMantenimientoFMAN008(ws,ord,null);
-  ajustarEscalaPaginaFMAN008(ws);
+  if(modo==="instructivo")await aplicarActividadesFMAN008(ws,ord,null);   // incluye el ajuste de escala
+  else ajustarEscalaPaginaFMAN008(ws);
   return wb.xlsx.writeBuffer();
 }
 function descargarBuffer(buffer,filename){
@@ -14045,8 +14068,9 @@ async function obtenerPlantillaFMAN008(){
 }
 async function printFMAN008(ord){
   try{
-    var buf=await obtenerPlantillaFMAN008();
-    var outBuffer=await generarBufferFMAN008(ord,buf);
+    var modo=await fman008Modo(true);
+    var buf=await obtenerPlantillaFMAN008Modo(modo);
+    var outBuffer=await generarBufferFMAN008(ord,buf,modo);
     descargarBuffer(outBuffer,"F-MAN-008_"+(ord.consecutivo||ord.equipo_codigo||"orden")+".xlsx");
     if(ord&&ord.id){
       (mttoOlvidar(),sb).from("mtto_ordenes").update({fecha_emision:new Date().toISOString()}).eq("id",ord.id).is("fecha_emision",null).then(function(r){if(r&&r.error)console.warn("No se pudo registrar fecha_emision",r.error);});
@@ -14063,13 +14087,15 @@ async function descargarOrdenesMesFMAN008(ordenes,mesLabel,anio){
   }
   try{
     await asegurarLibs(["ExcelJS"]);
-    var templateBuf=await obtenerPlantillaFMAN008();
+    var modo=await fman008Modo(true);
+    var templateBuf=await obtenerPlantillaFMAN008Modo(modo);
     var wbDestino=new ExcelJS.Workbook();
     var cacheActividades={};
     var anioMin=Math.min.apply(null,ordenes.map(function(o){return o.anio||9999;}));
     var progEquipos=await obtenerProgramacionEquiposFMAN008(ordenes.map(function(o){return o.equipo_codigo;}),isFinite(anioMin)&&anioMin<9999?anioMin:null);
     var tpl=await plantillaPreparada(templateBuf);   // la plantilla se lee una sola vez
     var mapaMedia=mediaDePlantillaEn(wbDestino,tpl);
+    if(modo==="instructivo")await precargarActividadesFMAN008(ordenes.filter(function(o){return o.frecuencia!=="Correctivo";}).map(function(o){return o.equipo_codigo;}),cacheActividades);
     var usados={};
     for(var i=0;i<ordenes.length;i++){
       var ord=ordenes[i];
@@ -14084,6 +14110,7 @@ async function descargarOrdenesMesFMAN008(ordenes,mesLabel,anio){
       wsSrc.getRow(38).addPageBreak();
       var esCorrectivo=ord.frecuencia==="Correctivo";
       var freqTexto=esCorrectivo?"Correctivo":(MTTO_FREQ[ord.frecuencia]||ord.frecuencia||"");
+      if(modo==="instructivo")fman008Consecutivo(wsSrc,ord);
       wsSrc.getCell("H3").value=null;wsSrc.getCell("H4").value=null;
       wsSrc.getCell(esCorrectivo?"H4":"H3").value="X";
       wsSrc.getCell("I3").value=freqTexto;
@@ -14098,7 +14125,8 @@ async function descargarOrdenesMesFMAN008(ordenes,mesLabel,anio){
       celdaObs.alignment=Object.assign({},celdaObs.alignment,{wrapText:true,vertical:"top",horizontal:"left"});
       wsSrc.getCell("A78").value=ord.ejecutor||"";
       await aplicarProximoMantenimientoFMAN008(wsSrc,ord,progEquipos);
-      ajustarEscalaPaginaFMAN008(wsSrc);   // el formato ya trae sus actividades: solo encabezado, sin consecutivo
+      if(modo==="instructivo")await aplicarActividadesFMAN008(wsSrc,ord,cacheActividades);
+      else ajustarEscalaPaginaFMAN008(wsSrc);   // formato general: ya trae sus actividades, solo encabezado y sin consecutivo
 
     }
     var outBuffer=await wbDestino.xlsx.writeBuffer({zip:{compression:"DEFLATE",compressionOptions:{level:1}}});
@@ -17750,7 +17778,9 @@ function MtoAdminSecciones(props){
   React.useEffect(function(){cargaPrecargar(props.anio);},[props.anio]);
   var actual=MTO_ADMIN_SECCIONES.filter(function(x){return x.id===sec;})[0];
   var contenido=
-    sec==="formatos"?h("div",{className:"mto-admin"},h(AdminFMAN008Panel,null),h(AdminFMAN010Panel,null),
+    sec==="formatos"?h("div",{className:"mto-admin"},h("div",{style:{gridColumn:"1/-1"}},h(AdminFMAN008ModoPanel,null)),h(AdminFMAN008Panel,null),
+      h(AdminPlantillaPanel,{clave:"fman008_template_instructivo",titulo:"⚙️ Formato F-MAN-008 por instructivo",desc:"Plantilla del formato anterior (con consecutivo y actividades del instructivo). Se usa cuando arriba está elegido el formato por instructivo."}),
+      h(AdminFMAN010Panel,null),
       h(AdminPlantillaPanel,{clave:"fman006_template",titulo:"⚙️ Formato F-MAN-006 (Solicitud de trabajo)",desc:"Plantilla que se usa al asignar una solicitud de mantenimiento y descargar su F-MAN-006."})):
     sec==="instructivos"?h("div",{className:"mto-admin"},h("div",{style:{gridColumn:"1/-1"}},h(AdminInstructivosPanel,null))):
     sec==="asignacion"?h(AsignacionMesPanel,{anio:props.anio,ordenes:props.ordenes,usuarios:props.usuarios,currentUser:props.currentUser,onRecargar:props.onRecargar}):
@@ -17795,6 +17825,22 @@ function AdminPlantillaPanel(p){
     msg&&h("div",{style:{fontSize:12.5,fontWeight:600,color:msg.ok?"#1D7A3E":"#C0001A",marginBottom:10}},msg.t),
     h("input",{ref:ref,type:"file",accept:".xlsx",style:{display:"none"},onChange:archivo}),
     h("button",{type:"button",className:"mto-btn prim",disabled:subiendo,onClick:function(){ref.current&&ref.current.click();}},subiendo?"Subiendo…":"⬆ Subir formato (.xlsx)"));
+}
+function AdminFMAN008ModoPanel(){
+  var h=React.createElement,S=React.useState;
+  var _m=S(null),modo=_m[0],setModo=_m[1];var _g=S(false),guardando=_g[0],setGuardando=_g[1];var _t=S(null),msg=_t[0],setMsg=_t[1];
+  React.useEffect(function(){fman008Modo(true).then(setModo);},[]);
+  function cambiar(v){if(v===modo)return;setGuardando(true);setMsg(null);
+    Promise.resolve(btkSet("fman008_modo",v)).then(function(){FMAN008_MODO=v;setModo(v);setGuardando(false);setMsg("✅ Desde ahora las órdenes se imprimen con el formato "+(v==="instructivo"?"por instructivo":"general")+".");},function(e){setGuardando(false);setMsg("No se pudo guardar: "+((e&&e.message)||e));});}
+  var op=function(v,tit,desc){var on=modo===v;return h("button",{type:"button",disabled:guardando||modo===null,onClick:function(){cambiar(v);},style:{flex:"1 1 220px",textAlign:"left",padding:"12px 14px",borderRadius:12,cursor:"pointer",border:on?"2px solid #0D2F5C":"1px solid var(--border)",background:on?"#EEF3F9":"#fff",fontFamily:"inherit"}},
+    h("div",{style:{fontWeight:800,fontSize:13.5,color:"#0D2F5C"}},(on?"● ":"○ ")+tit),h("div",{style:{fontSize:12,color:"var(--gray)",marginTop:3,lineHeight:1.4}},desc));};
+  return h("div",{style:{background:"#fff",border:"1px solid var(--border)",borderRadius:16,padding:"22px 20px",boxShadow:"0 1px 8px rgba(13,47,92,0.05)"}},
+    h("div",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:15,color:"var(--navy)",marginBottom:6}},"🔀 ¿Con qué formato se imprimen las órdenes (F-MAN-008)?"),
+    h("div",{style:{fontSize:13,color:"var(--gray)",marginBottom:14,lineHeight:1.5}},"Las dos configuraciones quedan guardadas; puedes cambiar de una a otra cuando quieras."),
+    h("div",{style:{display:"flex",gap:10,flexWrap:"wrap"}},
+      op("general","Formato general (actual)","Con las actividades generales del formato. Solo se llena el encabezado; sin consecutivo."),
+      op("instructivo","Formato por instructivo","El formato anterior: lleva el consecutivo y las actividades del instructivo de cada equipo.")),
+    msg&&h("div",{style:{fontSize:12.5,fontWeight:600,color:/^✅/.test(msg)?"#1D7A3E":"#C0001A",marginTop:10}},msg));
 }
 function AdminFMAN010Panel(){
   var h=React.createElement,S=React.useState;
