@@ -1153,7 +1153,7 @@ html body .mtto-toolbar>div>div.mtto-tabs2.mtto-tabs2{order:10 !important;flex:1
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261202d";
+window.APP_BUILD = "20261202e";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -14006,6 +14006,15 @@ function base64ToArrayBuffer(b64){
   for(var i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
   return bytes.buffer;
 }
+// Plantilla que trae la app: se revisa que de verdad sea un Excel (si el servidor devuelve otra cosa, se avisa claro)
+async function plantillaPorDefecto(ruta,nombre){
+  var r;
+  try{r=await fetch(ruta,{cache:"no-cache"});}catch(e){throw new Error("No se pudo descargar la plantilla del "+nombre+" (sin conexión).");}
+  var buf=r.ok?await r.arrayBuffer():null;
+  var esZip=buf&&buf.byteLength>4&&(function(b){return b[0]===0x50&&b[1]===0x4B;})(new Uint8Array(buf,0,2));
+  if(!esZip)throw new Error("No se encontró la plantilla del "+nombre+" en el servidor. Súbela en Mantenimientos → Admin → Formatos de impresión.");
+  return buf;
+}
 async function obtenerPlantillaFMAN008(){
   try{
     var r=await sb.from("app_archivos").select("contenido_base64").eq("clave","fman008_template").maybeSingle();
@@ -14025,7 +14034,7 @@ async function printFMAN008(ord){
     }
   }catch(err){
     console.error("No se pudo generar el F-MAN-008",err);
-    alert("No se pudo generar el formato F-MAN-008. Intentá de nuevo.");
+    alert("No se pudo generar el formato F-MAN-008.\n\nMotivo: "+((err&&err.message)||err));
   }
 }
 async function descargarOrdenesMesFMAN008(ordenes,mesLabel,anio){
@@ -14081,7 +14090,7 @@ async function descargarOrdenesMesFMAN008(ordenes,mesLabel,anio){
     }
   }catch(err){
     console.error("No se pudo generar el archivo con las órdenes del mes",err);
-    alert("No se pudo generar el archivo con las órdenes del mes. Intentá de nuevo.");
+    alert("No se pudo generar el archivo con las órdenes del mes.\n\nMotivo: "+((err&&err.message)||err)+"\n\nSi se repite, envía este mensaje a soporte.");
   }
 }
 // ── Modal ejecutar orden ─────────────────────────────────────────────────────
@@ -14591,7 +14600,7 @@ async function obtenerPlantillaFMAN010(){
     var r=await sb.from("app_archivos").select("contenido_base64").eq("clave","fman010_template").maybeSingle();
     if(!r.error&&r.data&&r.data.contenido_base64)return base64ToArrayBuffer(r.data.contenido_base64);
   }catch(e){ /* sigue al formato por defecto */ }
-  return await fetch("/assets/fman010_template.xlsx").then(function(r){return r.arrayBuffer();});
+  return await plantillaPorDefecto("/assets/fman010_template.xlsx","F-MAN-010");
 }
 // Llena solo lo que ya se conoce: Área (F5), esclusas (C41 y C56) y consecutivo. Inspector, Fecha y Cargo se llenan a mano.
 function altoFilasFMAN010(ws,a,b){
@@ -14671,7 +14680,7 @@ async function printFMAN010(insp){
     }
   }catch(err){
     console.error("No se pudo generar el F-MAN-010",err);
-    alert("No se pudo generar el formato F-MAN-010. Intentá de nuevo.");
+    alert("No se pudo generar el formato F-MAN-010.\n\nMotivo: "+((err&&err.message)||err));
   }
 }
 // Todas las inspecciones de una lista en un solo Excel: una hoja por inspección
@@ -14701,7 +14710,7 @@ async function descargarInspeccionesMesFMAN010(lista,mesLabel,anio){
     }
   }catch(err){
     console.error("No se pudo generar el archivo con las inspecciones",err);
-    alert("No se pudo generar el archivo con las inspecciones. Intentá de nuevo.");
+    alert("No se pudo generar el archivo con las inspecciones.\n\nMotivo: "+((err&&err.message)||err));
   }
 }
 
