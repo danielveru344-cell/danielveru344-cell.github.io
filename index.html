@@ -1153,7 +1153,7 @@ html body .mtto-toolbar>div>div.mtto-tabs2.mtto-tabs2{order:10 !important;flex:1
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261202f";
+window.APP_BUILD = "20261202g";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -14004,23 +14004,35 @@ function base64ToArrayBuffer(b64){
   for(var i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
   return bytes.buffer;
 }
-// Plantilla que trae la app: se revisa que de verdad sea un Excel (si el servidor devuelve otra cosa, se avisa claro)
+// ¿El archivo es un Excel que se puede abrir? (un archivo cortado o dañado empieza bien pero no abre)
+async function plantillaValida(buf){
+  if(!buf||buf.byteLength<100)return false;
+  try{await asegurarLibs(["ExcelJS"]);var wb=new ExcelJS.Workbook();await wb.xlsx.load(buf.slice(0));return wb.worksheets.length>0;}catch(e){return false;}
+}
+// Plantilla que trae la app: se revisa que de verdad sea un Excel que abre (si no, se avisa claro)
 async function plantillaPorDefecto(ruta,nombre){
   var r;
   try{r=await fetch(ruta,{cache:"no-cache"});}catch(e){throw new Error("No se pudo descargar la plantilla del "+nombre+" (sin conexión).");}
   var buf=r.ok?await r.arrayBuffer():null;
-  var esZip=buf&&buf.byteLength>4&&(function(b){return b[0]===0x50&&b[1]===0x4B;})(new Uint8Array(buf,0,2));
-  if(!esZip)throw new Error("No se encontró la plantilla del "+nombre+" en el servidor. Súbela en Mantenimientos → Admin → Formatos de impresión.");
+  if(!(await plantillaValida(buf)))throw new Error("La plantilla del "+nombre+" del servidor no se pudo abrir (falta o está dañada). Súbela en Mantenimientos → Admin → Formatos de impresión.");
   return buf;
 }
-async function obtenerPlantillaFMAN008(){
+// Plantilla subida en Admin: si está dañada, se usa la de la app en vez de fallar
+async function plantillaGuardada(clave){
   try{
-    var r=await sb.from("app_archivos").select("contenido_base64").eq("clave","fman008_template").maybeSingle();
+    var r=await sb.from("app_archivos").select("contenido_base64").eq("clave",clave).maybeSingle();
     if(!r.error&&r.data&&r.data.contenido_base64){
-      return base64ToArrayBuffer(r.data.contenido_base64);
+      var b64=String(r.data.contenido_base64).replace(/^data:[^,]*,/,"").replace(/\s+/g,"");
+      var buf=base64ToArrayBuffer(b64);
+      if(await plantillaValida(buf))return buf;
+      console.warn("La plantilla guardada ("+clave+") está dañada; se usa la de la app.");
     }
-  }catch(e){ /* sigue al formato por defecto */ }
-  return await fetch("/assets/fman008_template.xlsx").then(function(r){return r.arrayBuffer();});
+  }catch(e){}
+  return null;
+}
+async function obtenerPlantillaFMAN008(){
+  var g=await plantillaGuardada("fman008_template");if(g)return g;
+  return await plantillaPorDefecto("/assets/fman008_template.xlsx","F-MAN-008");
 }
 async function printFMAN008(ord){
   try{
@@ -14405,7 +14417,9 @@ function AdminFMAN008Panel(){
     if(!/\.xlsx$/i.test(file.name)){setMsg({ok:false,text:"El archivo debe ser .xlsx"});return;}
     setUploading(true);setMsg(null);
     var reader=new FileReader();
-    reader.onload=function(e){
+    reader.onload=async function(e){
+      if(!(await plantillaValida(e.target.result))){setUploading(false);setMsg({ok:false,text:"Ese archivo no se pudo abrir como Excel. Ábrelo en Excel, guárdalo de nuevo como .xlsx e inténtalo otra vez."});return;}
+     
       var bytes=new Uint8Array(e.target.result);
       var binary="";
       for(var i=0;i<bytes.length;i++)binary+=String.fromCharCode(bytes[i]);
@@ -14593,10 +14607,7 @@ function inspAsignarConsecutivos(hojas,ultimoNumero){
 
 // ── Impresión del F-MAN-010 (Ruta de mantenimiento locativo) ──────────────────────────────────
 async function obtenerPlantillaFMAN010(){
-  try{
-    var r=await sb.from("app_archivos").select("contenido_base64").eq("clave","fman010_template").maybeSingle();
-    if(!r.error&&r.data&&r.data.contenido_base64)return base64ToArrayBuffer(r.data.contenido_base64);
-  }catch(e){ /* sigue al formato por defecto */ }
+  var g=await plantillaGuardada("fman010_template");if(g)return g;
   return await plantillaPorDefecto("/assets/fman010_template.xlsx","F-MAN-010");
 }
 // Llena solo lo que ya se conoce: Área (F5), esclusas (C41 y C56) y consecutivo. Inspector, Fecha y Cargo se llenan a mano.
@@ -17716,7 +17727,7 @@ function AdminRespaldoSolicitudesPanel(){
 
 // ── Mantenimientos > Admin: ordenado por secciones ───────────────────────────────────────────
 var MTO_ADMIN_SECCIONES=[
-  {id:"formatos",ico:"📄",titulo:"Formatos de impresión",desc:"Plantillas de Excel que se usan al imprimir las órdenes (F-MAN-008) y las inspecciones locativas (F-MAN-010)."},
+  {id:"formatos",ico:"📄",titulo:"Formatos de impresión",desc:"Plantillas de Excel que se usan al imprimir las órdenes (F-MAN-008), las inspecciones locativas (F-MAN-010) y las solicitudes de trabajo (F-MAN-006)."},
   {id:"instructivos",ico:"📋",titulo:"Instructivos",desc:"Actividades de cada instructivo que salen en el F-MAN-008 de cada equipo."},
   {id:"asignacion",ico:"🗓️",titulo:"Asignación",desc:"Asigna en bloque las actividades del mes a sus responsables definidos y registra novedades cuando alguien no está."},
   {id:"responsables",ico:"👥",titulo:"Responsables",desc:"Carga de preventivos de cada técnico por mes y equipos o áreas a su cargo; y el técnico habitual y de respaldo por equipo y área."},
@@ -17729,7 +17740,8 @@ function MtoAdminSecciones(props){
   React.useEffect(function(){cargaPrecargar(props.anio);},[props.anio]);
   var actual=MTO_ADMIN_SECCIONES.filter(function(x){return x.id===sec;})[0];
   var contenido=
-    sec==="formatos"?h("div",{className:"mto-admin"},h(AdminFMAN008Panel,null),h(AdminFMAN010Panel,null)):
+    sec==="formatos"?h("div",{className:"mto-admin"},h(AdminFMAN008Panel,null),h(AdminFMAN010Panel,null),
+      h(AdminPlantillaPanel,{clave:"fman006_template",titulo:"⚙️ Formato F-MAN-006 (Solicitud de trabajo)",desc:"Plantilla que se usa al asignar una solicitud de mantenimiento y descargar su F-MAN-006."})):
     sec==="instructivos"?h("div",{className:"mto-admin"},h("div",{style:{gridColumn:"1/-1"}},h(AdminInstructivosPanel,null))):
     sec==="asignacion"?h(AsignacionMesPanel,{anio:props.anio,ordenes:props.ordenes,usuarios:props.usuarios,currentUser:props.currentUser,onRecargar:props.onRecargar}):
     sec==="responsables"?h("div",{className:"mto-admin"},h("div",{style:{gridColumn:"1/-1"}},h(ResponsablesSeccion,{anio:props.anio,ordenes:props.ordenes,usuarios:props.usuarios,currentUser:props.currentUser,onRecargar:props.onRecargar}))):
@@ -17746,6 +17758,34 @@ function MtoAdminSecciones(props){
     contenido);
 }
 
+// Tarjeta genérica para subir una plantilla de impresión (se guarda en la base de datos y se revisa que abra)
+function AdminPlantillaPanel(p){
+  var h=React.createElement,S=React.useState;
+  var _i=S(null),info=_i[0],setInfo=_i[1];var _u=S(false),subiendo=_u[0],setSubiendo=_u[1];var _m=S(null),msg=_m[0],setMsg=_m[1];
+  var ref=React.useRef(null);
+  function cargar(){sb.from("app_archivos").select("actualizado_en,actualizado_por").eq("clave",p.clave).then(function(r){setInfo(!r.error&&r.data&&r.data[0]?r.data[0]:false);});}
+  React.useEffect(cargar,[]);
+  function archivo(ev){var f=ev.target.files&&ev.target.files[0];if(!f)return;
+    if(!/\.xlsx$/i.test(f.name)){setMsg({ok:false,t:"El archivo debe ser .xlsx"});return;}
+    setSubiendo(true);setMsg(null);
+    f.arrayBuffer().then(async function(buf){
+      if(!(await plantillaValida(buf))){setSubiendo(false);setMsg({ok:false,t:"Ese archivo no se pudo abrir como Excel. Ábrelo en Excel, guárdalo de nuevo como .xlsx e inténtalo otra vez."});return;}
+      var bytes=new Uint8Array(buf),bin="";for(var i=0;i<bytes.length;i+=8192)bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+8192));
+      var quien=(window.__currentUser&&(window.__currentUser.nombre||window.__currentUser.username))||"admin";
+      var r=await sb.from("app_archivos").upsert({clave:p.clave,contenido_base64:btoa(bin),actualizado_en:new Date().toISOString(),actualizado_por:quien});
+      setSubiendo(false);
+      if(r.error){setMsg({ok:false,t:"Error: "+r.error.message});return;}
+      setMsg({ok:true,t:"✅ Formato guardado. Desde ahora se usa este al imprimir."});cargar();if(ref.current)ref.current.value="";
+    });}
+  return h("div",{style:{background:"#fff",border:"1px solid var(--border)",borderRadius:16,padding:"22px 20px",boxShadow:"0 1px 8px rgba(13,47,92,0.05)"}},
+    h("div",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:15,color:"var(--navy)",marginBottom:6}},p.titulo),
+    h("div",{style:{fontSize:13,color:"var(--gray)",marginBottom:14,lineHeight:1.5}},p.desc),
+    h("div",{style:{background:"var(--lighter)",borderRadius:10,padding:"10px 14px",fontSize:12.5,color:"var(--navy)",marginBottom:14}},
+      info===null?"Consultando…":info?"📄 Formato personalizado activo — actualizado el "+new Date(info.actualizado_en).toLocaleString("es-CO")+(info.actualizado_por?" por "+info.actualizado_por:""):"Se usa el formato que trae la app."),
+    msg&&h("div",{style:{fontSize:12.5,fontWeight:600,color:msg.ok?"#1D7A3E":"#C0001A",marginBottom:10}},msg.t),
+    h("input",{ref:ref,type:"file",accept:".xlsx",style:{display:"none"},onChange:archivo}),
+    h("button",{type:"button",className:"mto-btn prim",disabled:subiendo,onClick:function(){ref.current&&ref.current.click();}},subiendo?"Subiendo…":"⬆ Subir formato (.xlsx)"));
+}
 function AdminFMAN010Panel(){
   var h=React.createElement,S=React.useState;
   var _i=S(null),info=_i[0],setInfo=_i[1];
@@ -17764,7 +17804,9 @@ function AdminFMAN010Panel(){
     if(!/\.xlsx$/i.test(file.name)){setMsg({ok:false,text:"El archivo debe ser .xlsx"});return;}
     setUploading(true);setMsg(null);
     var reader=new FileReader();
-    reader.onload=function(e){
+    reader.onload=async function(e){
+      if(!(await plantillaValida(e.target.result))){setUploading(false);setMsg({ok:false,text:"Ese archivo no se pudo abrir como Excel. Ábrelo en Excel, guárdalo de nuevo como .xlsx e inténtalo otra vez."});return;}
+     
       var bytes=new Uint8Array(e.target.result),binary="";
       for(var i=0;i<bytes.length;i++)binary+=String.fromCharCode(bytes[i]);
       var quien=(window.__currentUser&&(window.__currentUser.nombre||window.__currentUser.username))||"admin";
@@ -18262,7 +18304,7 @@ var SM_ESTADOS=["abierta","asignada","rechazada","cerrada"];var SM_ESTADO_META={
 // salga exactamente igual al formato oficial.
 // Los campos físicos (firma jefe de área, bitácora de horas, trabajo
 // recibido) quedan en blanco a propósito: eso se llena a mano en papel.
-function smBase64ToArrayBuffer(base64){var binStr=atob(base64);var len=binStr.length;var bytes=new Uint8Array(len);for(var i=0;i<len;i++){bytes[i]=binStr.charCodeAt(i);}return bytes.buffer;}function smGenerarFMan006(_x0,_x1){var _a=arguments,_t=this;return asegurarLibs(["ExcelJS"]).then(function(){return _smGenerarFMan.apply(_t,_a);});}function _smGenerarFMan(){_smGenerarFMan=_asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee25(s,nombreAsigna){var buffer,wb,ws,equipo,area,celdaDesc,lineasDesc,filaDesc,outBuffer,blob,url,a,_t14;return _regenerator().w(function(_context25){while(1)switch(_context25.p=_context25.n){case 0:_context25.p=0;_context25.n=1;return fetch("/assets/fman006_template.xlsx").then(function(_r){return _r.arrayBuffer();}).then(function(_buf){wb=new ExcelJS.Workbook();return wb.xlsx.load(_buf);});case 1:ws=wb.worksheets[0];equipo=s.tipo==="equipo"||s.tipo==="instrumento"?(s.item_nombre||"")+(s.item_codigo?" ("+s.item_codigo+")":""):"";area=(s.area_nombre||"")+(s.area_codigo?" ("+s.area_codigo+")":"");// ExcelJS comparte el mismo objeto de estilo entre celdas de la plantilla: se copia antes de tocarlo
+function smBase64ToArrayBuffer(base64){var binStr=atob(base64);var len=binStr.length;var bytes=new Uint8Array(len);for(var i=0;i<len;i++){bytes[i]=binStr.charCodeAt(i);}return bytes.buffer;}function smGenerarFMan006(_x0,_x1){var _a=arguments,_t=this;return asegurarLibs(["ExcelJS"]).then(function(){return _smGenerarFMan.apply(_t,_a);});}function _smGenerarFMan(){_smGenerarFMan=_asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee25(s,nombreAsigna){var buffer,wb,ws,equipo,area,celdaDesc,lineasDesc,filaDesc,outBuffer,blob,url,a,_t14;return _regenerator().w(function(_context25){while(1)switch(_context25.p=_context25.n){case 0:_context25.p=0;_context25.n=1;return plantillaGuardada("fman006_template").then(function(g){return g||plantillaPorDefecto("/assets/fman006_template.xlsx","F-MAN-006");}).then(function(_buf){wb=new ExcelJS.Workbook();return wb.xlsx.load(_buf);});case 1:ws=wb.worksheets[0];equipo=s.tipo==="equipo"||s.tipo==="instrumento"?(s.item_nombre||"")+(s.item_codigo?" ("+s.item_codigo+")":""):"";area=(s.area_nombre||"")+(s.area_codigo?" ("+s.area_codigo+")":"");// ExcelJS comparte el mismo objeto de estilo entre celdas de la plantilla: se copia antes de tocarlo
 var propio=function(c){c.style=JSON.parse(JSON.stringify(c.style||{}));return c;};
 var f006=function(ref,valor,opc){var c=propio(ws.getCell(ref));c.value=valor;var o=opc||{};
   c.font={name:"Arial",size:o.size||9,bold:!!o.bold,color:{argb:"FF000000"}};
