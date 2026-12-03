@@ -254,6 +254,12 @@ input,select,textarea,button{font-family:inherit;outline:none;}
 
 /* Segmented control local a un módulo (p.ej. Mantenimientos: Calendario/Órdenes/Cumplimiento).
    Clases propias para que las reglas de escritorio del sidebar (.seg-ctrl/.seg-btn) no lo afecten. */
+.carga-recargar{display:inline-flex;align-items:center;gap:8px;padding:6px 14px 6px 6px;border-radius:999px;border:1px solid #d8e2ee;background:linear-gradient(180deg,#fff,#f4f8fc);color:#0D2F5C;font-family:"Montserrat",sans-serif;font-weight:700;font-size:12.5px;cursor:pointer;box-shadow:0 1px 3px rgba(13,47,92,.08);transition:all .18s ease;}
+.carga-recargar:hover{transform:translateY(-1px);box-shadow:0 4px 12px rgba(13,47,92,.14);border-color:#bccbdc;}
+.carga-recargar:disabled{cursor:default;opacity:.85;}
+.carga-recargar .ic{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#0D2F5C;color:#fff;font-size:15px;line-height:1;}
+.carga-recargar.girando .ic{animation:cargaGiro .8s linear infinite;}
+@keyframes cargaGiro{to{transform:rotate(360deg);}}
 .mtto-tabs2{display:flex;flex-direction:column;align-items:center;gap:8px;flex-basis:100%;width:100%;max-width:100% !important;order:10;padding:10px 2px 8px;box-sizing:border-box;}
 html body .mtto-toolbar>div{flex-wrap:wrap !important;}
 html body .mtto-toolbar>div>div.mtto-tabs2.mtto-tabs2{order:10 !important;flex:1 1 100% !important;margin-left:0 !important;align-self:stretch !important;}
@@ -1153,7 +1159,7 @@ html body .mtto-toolbar>div>div.mtto-tabs2.mtto-tabs2{order:10 !important;flex:1
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261202i";
+window.APP_BUILD = "20261202j";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -17400,6 +17406,19 @@ function CargaTecnicosPanel(p){
     sb.from("responsables_actividad").select("tipo,clave,principal,respaldo").range(0,4999).then(function(r){setResp(r.error?[]:(r.data||[]));});
   },[]);
   function toggle(k){setAbiertos(function(a){var n=Object.assign({},a);n[k]=!n[k];return n;});}
+  // Botón ↻: vuelve a leer todo desde el servidor (útil si se está asignando en otra pantalla)
+  var _rc=S(false),recargando=_rc[0],setRecargando=_rc[1];
+  var _uh=S(null),actualizado=_uh[0],setActualizado=_uh[1];
+  function recargarTodo(){
+    if(recargando)return;
+    setRecargando(true);
+    mttoOlvidar(anio);delete PROG_TAREAS_CACHE[anio];
+    [typeof INSP_CACHE!=="undefined"?INSP_CACHE:null,typeof AGUA_CACHE!=="undefined"?AGUA_CACHE:null,typeof VOL_CACHE!=="undefined"?VOL_CACHE:null,typeof CIN_CACHE!=="undefined"?CIN_CACHE:null,typeof CEX_CACHE!=="undefined"?CEX_CACHE:null].forEach(function(c){if(c)delete c[anio];});
+    Promise.all([
+      progCargarAnio(anio).then(function(t){PROG_TAREAS_CACHE[anio]=t;setTareas(t);setError(null);}),
+      sb.from("responsables_actividad").select("tipo,clave,principal,respaldo").range(0,4999).then(function(r){if(!r.error)setResp(r.data||[]);})
+    ]).catch(function(e){setError(String(e&&e.message||e));}).then(function(){setRecargando(false);setActualizado(new Date());});
+  }
   function recargarTras(n){
     setSel(null);
     delete PROG_TAREAS_CACHE[anio];if(typeof INSP_CACHE!=="undefined")delete INSP_CACHE[anio];if(typeof AGUA_CACHE!=="undefined")delete AGUA_CACHE[anio];
@@ -17407,9 +17426,13 @@ function CargaTecnicosPanel(p){
     if(p.onRecargar)p.onRecargar();
   }
   var chip=function(on,txt,onClick,key){return h("button",{key:key,type:"button",onClick:onClick,style:{padding:"7px 12px",borderRadius:10,cursor:"pointer",border:on?"2px solid var(--navy)":"1px solid var(--border)",background:on?"#EEF3F9":"#fff",color:"var(--navy)",fontFamily:"Montserrat,sans-serif",fontWeight:700,fontSize:12.5}},txt);};
-  var cab=h("div",{style:{display:"flex",gap:8,flexWrap:"wrap",marginBottom:12}},
+  var cab=h("div",{style:{display:"flex",gap:8,flexWrap:"wrap",marginBottom:12,alignItems:"center"}},
     chip(vista==="mes","📅 Por mes",function(){setVista("mes");},"m"),
-    chip(vista==="global","🗂️ Global: equipos y áreas a cargo",function(){setVista("global");},"g"));
+    chip(vista==="global","🗂️ Global: equipos y áreas a cargo",function(){setVista("global");},"g"),
+    h("div",{style:{marginLeft:"auto",display:"flex",alignItems:"center",gap:10}},
+      actualizado&&!recargando&&h("span",{style:{fontSize:11.5,color:"#94a3b8",fontWeight:600}},"Actualizado "+actualizado.toLocaleTimeString("es-CO",{hour:"2-digit",minute:"2-digit",second:"2-digit"})),
+      h("button",{type:"button",onClick:recargarTodo,disabled:recargando,title:"Volver a leer las asignaciones desde el servidor",className:"carga-recargar"+(recargando?" girando":"")},
+        h("span",{className:"ic"},"↻"),recargando?"Actualizando…":"Actualizar")));
   // Cubito como los meses del cronograma: nombre, total, desglose y barra de avance. Al tocarlo se abre el detalle.
   // Cubito como los meses del cronograma: nombre, total, una línea corta y barra de avance. Al tocarlo se abre el detalle.
   var tarjeta=function(key,titulo,total,linea,detalle,color,avance,sub){
