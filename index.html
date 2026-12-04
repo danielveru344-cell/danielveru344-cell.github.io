@@ -1159,7 +1159,7 @@ html body .mtto-toolbar>div>div.mtto-tabs2.mtto-tabs2{order:10 !important;flex:1
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261203f";
+window.APP_BUILD = "20261203g";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -14533,7 +14533,7 @@ function AdminFMAN008Panel(){
   );
 }
 // ── Inspecciones locativas (F-MAN-009 cronograma · F-MAN-010 ruta) ────────────────────────────
-var INSP_CONSEC_BASE=2053;   // el primer consecutivo automático es L2054
+var INSP_CONSEC_BASE=1915   // la numeración arranca en L1916;   // el primer consecutivo automático es L2054
 var INSP_MARCAS=["M","B","T","S","A","BN"];
 var INSP_FREQ={M:"Mensual",B:"Bimestral",T:"Trimestral",S:"Semestral",A:"Anual",BN:"Bienal"};
 var INSP_FREQ_STYLE={M:{bg:"#E5E0FF",col:"#4A3ACF"},B:{bg:"#E0F4F4",col:"#0B7A75"},T:{bg:"#D6EBFF",col:"#0A66C2"},S:{bg:"#FFF0D9",col:"#C45200"},A:{bg:"#D1F2E0",col:"#1D7A3E"},BN:{bg:"#F3E1F5",col:"#8E2A9B"}};
@@ -14678,8 +14678,26 @@ function parseFMAN009(arrayBuffer){
 
 // Consecutivos automáticos "L2054": siguen una sola serie, en el orden mes → código del área (de menor a mayor,
 // luego los AP y al final las áreas sin código; ver progCompararCodigo) → fila del cronograma.
-function inspAsignarConsecutivos(hojas,ultimoNumero){
-  var n=Math.max(INSP_CONSEC_BASE,parseInt(ultimoNumero,10)||0);
+// Renumera todas las inspecciones que tienen consecutivo (serie L), con la misma lógica: año, mes, código de área.
+// Primero se ponen números temporales para no chocar con los que ya existen.
+async function inspRenumerar(inicio,onPaso){
+  var filas=[],desde=0;
+  while(true){
+    var r=await sb.from("mtto_inspecciones").select("id,anio,mes,area_codigo,orden,consecutivo").like("consecutivo","L%").order("id").range(desde,desde+999);
+    if(r.error)throw r.error;filas=filas.concat(r.data||[]);if(!r.data||r.data.length<1000)break;desde+=1000;
+  }
+  if(!filas.length)return {n:0};
+  var nuevas=inspAsignarConsecutivos(filas,inicio-1,true);
+  var paso=function(t){if(onPaso)onPaso(t);};
+  for(var i=0;i<nuevas.length;i++){if(i%25===0)paso("Preparando "+i+" de "+nuevas.length+"…");
+    var a=await (mttoOlvidar(),sb).from("mtto_inspecciones").update({consecutivo:"TMP"+nuevas[i].id}).eq("id",nuevas[i].id);if(a.error)throw a.error;}
+  for(var j=0;j<nuevas.length;j++){if(j%25===0)paso("Numerando "+j+" de "+nuevas.length+"…");
+    var b=await (mttoOlvidar(),sb).from("mtto_inspecciones").update({consecutivo:nuevas[j].consecutivo}).eq("id",nuevas[j].id);if(b.error)throw b.error;}
+  return {n:nuevas.length,primero:nuevas[0].consecutivo,ultimo:nuevas[nuevas.length-1].consecutivo};
+}
+function inspAsignarConsecutivos(hojas,ultimoNumero,exacto){
+  // al importar: sigue después del mayor existente, sin bajar de la base (L1916); al renumerar (exacto): desde el número dado
+  var n=exacto?(parseInt(ultimoNumero,10)||0):Math.max(INSP_CONSEC_BASE,parseInt(ultimoNumero,10)||0);
   return hojas.slice().sort(function(a,b){return (a.anio-b.anio)||(a.mes-b.mes)||progCompararCodigo(a.area_codigo,b.area_codigo)||(a.orden-b.orden);}).map(function(h){
     n++;return Object.assign({},h,{consecutivo:"L"+n});
   });
@@ -16175,6 +16193,16 @@ function InspeccionesTab(props){
         return h(React.Fragment,null,
           h("button",{type:"button",className:"mto-btn"+(lista.length?"":" prim"),onClick:function(){fileRef.current&&fileRef.current.click();}},"⬆ Importar F-MAN-009"),
           lista.length>0&&h(ProgPersonaBoton,{anio:anio,currentUser:currentUser}),
+          lista.length>0&&h("button",{type:"button",className:"mto-btn",onClick:async function(){
+            var v=window.prompt("¿Desde qué consecutivo empieza la numeración? Se renumeran todas las inspecciones que tienen consecutivo, en el mismo orden (mes y código de área).","L1916");
+            if(!v)return;var num=parseInt(String(v).replace(/\D/g,""),10);if(!num){alert("Escribe un número válido, por ejemplo L1916.");return;}
+            if(!window.confirm("Se renumerarán las inspecciones con consecutivo empezando en L"+num+". ¿Continuar?"))return;
+            flash("Renumerando…");
+            try{var r=await inspRenumerar(num,function(tx){flash(tx);});
+              registrarHistorial("insp_renumerar","Renumeradas "+r.n+" inspecciones: "+(r.primero||"")+" a "+(r.ultimo||""),currentUser&&(currentUser.nombre||currentUser.username));
+              await cargar(true);flash(r.n?"✅ "+r.n+" inspecciones renumeradas: "+r.primero+" a "+r.ultimo:"No hay inspecciones con consecutivo.");}
+            catch(e){flash("No se pudo renumerar: "+((e&&e.message)||e),false);}
+          }},"🔢 Renumerar consecutivos"),
           lista.length>0&&h("button",{type:"button",className:"mto-btn peligro",onClick:function(){setBorrar({alcance:"anio"});}},"🗑 Borrar cronograma "+anio));
       },
       renderAccionesLista:function(ctx){
