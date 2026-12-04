@@ -1159,7 +1159,7 @@ html body .mtto-toolbar>div>div.mtto-tabs2.mtto-tabs2{order:10 !important;flex:1
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261203j";
+window.APP_BUILD = "20261203k";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -19025,7 +19025,7 @@ function indInspPeso(o){return 1+(o.esclusa_c41&&o.esclusa_c41!==o.area_nombre?1
 async function indLeerSolicitudes(){
   var filas=[],desde=0;
   while(true){
-    var r=await sb.from("solicitudes_mantenimiento").select("id,consecutivo,anio,tipo,area_codigo,area_nombre,item_codigo,item_nombre,estado,asignado_a,enviado_en,asignado_en,cerrado_en,rechazado_en").order("id").range(desde,desde+999);
+    var r=await sb.from("solicitudes_mantenimiento").select("id,consecutivo,anio,tipo,area_codigo,area_nombre,item_codigo,item_nombre,descripcion,estado,asignado_a,enviado_en,asignado_en,cerrado_en,rechazado_en").order("id").range(desde,desde+999);
     if(r.error)throw r.error;
     filas=filas.concat(r.data||[]);if(!r.data||r.data.length<1000)break;desde+=1000;
   }
@@ -19217,37 +19217,96 @@ function indSolFoto(sols,persona,ini,fin){
   return {asig:asig,cerr:cerr,viejas:viejas};
 }
 function IndSolSemanal(p){
-  var h=React.createElement;
+  var h=React.createElement,S=React.useState;
+  var _q=S(""),busca=_q[0],setBusca=_q[1];
+  var _o=S("abiertas"),orden=_o[0],setOrden=_o[1];
+  var _v=S(false),soloViejas=_v[0],setSoloViejas=_v[1];
+  var _d=S(null),detalle=_d[0],setDetalle=_d[1];
+  var _t=S("abiertas"),pest=_t[0],setPest=_t[1];
   var ahora=new Date(),lunAct=indLunes(ahora),lunAnt=new Date(lunAct);lunAnt.setDate(lunAnt.getDate()-7);
   var semAct=indSemanaISO(ahora),semAnt=indSemanaISO(lunAnt);
   var finAnt=lunAct,finAct=new Date(ahora.getTime()+1);
-  var personas={};(p.sols||[]).forEach(function(s){if(!s.asignado_a)return;var k=indNormPersona(s.asignado_a),act=personas[k];
-    if(!act||(act===act.toUpperCase()&&s.asignado_a!==s.asignado_a.toUpperCase()))personas[k]=s.asignado_a;});   // prefiere el nombre escrito normal, no en mayúsculas
-  var filas=Object.keys(personas).map(function(k){var n=personas[k];return {n:n,ant:indSolFoto(p.sols,n,lunAnt,finAnt),act:indSolFoto(p.sols,n,lunAct,finAct)};})
-    .filter(function(f){return f.ant.asig+f.ant.cerr+f.act.asig+f.act.cerr>0;})
-    .sort(function(a,b){return (b.act.asig-a.act.asig)||a.n.localeCompare(b.n,"es");});
-  var flecha=function(a,b,menosEsMejor){if(a===b)return h("span",{style:{color:"#94a3b8",fontSize:11,fontWeight:800,marginLeft:6}},"=");
-    var mejor=menosEsMejor?b<a:b>a;return h("span",{style:{color:mejor?"#2f6f53":"#9b4a43",fontSize:11,fontWeight:800,marginLeft:6}},(b>a?"▲ ":"▼ ")+Math.abs(b-a));};
-  var dato=function(lbl,v,col){return h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"baseline",gap:8,padding:"5px 0",borderBottom:"1px dashed #eef2f7"}},
-    h("span",{style:{fontSize:11.5,color:"#64748b",lineHeight:1.25}},lbl),h("b",{style:{fontFamily:"Montserrat,sans-serif",fontSize:17,color:col||"#0D2F5C"}},v));};
-  var mitad=function(tit,sub,f,comp,ant){return h("div",{style:{flex:1,minWidth:0,padding:"10px 12px",background:comp?"#f8fafc":"#fff",borderRadius:12}},
-    h("div",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:12.5,color:"#0D2F5C"}},tit),
-    h("div",{style:{fontSize:10.5,color:"#94a3b8",fontWeight:700,marginBottom:4}},sub),
-    dato(h("span",null,"Asignadas al cierre",comp&&ant?flecha(ant.asig,f.asig,true):null),f.asig),
-    dato(h("span",null,"Cerradas en la semana",comp&&ant?flecha(ant.cerr,f.cerr,false):null),f.cerr,"#2f6f53"),
-    dato(h("span",null,"Asignadas con más de 30 días",comp&&ant?flecha(ant.viejas,f.viejas,true):null),f.viejas,f.viejas?"#9b4a43":"#0D2F5C"));};
+  var sols=p.sols||[];
+  var personas={};sols.forEach(function(s){if(!s.asignado_a)return;var k=indNormPersona(s.asignado_a),act=personas[k];
+    if(!act||(act===act.toUpperCase()&&s.asignado_a!==s.asignado_a.toUpperCase()))personas[k]=s.asignado_a;});
+  var todas=Object.keys(personas).map(function(k){var n=personas[k];return {n:n,ant:indSolFoto(sols,n,lunAnt,finAnt),act:indSolFoto(sols,n,lunAct,finAct)};})
+    .filter(function(f){return f.ant.asig+f.ant.cerr+f.act.asig+f.act.cerr>0;});
+  var q=indNormPersona(busca);
+  var filas=todas.filter(function(f){return (!q||indNormPersona(f.n).indexOf(q)>=0)&&(!soloViejas||f.act.viejas>0);});
+  var ord={abiertas:function(a,b){return b.act.asig-a.act.asig;},viejas:function(a,b){return b.act.viejas-a.act.viejas;},cerradas:function(a,b){return b.act.cerr-a.act.cerr;},nombre:function(){return 0;}}[orden];
+  filas.sort(function(a,b){return ord(a,b)||a.n.localeCompare(b.n,"es");});
+  var tot={asig:0,cerr:0,viejas:0};todas.forEach(function(f){tot.asig+=f.act.asig;tot.cerr+=f.act.cerr;tot.viejas+=f.act.viejas;});
+  var iniciales=function(n){return String(n).split(/\s+/).filter(Boolean).slice(0,2).map(function(w){return w.charAt(0).toUpperCase();}).join("");};
+  var colorAv=function(n){var c=["#5b84b1","#3f8f6b","#8a7bb8","#c9973a","#c0645c","#4a9aa8","#7a8aa0"];var x=0;for(var i=0;i<n.length;i++)x=(x*31+n.charCodeAt(i))%997;return c[x%c.length];};
+  var flecha=function(a,b,menosEsMejor){if(a===b)return h("span",{className:"sw-fl igual"},"=");var mejor=menosEsMejor?b<a:b>a;return h("span",{className:"sw-fl "+(mejor?"bien":"mal")},(b>a?"▲":"▼")+" "+Math.abs(b-a));};
+  var fila=function(lbl,v,tipo,ant,menos){return h("div",{className:"sw-dato"},h("span",{className:"sw-lbl"},lbl),h("span",{className:"sw-val "+tipo},v,ant!=null?flecha(ant,v,menos):null));};
   var fmt=function(d){return String(d.getDate()).padStart(2,"0")+"/"+String(d.getMonth()+1).padStart(2,"0");};
   var finAntTxt=new Date(lunAct);finAntTxt.setDate(finAntTxt.getDate()-1);
-  return h(IndCaja,{titulo:"Semana anterior vs. semana actual",sub:"Por técnico: cómo cerró la semana "+semAnt+" y cómo va la semana "+semAct+" hasta este momento. Las flechas comparan con la semana anterior."},
-    filas.length?h("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(330px,1fr))",gap:12}},filas.map(function(f){
-      return h("div",{key:f.n,style:{border:"1px solid #e6ebf2",borderRadius:18,padding:"12px 12px 10px",background:"#fff",boxShadow:"0 1px 3px rgba(13,47,92,0.04)"}},
-        h("div",{style:{fontWeight:800,fontSize:14,color:"#0D2F5C",margin:"0 4px 8px",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}},f.n),
-        h("div",{style:{display:"flex",gap:8}},
-          mitad("Semana "+semAnt,"Anterior · "+fmt(lunAnt)+" al "+fmt(finAntTxt),f.ant,false),
-          mitad("Semana "+semAct,"Actual · desde "+fmt(lunAct)+" (va corrida)",f.act,true,f.ant)));}))
-    :h("div",{style:{fontSize:12.5,color:"#64748b"}},"No hay solicitudes asignadas en estas dos semanas."),
-    h("div",{style:{fontSize:11.5,color:"#64748b",marginTop:10,lineHeight:1.5}},"Asignadas al cierre: las que tenía sin cerrar al terminar la semana. Cerradas en la semana: según su fecha de cierre (las solicitudes antiguas cargadas del Excel no tienen fecha de cierre y no suman aquí). Más de 30 días: abiertas al cierre que llevaban más de 30 días desde que se asignaron (o desde la solicitud, si no tienen fecha de asignación)."));
+  // ── detalle de una persona
+  var vistaDetalle=null;
+  if(detalle){
+    var np=indNormPersona(detalle),t0a=lunAnt.getTime(),t0=lunAct.getTime();
+    var mias=sols.filter(function(s){return indNormPersona(s.asignado_a)===np;});
+    var dias=function(s){return Math.floor((Date.now()-new Date(s.asignado_en||s.enviado_en||Date.now()).getTime())/864e5);};
+    var abiertas=mias.filter(function(s){return s.estado==="asignada"||s.estado==="abierta";}).sort(function(a,b){return dias(b)-dias(a);});
+    var cerrAct=mias.filter(function(s){var t=s.cerrado_en&&new Date(s.cerrado_en).getTime();return s.estado==="cerrada"&&t&&t>=t0;});
+    var cerrAnt=mias.filter(function(s){var t=s.cerrado_en&&new Date(s.cerrado_en).getTime();return s.estado==="cerrada"&&t&&t>=t0a&&t<t0;});
+    var listas={abiertas:abiertas,act:cerrAct,ant:cerrAnt};
+    var item=function(s){var dd=dias(s),viejo=pest==="abiertas"&&dd>30;
+      return h("div",{key:s.id,className:"sw-item"+(viejo?" viejo":"")},
+        h("div",{style:{display:"flex",justifyContent:"space-between",gap:8,alignItems:"baseline"}},
+          h("b",{style:{color:"#0D2F5C",fontSize:13}},(s.consecutivo||"—")+" · "+([s.area_codigo,s.area_nombre].filter(Boolean).join(" ")||"Sin área")),
+          h("span",{className:"sw-dias"+(viejo?" viejo":"")},pest==="abiertas"?dd+" días":(s.cerrado_en?"cerrada "+fmt(new Date(s.cerrado_en)):""))),
+        s.item_nombre&&h("div",{style:{fontSize:12,color:"#475569",marginTop:2}},"🔧 "+[s.item_codigo,s.item_nombre].filter(Boolean).join(" ")),
+        s.descripcion&&h("div",{style:{fontSize:12,color:"#64748b",marginTop:3,lineHeight:1.4}},String(s.descripcion).length>160?String(s.descripcion).slice(0,158)+"…":s.descripcion));};
+    vistaDetalle=ReactDOM.createPortal(h("div",{onClick:function(){setDetalle(null);},style:{position:"fixed",inset:0,zIndex:1000,background:"rgba(9,31,62,.45)",display:"flex",alignItems:"center",justifyContent:"center",padding:16}},
+      h("div",{onClick:function(ev){ev.stopPropagation();},style:{width:620,maxWidth:"100%",maxHeight:"88vh",display:"flex",flexDirection:"column",background:"#fff",borderRadius:20,boxShadow:"0 20px 50px rgba(13,47,92,.25)",overflow:"hidden",fontFamily:"Inter,sans-serif"}},
+        h("div",{style:{display:"flex",alignItems:"center",gap:12,padding:"16px 18px",borderBottom:"1px solid #eef2f7"}},
+          h("span",{className:"sw-av",style:{background:colorAv(detalle)}},iniciales(detalle)),
+          h("div",{style:{flex:1,minWidth:0}},h("div",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:16,color:"#0D2F5C"}},detalle),
+            h("div",{style:{fontSize:12,color:"#64748b"}},abiertas.length+" asignadas sin cerrar · "+abiertas.filter(function(s){return dias(s)>30;}).length+" con más de 30 días")),
+          h("button",{type:"button",onClick:function(){setDetalle(null);},style:{border:"none",background:"#f1f5f9",width:32,height:32,borderRadius:16,cursor:"pointer",color:"#5b6b82",fontSize:14}},"✕")),
+        h("div",{style:{display:"flex",gap:6,padding:"10px 18px",borderBottom:"1px solid #eef2f7",flexWrap:"wrap"}},
+          [["abiertas","Asignadas sin cerrar ("+abiertas.length+")"],["act","Cerradas semana "+semAct+" ("+cerrAct.length+")"],["ant","Cerradas semana "+semAnt+" ("+cerrAnt.length+")"]].map(function(x){
+            return h("button",{key:x[0],type:"button",onClick:function(){setPest(x[0]);},className:"sw-tab"+(pest===x[0]?" on":"")},x[1]);})),
+        h("div",{style:{overflowY:"auto",padding:"12px 18px 18px",display:"flex",flexDirection:"column",gap:8}},
+          listas[pest].length?listas[pest].map(item):h("div",{style:{fontSize:12.5,color:"#94a3b8",padding:"20px 0",textAlign:"center"}},"No hay solicitudes en esta lista.")))),document.body);
+  }
+  return h(IndCaja,{titulo:"Semana anterior vs. semana actual",sub:"Por técnico: cómo cerró la semana "+semAnt+" ("+fmt(lunAnt)+" al "+fmt(finAntTxt)+") y cómo va la semana "+semAct+" hasta este momento. Toca una tarjeta para ver el detalle."},
+    // resumen y filtros
+    h("div",{style:{display:"flex",gap:10,flexWrap:"wrap",marginBottom:14}},
+      [["Asignadas sin cerrar",tot.asig,"#0D2F5C","#eef3f9"],["Cerradas esta semana",tot.cerr,"#2f6f53","#e6f2ec"],["Con más de 30 días",tot.viejas,"#9b4a43","#f6e3e1"]].map(function(k,i){
+        return h("div",{key:i,style:{flex:"1 1 150px",background:k[3],borderRadius:14,padding:"10px 14px"}},h("div",{style:{fontSize:11,fontWeight:700,color:k[2],opacity:.85}},k[0]),h("div",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:22,color:k[2]}},k[1]));})),
+    h("div",{style:{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center",marginBottom:14}},
+      h("input",{value:busca,onChange:function(ev){setBusca(ev.target.value);},placeholder:"Buscar técnico…",style:{flex:"1 1 180px",maxWidth:260,padding:"8px 12px",borderRadius:10,border:"1px solid #d8e0ea",fontFamily:"inherit",fontSize:13}}),
+      h(IndSelect,{label:"Ordenar",opciones:[{v:"abiertas",t:"Más asignadas sin cerrar"},{v:"viejas",t:"Más con +30 días"},{v:"cerradas",t:"Más cerradas esta semana"},{v:"nombre",t:"Nombre"}],valor:orden,onChange:setOrden}),
+      h("label",{style:{display:"inline-flex",alignItems:"center",gap:7,fontSize:12.5,fontWeight:700,color:"#64748b",cursor:"pointer"}},h("input",{type:"checkbox",checked:soloViejas,onChange:function(ev){setSoloViejas(ev.target.checked);}}),"Solo con +30 días")),
+    filas.length?h("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(340px,1fr))",gap:14}},filas.map(function(f){
+      return h("button",{key:f.n,type:"button",className:"sw-card",onClick:function(){setPest("abiertas");setDetalle(f.n);}},
+        h("div",{className:"sw-cab"},h("span",{className:"sw-av",style:{background:colorAv(f.n)}},iniciales(f.n)),
+          h("span",{className:"sw-nom"},f.n),f.act.viejas>0&&h("span",{className:"sw-alerta"},"⚠ "+f.act.viejas+" +30 d")),
+        h("div",{className:"sw-cols"},
+          h("div",{className:"sw-col"},h("div",{className:"sw-sem"},"Semana "+semAnt),h("div",{className:"sw-sub"},"anterior"),
+            fila("Asignadas al cierre",f.ant.asig,"az"),fila("Cerradas",f.ant.cerr,"ve"),fila("+30 días",f.ant.viejas,f.ant.viejas?"ro":"az")),
+          h("div",{className:"sw-col act"},h("div",{className:"sw-sem"},"Semana "+semAct),h("div",{className:"sw-sub"},"actual · va corrida"),
+            fila("Asignadas al cierre",f.act.asig,"az",f.ant.asig,true),fila("Cerradas",f.act.cerr,"ve",f.ant.cerr,false),fila("+30 días",f.act.viejas,f.act.viejas?"ro":"az",f.ant.viejas,true))));}))
+    :h("div",{style:{fontSize:12.5,color:"#64748b"}},todas.length?"Ningún técnico coincide con los filtros.":"No hay solicitudes asignadas en estas dos semanas."),
+    h("div",{style:{fontSize:11.5,color:"#64748b",marginTop:12,lineHeight:1.5}},"Asignadas al cierre: las que tenía sin cerrar al terminar la semana. Cerradas: según su fecha de cierre (las solicitudes antiguas cargadas del Excel no tienen fecha de cierre). +30 días: abiertas al cierre que llevaban más de 30 días desde que se asignaron."),
+    vistaDetalle);
 }
+var SW_CSS=".sw-card{text-align:left;background:#fff;border:1px solid #e6ebf2;border-radius:18px;padding:14px;cursor:pointer;font-family:inherit;box-shadow:0 1px 3px rgba(13,47,92,.05);transition:all .18s ease;display:flex;flex-direction:column;gap:10px;}"+
+".sw-card:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(13,47,92,.12);border-color:#d3dce8;}"+
+".sw-cab{display:flex;align-items:center;gap:10px;min-width:0;}.sw-av{width:34px;height:34px;border-radius:50%;color:#fff;font-family:Montserrat,sans-serif;font-weight:800;font-size:12.5px;display:flex;align-items:center;justify-content:center;flex-shrink:0;}"+
+".sw-nom{flex:1;min-width:0;font-weight:800;font-size:14px;color:#0D2F5C;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.sw-alerta{font-size:10.5px;font-weight:800;color:#9b4a43;background:#f6e3e1;border-radius:20px;padding:2px 8px;white-space:nowrap;}"+
+".sw-cols{display:flex;gap:8px;}.sw-col{flex:1;min-width:0;border-radius:12px;padding:9px 11px;background:#fbfcfe;border:1px solid #eef2f7;}.sw-col.act{background:#f1f6fc;border-color:#dce7f3;}"+
+".sw-sem{font-family:Montserrat,sans-serif;font-weight:800;font-size:12.5px;color:#0D2F5C;}.sw-sub{font-size:10.5px;color:#94a3b8;font-weight:700;margin-bottom:4px;}"+
+".sw-dato{display:flex;justify-content:space-between;align-items:baseline;gap:6px;padding:4px 0;border-bottom:1px dashed #e8edf3;}.sw-dato:last-child{border-bottom:none;}"+
+".sw-lbl{font-size:11.5px;color:#64748b;}.sw-val{font-family:Montserrat,sans-serif;font-weight:800;font-size:16px;white-space:nowrap;}.sw-val.az{color:#0D2F5C;}.sw-val.ve{color:#2f6f53;}.sw-val.ro{color:#9b4a43;}"+
+".sw-fl{font-size:10.5px;font-weight:800;margin-left:6px;}.sw-fl.bien{color:#2f6f53;}.sw-fl.mal{color:#9b4a43;}.sw-fl.igual{color:#94a3b8;}"+
+".sw-tab{border:1px solid #e3e8ef;background:#fff;color:#3b4a5f;border-radius:999px;padding:6px 12px;font-family:Montserrat,sans-serif;font-weight:700;font-size:12px;cursor:pointer;}.sw-tab.on{background:#0D2F5C;border-color:#0D2F5C;color:#fff;}"+
+".sw-item{border:1px solid #eef2f7;border-left:4px solid #5b84b1;border-radius:12px;padding:9px 12px;background:#fff;}.sw-item.viejo{border-left-color:#c0645c;background:#fffafa;}"+
+".sw-dias{font-size:11.5px;font-weight:800;color:#64748b;white-space:nowrap;}.sw-dias.viejo{color:#9b4a43;}";
+(function(){try{var st=document.createElement("style");st.textContent=SW_CSS;document.head.appendChild(st);}catch(e){}})();
 
 // ── Solicitudes (visual dinámica: anillo de estados, gráfica por mes con detalle al pasar, filtros por técnico y área) ──
 function IndDona(p){   // anillo segmentado: [{v, c, t}]
