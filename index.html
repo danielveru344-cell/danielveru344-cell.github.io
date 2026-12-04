@@ -1159,7 +1159,7 @@ html body .mtto-toolbar>div>div.mtto-tabs2.mtto-tabs2{order:10 !important;flex:1
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261203d";
+window.APP_BUILD = "20261203e";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -14103,8 +14103,23 @@ async function descargarOrdenesMesFMAN008(ordenes,mesLabel,anio){
     var mapaMedia=mediaDePlantillaEn(wbDestino,tpl);
     if(modo==="instructivo")await precargarActividadesFMAN008(ordenes.filter(function(o){return o.frecuencia!=="Correctivo";}).map(function(o){return o.equipo_codigo;}),cacheActividades);
     var usados={};
+    // Agrupado por persona: primero la hoja de programación de esa persona y luego sus órdenes
+    var mesNum=MTTO_MESES.map(function(m){return m.toLowerCase();}).indexOf(String(mesLabel||"").toLowerCase().split(" ")[0])+1;
+    var personaDe=function(o){return o.asignado_a||"";};
+    var ordenadas=ordenes.map(function(o,ix){return {o:o,ix:ix};}).sort(function(a,b){
+      var pa=personaDe(a.o),pb=personaDe(b.o);if(pa!==pb){if(!pa)return 1;if(!pb)return -1;return pa.localeCompare(pb,"es");}return a.ix-b.ix;}).map(function(x){return x.o;});
+    var tareasMes=null;
+    if(mesNum>0){try{var todas=PROG_TAREAS_CACHE[anio]||await progCargarAnio(anio);PROG_TAREAS_CACHE[anio]=todas;tareasMes=progTareasMes(todas,mesNum);}catch(eP){console.warn("Sin programación por persona:",eP);}}
+    var firmaE="",firmaA="";try{firmaE=localStorage.getItem("prog_elaborado")||"";firmaA=localStorage.getItem("prog_aprobado")||"";}catch(eF){}
+    var personaActual=null;
+    ordenes=ordenadas;
     for(var i=0;i<ordenes.length;i++){
       var ord=ordenes[i];
+      if(tareasMes&&personaDe(ord)!==personaActual){
+        personaActual=personaDe(ord);
+        await progGenerarExcel({wb:wbDestino,anio:anio,mes:mesNum,tareas:tareasMes,personas:[personaActual],elaborado:firmaE,aprobado:firmaA});
+        wbDestino.worksheets.forEach(function(w){usados[w.name]=true;});
+      }
       var base=String(ord.equipo_codigo||ord.consecutivo||("Orden"+(i+1))).replace(/[\[\]\*\?\/\\:]/g,"-").slice(0,28)||("Orden"+(i+1));
       var nombreHoja=base;
       var n=1;
@@ -15349,15 +15364,19 @@ var PROG_SECCIONES=[
 async function progGenerarExcel(opc){
   // opc: {anio, mes, tareas (ya del mes), personas:[nombre...], elaborado, aprobado}
   await asegurarLibs(["ExcelJS"]);
-  var wb=new ExcelJS.Workbook();
+  var wb=opc.wb||new ExcelJS.Workbook();   // opc.wb: agregar las hojas a un libro que ya existe (no descarga)
   var logoId=null;
-  try{
-    var buf=await fetch("/assets/logo_programacion.png").then(function(r){if(!r.ok)throw new Error("logo");return r.arrayBuffer();});
-    logoId=wb.addImage({buffer:buf,extension:"png"});
-  }catch(e){}
+  if(opc.wb&&opc.wb.__logoProg!==undefined)logoId=opc.wb.__logoProg;
+  else{
+    try{
+      var buf=await fetch("/assets/logo_programacion.png").then(function(r){if(!r.ok)throw new Error("logo");return r.arrayBuffer();});
+      logoId=wb.addImage({buffer:buf,extension:"png"});
+    }catch(e){}
+    wb.__logoProg=logoId;
+  }
   var med={style:"medium"},thin={style:"thin"};
   var fuente={name:"Calibri",size:11};
-  var usados={};
+  var usados={};wb.worksheets.forEach(function(w){usados[String(w.name).toLowerCase()]=true;});
   opc.personas.forEach(function(persona){
     var mias=opc.tareas.filter(function(t){return (t.raw.asignado_a||"")===persona;});
     var base=(persona||"Sin asignar").replace(/[\[\]\*\?\/\\:]/g,"-").slice(0,28),nombre=base,n=2;
@@ -15439,6 +15458,7 @@ async function progGenerarExcel(opc){
     ws.pageSetup.printArea="A1:G"+(fila-1);
     ws.pageSetup.printTitlesRow="2:6";
   });
+  if(opc.wb)return wb;
   var buf2=await wb.xlsx.writeBuffer();
   var mesTx=MTTO_MESES[opc.mes-1];
   var sufijo=opc.personas.length===1?"_"+String(opc.personas[0]||"Sin asignar").replace(/\s+/g,"_"):"";
