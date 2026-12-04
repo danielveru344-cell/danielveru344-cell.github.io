@@ -1159,7 +1159,7 @@ html body .mtto-toolbar>div>div.mtto-tabs2.mtto-tabs2{order:10 !important;flex:1
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261203h";
+window.APP_BUILD = "20261203i";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -19378,7 +19378,7 @@ function IndBitacora(p){
   var filtros=h(IndFiltros,null,
     h(IndSelect,{label:"Persona",opciones:[{v:"",t:"Todas las personas"}].concat(personas.map(function(n){return {v:n,t:n+(n===yo?" (yo)":"")};})),valor:persona,onChange:setPersona}),
     h(IndSelect,{label:"Periodo",opciones:IND_RANGOS,valor:rango,onChange:setRango}));
-  var nota=h("div",{style:{fontSize:11.5,color:"#64748b",lineHeight:1.5}},"Cómo se calcula: aparecen todos los técnicos y auxiliares activos de Usuarios, reporten o no. Se toma el horario del turno de cada persona (el del día, o el último que reportó; si nunca ha reportado, el horario más usado del equipo) y se asume que lo trabaja de lunes a viernes, más los sábados o domingos en que reportó. Hoy cuenta solo lo que va corrido del turno. Lo reportado es la suma de las actividades con hora de inicio y fin, sin contar dos veces las que se cruzan.");
+  var nota=h("div",{style:{fontSize:11.5,color:"#64748b",lineHeight:1.5}},"Cómo se calcula: aparecen todos los técnicos y auxiliares activos de Usuarios, reporten o no. Se toma el horario del turno de cada persona (el del día, o el último que reportó) y se asume que lo trabaja de lunes a viernes, más los sábados o domingos en que reportó. Hoy cuenta solo lo que va corrido del turno. Lo reportado es la suma de las actividades con hora de inicio y fin, sin contar dos veces las que se cruzan.");
   if(!persona){
     var filas=personas.map(function(n){var r=indPersonaDias(d.bit,n,rg.desde,rg.hasta,defecto);return {n:n,r:r};}).filter(function(f){return f.r.esp>0||f.r.rep>0;});
     filas.sort(function(a,b){return (a.r.esp?a.r.rep/a.r.esp:1)-(b.r.esp?b.r.rep/b.r.esp:1);});
@@ -19391,7 +19391,7 @@ function IndBitacora(p){
             h("div",{style:{minWidth:0}},
               h("div",{style:{fontWeight:800,fontSize:13.5,color:"#0D2F5C",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}},f.n+(f.n===yo?" (yo)":"")),
               h("div",{style:{fontSize:12.5,color:"#334155",marginTop:3,lineHeight:1.35}},"Debía llevar "+indHoras(f.r.esp)+" · reportó "+indHoras(f.r.rep)),
-              h("div",{style:{fontSize:11.5,color:"#64748b"}},f.r.habitual?(f.r.asumido?"Nunca ha reportado · se asume "+f.r.habitual.txt:f.r.habitual.txt):""),(sinRep?h("span",{style:{color:"#9b4a43",fontWeight:700}}," · "+sinRep+" día"+(sinRep===1?"":"s")+" sin reporte"):null),
+              h("div",{style:{fontSize:11.5,color:"#64748b"}},f.r.habitual&&!f.r.asumido?f.r.habitual.txt:""),(sinRep?h("span",{style:{color:"#9b4a43",fontWeight:700}}," · "+sinRep+" día"+(sinRep===1?"":"s")+" sin reporte"):null),
               h("span",{style:{display:"inline-block",marginTop:5,fontSize:11,fontWeight:800,color:ver.c,background:ver.bg,borderRadius:20,padding:"2px 10px"}},ver.t)));}))
         :h(IndCaja,null,h("div",{style:{fontSize:12.5,color:"#64748b"}},"No hay reportes de turno "+indTextoRango(rango)+".")),
       nota);
@@ -19412,7 +19412,7 @@ function IndBitacora(p){
     h("button",{type:"button",onClick:volverLista,style:{display:"inline-flex",alignItems:"center",gap:6,background:"#fff",border:"1px solid #d8e2ee",borderRadius:999,padding:"7px 14px",marginBottom:12,fontFamily:"Montserrat,sans-serif",fontWeight:700,fontSize:12.5,color:"#0D2F5C",cursor:"pointer",boxShadow:"0 1px 3px rgba(13,47,92,.08)"}},"← Todas las personas"),
     filtros,h(IndLeyenda,null),
     h("div",{style:{display:"flex",gap:14,flexWrap:"wrap",marginBottom:16}},
-      h(IndKpi,{label:persona,pct:pc,det:indEnRango(rango)+", hasta este momento, debía llevar "+indHoras(r.esp)+" de turno"+(r.habitual?" ("+(r.asumido?"no ha reportado nunca; se asume el horario más usado del equipo, ":"")+r.habitual.txt+")":"")+" y ha reportado "+indHoras(r.rep)+"."})),
+      h(IndKpi,{label:persona,pct:pc,det:indEnRango(rango)+", hasta este momento, debía llevar "+indHoras(r.esp)+" de turno"+(r.habitual&&!r.asumido?" ("+r.habitual.txt+")":"")+" y ha reportado "+indHoras(r.rep)+"."})),
     semanas.map(function(sem){
       var dT=sem.dias.reduce(function(a,x){return a+x.esp;},0),dR=sem.dias.reduce(function(a,x){return a+x.rep;},0);
       var ini=sem.dias[sem.dias.length-1].fecha,fin=sem.dias[0].fecha,pS=dT?Math.round(dR/dT*100):null,ver=indVeredicto(pS);
