@@ -1159,7 +1159,7 @@ html body .mtto-toolbar>div>div.mtto-tabs2.mtto-tabs2{order:10 !important;flex:1
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261203b";
+window.APP_BUILD = "20261203c";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -19314,7 +19314,15 @@ function indPersonaDias(entries,persona,desde,hasta,defecto){
 function IndBitacora(p){
   var h=React.createElement,S=React.useState;
   var _r=S("semana"),rango=_r[0],setRango=_r[1];
-  var _p=S(""),persona=_p[0],setPersona=_p[1];
+  var _p=S(""),persona=_p[0],setPersonaBase=_p[1];
+  // Al entrar al detalle de alguien se agrega un paso al historial: el botón "atrás" vuelve a la lista y no sale del módulo
+  var setPersona=function(n){if(n&&!persona){try{history.pushState({indPersona:n},"");}catch(e){}}setPersonaBase(n||"");};
+  React.useEffect(function(){
+    var alVolver=function(){setPersonaBase("");};
+    window.addEventListener("popstate",alVolver);
+    return function(){window.removeEventListener("popstate",alVolver);};
+  },[]);
+  var volverLista=function(){if(history.state&&history.state.indPersona){history.back();}else setPersonaBase("");};
   var _u=S(null),usuarios=_u[0],setUsuarios=_u[1];
   React.useEffect(function(){(typeof accCargarUsuarios==="function"?accCargarUsuarios():Promise.resolve([])).then(function(l){setUsuarios(l||[]);},function(){setUsuarios([]);});},[]);
   var x=useIndDatos(new Date().getFullYear());if(!x.d||usuarios===null)return h(IndCargando,{error:x.error});var d=x.d;
@@ -19359,7 +19367,9 @@ function IndBitacora(p){
       h("div",{style:{height:8,background:"#f6e3e1",borderRadius:99}}));
     var pp=di.esp?Math.round(di.rep/di.esp*100):100;
     return h(IndBarra,{key:di.fecha,label:indFechaCorta(di.fecha)+(di.hoy?" (hoy, va corrido)":"")+" · "+di.hor.txt,pct:Math.min(100,pp),valor:"debía llevar "+indHoras(di.esp)+" · reportó "+indHoras(di.rep)+" · "+pp+" %"});};
-  return h("div",null,filtros,h(IndLeyenda,null),
+  return h("div",null,
+    h("button",{type:"button",onClick:volverLista,style:{display:"inline-flex",alignItems:"center",gap:6,background:"#fff",border:"1px solid #d8e2ee",borderRadius:999,padding:"7px 14px",marginBottom:12,fontFamily:"Montserrat,sans-serif",fontWeight:700,fontSize:12.5,color:"#0D2F5C",cursor:"pointer",boxShadow:"0 1px 3px rgba(13,47,92,.08)"}},"← Todas las personas"),
+    filtros,h(IndLeyenda,null),
     h("div",{style:{display:"flex",gap:14,flexWrap:"wrap",marginBottom:16}},
       h(IndKpi,{label:persona,pct:pc,det:indEnRango(rango)+", hasta este momento, debía llevar "+indHoras(r.esp)+" de turno"+(r.habitual?" ("+(r.asumido?"no ha reportado nunca; se asume el horario más usado del equipo, ":"")+r.habitual.txt+")":"")+" y ha reportado "+indHoras(r.rep)+"."})),
     semanas.map(function(sem){
