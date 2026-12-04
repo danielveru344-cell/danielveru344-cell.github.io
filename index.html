@@ -1159,7 +1159,7 @@ html body .mtto-toolbar>div>div.mtto-tabs2.mtto-tabs2{order:10 !important;flex:1
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261203e";
+window.APP_BUILD = "20261203f";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -14086,6 +14086,17 @@ async function printFMAN008(ord){
     alert("No se pudo generar el formato F-MAN-008.\n\nMotivo: "+((err&&err.message)||err));
   }
 }
+// Páginas aproximadas de una hoja de programación por persona (carta horizontal, ajustada al ancho, títulos 2:6 repetidos)
+function progPaginasEstimadas(ws){
+  var anchoCols=0;(ws.columns||[]).forEach(function(c){anchoCols+=(c&&c.width)||8.43;});
+  var anchoPt=anchoCols*7*0.75,utilAncho=(11-0.6)*72,escala=Math.min(1,utilAncho/anchoPt);
+  var utilAlto=(8.5-0.8-0.4)*72/escala;
+  var alto=function(r){var h=ws.getRow(r).height;return h||15;};
+  var titulos=0;for(var r=2;r<=6;r++)titulos+=alto(r);
+  var ultima=ws.rowCount||1,total=0;for(var r2=1;r2<=ultima;r2++)total+=alto(r2);
+  if(total<=utilAlto)return 1;
+  return 1+Math.ceil((total-utilAlto)/Math.max(100,utilAlto-titulos));
+}
 async function descargarOrdenesMesFMAN008(ordenes,mesLabel,anio){
   if(!ordenes||ordenes.length===0){
     alert("No hay órdenes para descargar en este mes.");
@@ -14117,7 +14128,17 @@ async function descargarOrdenesMesFMAN008(ordenes,mesLabel,anio){
       var ord=ordenes[i];
       if(tareasMes&&personaDe(ord)!==personaActual){
         personaActual=personaDe(ord);
+        var antes=wbDestino.worksheets.length;
         await progGenerarExcel({wb:wbDestino,anio:anio,mes:mesNum,tareas:tareasMes,personas:[personaActual],elaborado:firmaE,aprobado:firmaA});
+        // Impresión a doble cara: la programación va a una sola cara. Si quedó en un número impar de páginas,
+        // se agrega una hoja en blanco (su reverso) para que el primer mantenimiento empiece en una hoja nueva.
+        var wsP=wbDestino.worksheets[antes];
+        if(wsP&&progPaginasEstimadas(wsP)%2===1){
+          var nb=("Reverso "+(personaActual||"Sin asignar")).replace(/[\[\]\*\?\/\\:]/g,"-").slice(0,28),kb=2,nombreB=nb;
+          while(wbDestino.getWorksheet(nombreB))nombreB=nb.slice(0,25)+" "+(kb++);
+          var wsB=wbDestino.addWorksheet(nombreB,{views:[{showGridLines:false}],pageSetup:{paperSize:1,orientation:"portrait",margins:{left:0.3,right:0.3,top:0.4,bottom:0.4,header:0.2,footer:0.2}}});
+          wsB.getCell("A1").value=" ";wsB.pageSetup.printArea="A1:A1";
+        }
         wbDestino.worksheets.forEach(function(w){usados[w.name]=true;});
       }
       var base=String(ord.equipo_codigo||ord.consecutivo||("Orden"+(i+1))).replace(/[\[\]\*\?\/\\:]/g,"-").slice(0,28)||("Orden"+(i+1));
