@@ -1159,7 +1159,7 @@ html body .mtto-toolbar>div>div.mtto-tabs2.mtto-tabs2{order:10 !important;flex:1
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261205a";
+window.APP_BUILD = "20261205b";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -19039,8 +19039,11 @@ function indCargar(anio){
     mttoLeerTabla("mtto_inspecciones",anio).catch(function(){return [];}),
     (typeof aguaCargarAnio==="function"?aguaCargarAnio(anio):Promise.resolve([])).catch(function(){return [];}),
     indLeerSolicitudes().catch(function(){return [];}),
-    (typeof btkGet==="function"?btkGet(KS.e):Promise.resolve([])).then(function(v){return Array.isArray(v)?v:[];},function(){return [];})
-  ]).then(function(r){return {ordenes:r[0],insp:r[1],agua:r[2],sol:r[3],bit:r[4]};});
+    (typeof btkGet==="function"?btkGet(KS.e):Promise.resolve([])).then(function(v){return Array.isArray(v)?v:[];},function(){return [];}),
+    (typeof volCargarAnio==="function"?volCargarAnio(anio):Promise.resolve([])).catch(function(){return [];}),
+    (typeof cinCargarAnio==="function"?cinCargarAnio(anio):Promise.resolve([])).catch(function(){return [];}),
+    (typeof cexCargarAnio==="function"?cexCargarAnio(anio):Promise.resolve([])).catch(function(){return [];})
+  ]).then(function(r){return {ordenes:r[0],insp:r[1],agua:r[2],sol:r[3],bit:r[4],vol:r[5],cin:r[6],cex:r[7]};});
   IND_CACHE[k]={p:p,ts:Date.now()};
   p.catch(function(){delete IND_CACHE[k];});
   return p;
@@ -19186,6 +19189,7 @@ function IndPreventivos(p){
   return h("div",null,
     h(IndFiltros,null,h(IndSelect,{label:"Mes",opciones:IND_MESES_OP(false),valor:mes,onChange:setMes}),
       h(IndSelect,{label:"Tipo",opciones:[{v:"todos",t:"Todos"},{v:"equipos",t:"Equipos"},{v:"inspecciones",t:"Inspecciones locativas"},{v:"agua",t:"Agua purificada"}],valor:tipo,onChange:setTipo})),
+    h(IndPrevSemanal,{d:d,anio:p.anio}),
     h(IndLeyenda,null),
     h("div",{style:{display:"flex",gap:14,flexWrap:"wrap",marginBottom:16}},
       h(IndKpi,{label:"Cumplimiento",pct:pc,det:hech+" hechos de "+tot+" programados."}),
@@ -19312,6 +19316,134 @@ function IndSolSemanal(p){
     h("div",{style:{fontSize:11.5,color:"#64748b",marginTop:12,lineHeight:1.5}},"Asignadas al cierre: las que tenía sin cerrar al terminar la semana. Cerradas: según su fecha de cierre (las solicitudes antiguas cargadas del Excel no tienen fecha de cierre). +30 días: abiertas al cierre que llevaban más de 30 días desde que se asignaron."),
     vistaDetalle);
 }
+// ── Preventivos: semana anterior vs. semana actual, por persona ──
+// Abiertos al cierre: de meses ya iniciados y sin ejecutar a esa fecha. Vencidos: abiertos de meses que ya terminaron.
+var IND_PREV_TIPOS={equipos:"🔧 Equipo",inspecciones:"🧱 Inspección",agua:"💧 Agua",vol:"🧪 Volumétrico",cin:"🧭 Cal. interna",cex:"🔬 Cal. externa"};
+function indPrevItems(d,anio){
+  var out=[],add=function(tipo,o,cod,nom){if(o.estado==="rechazada")return;out.push({tipo:tipo,id:tipo+o.id,mes:o.mes_reprogramado||o.mes,anio:o.anio||anio,cod:cod||"",nom:nom||"",estado:o.estado,fe:o.fecha_ejecucion||null,asig:o.asignado_a||"",cons:o.consecutivo||""});};
+  (d.ordenes||[]).forEach(function(o){add("equipos",o,o.equipo_codigo,o.equipo_desc);});
+  (d.insp||[]).forEach(function(o){add("inspecciones",o,o.area_codigo,o.area_nombre);});
+  (d.agua||[]).forEach(function(o){add("agua",o,"Agua "+(o.sistema||""),(o.actividad||"")+(o.semana?" (sem. "+(AGUA_ROMANO[o.semana-1]||o.semana)+")":""));});
+  (d.vol||[]).forEach(function(o){add("vol",o,o.codigo,(o.material||"")+" · "+(o.tipo==="calibracion"?"calibración":"verificación"));});
+  (d.cin||[]).forEach(function(o){add("cin",o,o.codigo,(o.instrumento||"")+" · "+(o.tipo==="calibracion"?"calibración":"verificación"));});
+  (d.cex||[]).forEach(function(o){add("cex",o,o.codigo,(o.instrumento||"")+" · "+(o.tipo==="calibracion"?"calibración":"mantenimiento"));});
+  return out;
+}
+function indPrevFoto(items,persona,ini,fin){
+  var t0=ini.getTime(),t1=fin.getTime(),np=indNormPersona(persona),ab=0,ej=0,venc=0;
+  items.forEach(function(x){
+    if(indNormPersona(x.asig)!==np)return;
+    var tE=x.fe?new Date(x.fe+"T12:00:00").getTime():null;
+    if(x.estado==="ejecutado"&&tE&&tE>=t0&&tE<t1)ej++;
+    var iniMes=new Date(x.anio,x.mes-1,1).getTime(),finMes=new Date(x.anio,x.mes,1).getTime();
+    if(iniMes>=t1)return;                                           // su mes todavía no empezaba
+    if(x.estado==="ejecutado"&&(tE==null||tE<t1))return;            // ya hecho (los históricos sin fecha, también)
+    ab++;if(finMes<=t1)venc++;
+  });
+  return {asig:ab,cerr:ej,viejas:venc};
+}
+function IndPrevSemanal(p){
+  var h=React.createElement,S=React.useState;
+  var _q=S(""),busca=_q[0],setBusca=_q[1];
+  var _o=S("abiertas"),orden=_o[0],setOrden=_o[1];
+  var _v=S(false),soloViejas=_v[0],setSoloViejas=_v[1];
+  var _d=S(null),detalle=_d[0],setDetalle=_d[1];
+  var _t=S("abiertas"),pest=_t[0],setPest=_t[1];
+  var _g=S(""),grupo=_g[0],setGrupo=_g[1];
+  var _us=S([]),usuarios=_us[0],setUsuarios=_us[1];
+  React.useEffect(function(){(typeof accCargarUsuarios==="function"?accCargarUsuarios():Promise.resolve([])).then(function(l){setUsuarios(l||[]);},function(){});},[]);
+  var cargoDe={};usuarios.forEach(function(u){var g=typeof btkGrupoCargo==="function"?btkGrupoCargo(u.cargo):null;[u.nombre,u.username].forEach(function(n){if(n)cargoDe[indNormPersona(n)]=g||"otros";});});
+  var GRUPOS=[["equipos","Técnicos de equipos","#5b84b1","#e3edf8"],["apoyo","Apoyo crítico","#8a7bb8","#eee8f6"],["locativo","Auxiliares locativos","#c9973a","#f8efdc"],["otros","Otros","#7a8aa0","#eef1f5"],["sin","Sin asignar","#c0645c","#f6e3e1"]];
+  var infoGrupo=function(k){return GRUPOS.filter(function(g){return g[0]===k;})[0]||GRUPOS[3];};
+  var grupoDe=function(n){return n==="Sin asignar"?"sin":(cargoDe[indNormPersona(n)]||"otros");};
+  var ahora=new Date(),lunAct=indLunes(ahora),lunAnt=new Date(lunAct);lunAnt.setDate(lunAnt.getDate()-7);
+  var semAct=indSemanaISO(ahora),semAnt=indSemanaISO(lunAnt),finAnt=lunAct,finAct=new Date(ahora.getTime()+1);
+  var items=indPrevItems(p.d,p.anio);
+  var personas={};items.forEach(function(x){var n=x.asig||"Sin asignar",k=indNormPersona(n),act=personas[k];if(!act||(act===act.toUpperCase()&&n!==n.toUpperCase()))personas[k]=n;});
+  var fotoDe=function(n,ini,fin){return n==="Sin asignar"?indPrevFoto(items.map(function(x){return x.asig?x:Object.assign({},x,{asig:"Sin asignar"});}),n,ini,fin):indPrevFoto(items,n,ini,fin);};
+  var todas=Object.keys(personas).map(function(k){var n=personas[k];return {n:n,ant:fotoDe(n,lunAnt,finAnt),act:fotoDe(n,lunAct,finAct)};})
+    .filter(function(f){return f.ant.asig+f.ant.cerr+f.act.asig+f.act.cerr>0;});
+  var enGrupo=todas.filter(function(f){return !grupo||grupoDe(f.n)===grupo;});
+  var q=indNormPersona(busca);
+  var filas=enGrupo.filter(function(f){return (!q||indNormPersona(f.n).indexOf(q)>=0)&&(!soloViejas||f.act.viejas>0);});
+  var ord={abiertas:function(a,b){return b.act.asig-a.act.asig;},viejas:function(a,b){return b.act.viejas-a.act.viejas;},cerradas:function(a,b){return b.act.cerr-a.act.cerr;},nombre:function(){return 0;}}[orden];
+  filas.sort(function(a,b){return ord(a,b)||a.n.localeCompare(b.n,"es");});
+  var tot={asig:0,cerr:0,viejas:0};enGrupo.forEach(function(f){tot.asig+=f.act.asig;tot.cerr+=f.act.cerr;tot.viejas+=f.act.viejas;});
+  var iniciales=function(n){return String(n).split(/\s+/).filter(Boolean).slice(0,2).map(function(w){return w.charAt(0).toUpperCase();}).join("");};
+  var colorAv=function(n){var c=["#5b84b1","#3f8f6b","#8a7bb8","#c9973a","#c0645c","#4a9aa8","#7a8aa0"];var x=0;for(var i=0;i<n.length;i++)x=(x*31+n.charCodeAt(i))%997;return c[x%c.length];};
+  var flecha=function(a,b,menosEsMejor){if(a===b)return h("span",{className:"sw-fl igual"},"=");var mejor=menosEsMejor?b<a:b>a;return h("span",{className:"sw-fl "+(mejor?"bien":"mal")},(b>a?"▲":"▼")+" "+Math.abs(b-a));};
+  var fila=function(lbl,v,tipo,ant,menos){return h("div",{className:"sw-dato"},h("span",{className:"sw-lbl"},lbl),h("span",{className:"sw-val "+tipo},v,ant!=null?flecha(ant,v,menos):null));};
+  var fmt=function(d){return String(d.getDate()).padStart(2,"0")+"/"+String(d.getMonth()+1).padStart(2,"0");};
+  var finAntTxt=new Date(lunAct);finAntTxt.setDate(finAntTxt.getDate()-1);
+  // ── detalle: pendientes agrupados por mes (del más antiguo al más reciente) y ejecutados de cada semana
+  var vistaDetalle=null;
+  if(detalle){
+    var np=indNormPersona(detalle),sinA=detalle==="Sin asignar",t0a=lunAnt.getTime(),t0=lunAct.getTime(),tNow=finAct.getTime();
+    var mias=items.filter(function(x){return sinA?!x.asig:indNormPersona(x.asig)===np;});
+    var pend=mias.filter(function(x){return x.estado!=="ejecutado"&&new Date(x.anio,x.mes-1,1).getTime()<tNow;})
+      .sort(function(a,b){return (a.anio-b.anio)||(a.mes-b.mes)||(typeof progCompararCodigo==="function"?progCompararCodigo(a.cod,b.cod):String(a.cod).localeCompare(String(b.cod)));});
+    var ejeDe=function(a,b){return mias.filter(function(x){var t=x.fe&&new Date(x.fe+"T12:00:00").getTime();return x.estado==="ejecutado"&&t&&t>=a&&t<b;}).sort(function(x,y){return String(y.fe).localeCompare(String(x.fe));});};
+    var ejAct=ejeDe(t0,tNow),ejAnt=ejeDe(t0a,t0);
+    var item=function(x,vencido){return h("div",{key:x.id,className:"sw-item"+(vencido?" viejo":"")},
+      h("div",{style:{display:"flex",justifyContent:"space-between",gap:8,alignItems:"baseline"}},
+        h("b",{style:{color:"#0D2F5C",fontSize:13}},(x.cod||"—")+(x.cons?" · "+x.cons:"")),
+        h("span",{className:"sw-dias"+(vencido?" viejo":"")},pest==="abiertas"?IND_PREV_TIPOS[x.tipo]:"ejecutado "+fmt(new Date(x.fe+"T12:00:00")))),
+      h("div",{style:{fontSize:12,color:"#475569",marginTop:2}},x.nom||""));};
+    var cuerpo;
+    if(pest==="abiertas"){
+      var porMes=[],cur=null;pend.forEach(function(x){var k=x.anio*100+x.mes;if(!cur||cur.k!==k){cur={k:k,anio:x.anio,mes:x.mes,l:[]};porMes.push(cur);}cur.l.push(x);});
+      cuerpo=porMes.length?porMes.map(function(g){var venc=new Date(g.anio,g.mes,1).getTime()<=tNow;
+        return h("div",{key:g.k,style:{display:"flex",flexDirection:"column",gap:8}},
+          h("div",{style:{display:"flex",alignItems:"center",gap:8,margin:"6px 0 2px"}},
+            h("span",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:13,color:venc?"#9b4a43":"#0D2F5C"}},MTTO_MESES[g.mes-1]+" "+g.anio),
+            h("span",{style:{fontSize:11,fontWeight:800,color:venc?"#9b4a43":"#5b84b1",background:venc?"#f6e3e1":"#e3edf8",borderRadius:20,padding:"1px 9px"}},g.l.length+(venc?" vencidos":" pendientes")),
+            h("span",{style:{flex:1,height:1,background:"#eef2f7"}})),
+          g.l.map(function(x){return item(x,venc);}));}):null;
+    }else{var l=pest==="act"?ejAct:ejAnt;cuerpo=l.length?l.map(function(x){return item(x,false);}):null;}
+    vistaDetalle=ReactDOM.createPortal(h("div",{onClick:function(){setDetalle(null);},style:{position:"fixed",inset:0,zIndex:1000,background:"rgba(9,31,62,.45)",display:"flex",alignItems:"center",justifyContent:"center",padding:16}},
+      h("div",{onClick:function(ev){ev.stopPropagation();},style:{width:620,maxWidth:"100%",maxHeight:"88vh",display:"flex",flexDirection:"column",background:"#fff",borderRadius:20,boxShadow:"0 20px 50px rgba(13,47,92,.25)",overflow:"hidden",fontFamily:"Inter,sans-serif"}},
+        h("div",{style:{display:"flex",alignItems:"center",gap:12,padding:"16px 18px",borderBottom:"1px solid #eef2f7"}},
+          h("span",{className:"sw-av",style:{background:colorAv(detalle)}},iniciales(detalle)),
+          h("div",{style:{flex:1,minWidth:0}},h("div",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:16,color:"#0D2F5C"}},detalle),
+            h("div",{style:{fontSize:12,color:"#64748b"}},infoGrupo(grupoDe(detalle))[1]+" · "+pend.length+" preventivos pendientes · "+pend.filter(function(x){return new Date(x.anio,x.mes,1).getTime()<=tNow;}).length+" vencidos")),
+          h("button",{type:"button",onClick:function(){setDetalle(null);},style:{border:"none",background:"#f1f5f9",width:32,height:32,borderRadius:16,cursor:"pointer",color:"#5b6b82",fontSize:14}},"✕")),
+        h("div",{style:{display:"flex",gap:6,padding:"10px 18px",borderBottom:"1px solid #eef2f7",flexWrap:"wrap"}},
+          [["abiertas","Pendientes por mes ("+pend.length+")"],["act","Ejecutados semana "+semAct+" ("+ejAct.length+")"],["ant","Ejecutados semana "+semAnt+" ("+ejAnt.length+")"]].map(function(x){
+            return h("button",{key:x[0],type:"button",onClick:function(){setPest(x[0]);},className:"sw-tab"+(pest===x[0]?" on":"")},x[1]);})),
+        h("div",{style:{overflowY:"auto",padding:"12px 18px 18px",display:"flex",flexDirection:"column",gap:8}},
+          cuerpo||h("div",{style:{fontSize:12.5,color:"#94a3b8",padding:"20px 0",textAlign:"center"}},"No hay preventivos en esta lista.")))),document.body);
+  }
+  return h(IndCaja,{titulo:"Semana anterior vs. semana actual",sub:"Por persona: con cuántos preventivos abiertos cerró la semana "+semAnt+" ("+fmt(lunAnt)+" al "+fmt(finAntTxt)+") y con cuántos va la semana "+semAct+". Toca una tarjeta para ver cuáles faltan y de qué meses."},
+    h("div",{style:{display:"flex",gap:10,flexWrap:"wrap",marginBottom:14}},
+      [["Preventivos abiertos",tot.asig,"#0D2F5C","#eef3f9"],["Ejecutados esta semana",tot.cerr,"#2f6f53","#e6f2ec"],["Vencidos (meses pasados)",tot.viejas,"#9b4a43","#f6e3e1"]].map(function(k,i){
+        return h("div",{key:i,style:{flex:"1 1 150px",background:k[3],borderRadius:14,padding:"10px 14px"}},h("div",{style:{fontSize:11,fontWeight:700,color:k[2],opacity:.85}},k[0]),h("div",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:22,color:k[2]}},k[1]));})),
+    h("div",{style:{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center",marginBottom:14}},
+      h(IndSelect,{label:"Grupo",opciones:[{v:"",t:"Todos"}].concat(GRUPOS.filter(function(g){return todas.some(function(f){return grupoDe(f.n)===g[0];});}).map(function(g){return {v:g[0],t:g[1]};})),valor:grupo,onChange:setGrupo}),
+      h("input",{value:busca,onChange:function(ev){setBusca(ev.target.value);},placeholder:"Buscar persona…",style:{flex:"1 1 180px",maxWidth:260,padding:"8px 12px",borderRadius:10,border:"1px solid #d8e0ea",fontFamily:"inherit",fontSize:13}}),
+      h(IndSelect,{label:"Ordenar",opciones:[{v:"abiertas",t:"Más abiertos"},{v:"viejas",t:"Más vencidos"},{v:"cerradas",t:"Más ejecutados esta semana"},{v:"nombre",t:"Nombre"}],valor:orden,onChange:setOrden}),
+      h("label",{style:{display:"inline-flex",alignItems:"center",gap:7,fontSize:12.5,fontWeight:700,color:"#64748b",cursor:"pointer"}},h("input",{type:"checkbox",checked:soloViejas,onChange:function(ev){setSoloViejas(ev.target.checked);}}),"Solo con vencidos")),
+    filas.length?GRUPOS.filter(function(g){return filas.some(function(f){return grupoDe(f.n)===g[0];});}).map(function(g){
+      var deG=filas.filter(function(f){return grupoDe(f.n)===g[0];});
+      return h("div",{key:g[0],style:{marginBottom:18}},
+        h("div",{style:{display:"flex",alignItems:"center",gap:8,margin:"4px 2px 10px"}},
+          h("span",{style:{width:10,height:10,borderRadius:5,background:g[2]}}),
+          h("span",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:13,color:"#0D2F5C"}},g[1]),
+          h("span",{style:{fontSize:11,fontWeight:800,color:g[2],background:g[3],borderRadius:20,padding:"1px 9px"}},deG.length),
+          h("span",{style:{flex:1,height:1,background:"#e6ebf2",marginLeft:6}})),
+        h("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(340px,1fr))",gap:14}},deG.map(function(f){
+          return h("button",{key:f.n,type:"button",className:"sw-card",style:{borderTop:"3px solid "+g[2]},onClick:function(){setPest("abiertas");setDetalle(f.n);}},
+            h("div",{className:"sw-cab"},h("span",{className:"sw-av",style:{background:colorAv(f.n)}},iniciales(f.n)),
+              h("span",{className:"sw-nom"},f.n),f.act.viejas>0&&h("span",{className:"sw-alerta"},"⚠ "+f.act.viejas+" vencidos")),
+            h("div",{className:"sw-cols"},
+              h("div",{className:"sw-col"},h("div",{className:"sw-sem"},"Semana "+semAnt),h("div",{className:"sw-sub"},"anterior"),
+                fila("Abiertos al cierre",f.ant.asig,"az"),fila("Ejecutados",f.ant.cerr,"ve"),fila("Vencidos",f.ant.viejas,f.ant.viejas?"ro":"az")),
+              h("div",{className:"sw-col act"},h("div",{className:"sw-sem"},"Semana "+semAct),h("div",{className:"sw-sub"},"actual · va corrida"),
+                fila("Abiertos al cierre",f.act.asig,"az",f.ant.asig,true),fila("Ejecutados",f.act.cerr,"ve",f.ant.cerr,false),fila("Vencidos",f.act.viejas,f.act.viejas?"ro":"az",f.ant.viejas,true))));})));})
+    :h("div",{style:{fontSize:12.5,color:"#64748b"}},todas.length?"Nadie coincide con los filtros.":"No hay preventivos en estas dos semanas."),
+    h("div",{style:{fontSize:11.5,color:"#64748b",marginTop:12,lineHeight:1.5}},"Incluye equipos, inspecciones locativas, agua purificada, material volumétrico y calibraciones. Abiertos al cierre: de meses ya iniciados y sin ejecutar al terminar la semana. Ejecutados: según su fecha de ejecución. Vencidos: abiertos de meses que ya terminaron."),
+    vistaDetalle);
+}
+
 var SW_CSS=".sw-card{text-align:left;background:#fff;border:1px solid #e6ebf2;border-radius:18px;padding:14px;cursor:pointer;font-family:inherit;box-shadow:0 1px 3px rgba(13,47,92,.05);transition:all .18s ease;display:flex;flex-direction:column;gap:10px;}"+
 ".sw-card:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(13,47,92,.12);border-color:#d3dce8;}"+
 ".sw-cab{display:flex;align-items:center;gap:10px;min-width:0;}.sw-av{width:34px;height:34px;border-radius:50%;color:#fff;font-family:Montserrat,sans-serif;font-weight:800;font-size:12.5px;display:flex;align-items:center;justify-content:center;flex-shrink:0;}"+
