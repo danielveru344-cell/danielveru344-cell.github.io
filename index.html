@@ -989,6 +989,50 @@ html body .mtto-toolbar>div>div.mtto-tabs2.mtto-tabs2{order:10 !important;flex:1
   }
 }
 
+
+/* ══ Acabados: sombras suaves, relieve, toques de luz y animaciones discretas ══ */
+body{background:
+  radial-gradient(1200px 520px at 0% -10%,rgba(45,125,210,.07),transparent 60%),
+  radial-gradient(900px 480px at 110% 0%,rgba(13,47,92,.05),transparent 55%),
+  var(--lighter) !important;background-attachment:fixed !important;}
+/* tarjetas: sombra en capas y un filo de luz arriba */
+.ios-card,.stat-card,.mto-mes,.mto-card,.sw-card,.cel-acc,.entry-card{
+  box-shadow:0 1px 2px rgba(13,47,92,.05),0 4px 14px rgba(13,47,92,.06),inset 0 1px 0 rgba(255,255,255,.85) !important;
+  transition:box-shadow .2s ease,transform .2s ease,border-color .2s ease;}
+@media (hover:hover){
+  .stat-card:hover,.mto-mes:hover,.mto-card:hover,.cel-acc:hover,.entry-card:hover{
+    transform:translateY(-2px);box-shadow:0 2px 4px rgba(13,47,92,.06),0 12px 28px rgba(13,47,92,.12),inset 0 1px 0 rgba(255,255,255,.9) !important;}
+}
+/* botones: se hunden al tocarlos y los principales tienen brillo y degradado */
+.ios-btn,.mto-btn,.btn,.cel-cta,.cel-chip,.mtto-chip,.btab-btn,.seg-btn,.sw-tab,.carga-recargar{transition:transform .12s ease,box-shadow .2s ease,filter .2s ease;}
+.ios-btn:active,.mto-btn:active,.btn:active,.cel-cta:active,.cel-chip:active,.cel-acc:active,.mtto-chip:active,.sw-card:active,.mto-mes:active,.mto-card:active{transform:scale(.97);}
+.ios-btn-blue,.mto-btn.prim,.btn-navy{background-image:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,0)) !important;box-shadow:0 4px 12px rgba(13,47,92,.22),inset 0 1px 0 rgba(255,255,255,.18) !important;}
+.ios-btn-blue:hover,.mto-btn.prim:hover,.btn-navy:hover{filter:brightness(1.06);}
+/* campos: anillo azul suave al escribir */
+.ios-input:focus,input:focus,select:focus,textarea:focus{border-color:#7aa7d9 !important;box-shadow:0 0 0 3px rgba(45,125,210,.15) !important;}
+/* encabezados: degradado y una línea de luz abajo */
+.brand-bar{background-image:linear-gradient(135deg,rgba(255,255,255,.06),rgba(255,255,255,0) 60%) !important;}
+.brand-bar::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;background:linear-gradient(90deg,transparent,rgba(122,167,217,.55),transparent);pointer-events:none;}
+/* barra inferior: sombra hacia arriba y punto bajo la opción activa */
+.bottom-tab-bar{box-shadow:0 -6px 20px rgba(13,47,92,.07) !important;}
+.btab-btn{position:relative;}
+.btab-btn.btab-active::after{content:"";position:absolute;bottom:3px;left:50%;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:#2d7dd2;box-shadow:0 0 6px rgba(45,125,210,.6);}
+/* ventanas que suben: esquinas suaves, sombra y fondo con desenfoque */
+.overlay{backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);}
+.sheet{box-shadow:0 -10px 40px rgba(13,47,92,.18) !important;animation:subirSheet .26s cubic-bezier(.2,.8,.2,1);}
+@keyframes subirSheet{from{transform:translateY(24px);opacity:.4;}to{transform:none;opacity:1;}}
+/* tarjetas aparecen con un leve desplazamiento */
+.mto-mes,.sw-card,.cel-acc,.cel-cta,.stat-card,.mto-card{animation:aparecer .35s ease both;}
+.mto-mes:nth-child(2),.sw-card:nth-child(2),.cel-acc:nth-child(2),.stat-card:nth-child(2){animation-delay:.03s;}
+.mto-mes:nth-child(3),.sw-card:nth-child(3),.cel-acc:nth-child(3),.stat-card:nth-child(3){animation-delay:.06s;}
+.mto-mes:nth-child(4),.sw-card:nth-child(4),.stat-card:nth-child(4){animation-delay:.09s;}
+.mto-mes:nth-child(n+5),.sw-card:nth-child(n+5),.stat-card:nth-child(n+5){animation-delay:.12s;}
+@keyframes aparecer{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}
+/* barra de desplazamiento fina y discreta */
+*{scrollbar-width:thin;scrollbar-color:rgba(13,47,92,.18) transparent;}
+/* sin movimiento para quien lo prefiera así */
+@media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important;}}
+
 /* ══ Celular: ajustes generales para que nada se monte, se corra ni se salga de la pantalla ══ */
 @media (max-width:767px){
   html,body{overflow-x:hidden;}
@@ -1219,7 +1263,7 @@ html body .mtto-toolbar>div>div.mtto-tabs2.mtto-tabs2{order:10 !important;flex:1
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261205d";
+window.APP_BUILD = "20261205e";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
