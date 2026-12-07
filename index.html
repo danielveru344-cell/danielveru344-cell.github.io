@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261207i";
+window.APP_BUILD = "20261207j";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -18223,10 +18223,12 @@ async function impAnalizarPreventivos(informes,personaDe,op){
   // las que faltan (están en la app, no en el informe y siguen pendientes): si el informe es el que manda, quedan ejecutadas
   soloApp.forEach(function(o){
     if(o.estado==="ejecutado")return;resumen.soloAppPend++;
-    if(!op.cerrarSoloApp)return;
-    var me=o.mes_reprogramado||o.mes;
-    var patch={estado:"ejecutado",ejecutor:o.ejecutor||o.asignado_a||null,fecha_ejecucion:o.fecha_ejecucion||impISO({y:o.anio,m:me,d:new Date(o.anio,me,0).getDate()})};
-    if(!o.observaciones)patch.observaciones="Cerrada al cuadrar con el panel de Cumplimiento";
+    var modo=op.soloApp||(op.cerrarSoloApp?"ejecutar":"nada");
+    if(modo==="nada")return;
+    var me=o.mes_reprogramado||o.mes,patch;
+    if(modo==="quitar")patch={estado:"rechazada",motivo_rechazo:"No está en el panel de Cumplimiento",rechazado_por:op.quien||null,rechazado_en:new Date().toISOString()};
+    else{patch={estado:"ejecutado",ejecutor:o.ejecutor||o.asignado_a||null,fecha_ejecucion:o.fecha_ejecucion||impISO({y:o.anio,m:me,d:new Date(o.anio,me,0).getDate()})};
+      if(!o.observaciones)patch.observaciones="Cerrada al cuadrar con el panel de Cumplimiento";}
     resumen.cerrar++;cambios.push({t:o.__t,id:o.id,o:o,x:{mesArchivo:me,anio:o.anio,hecho:true},patch:patch,motivo:["cerrar"],tec:o.asignado_a||""});
   });
   // resumen por mes
@@ -18237,7 +18239,8 @@ async function impAnalizarPreventivos(informes,personaDe,op){
   cambios.forEach(function(c){var m=porMes[c.x.anio*100+c.x.mesArchivo];if(m)c.motivo.forEach(function(z){m[z]++;});});
   Object.keys(decision).forEach(function(k){var d=decision[k];if(!d.x.hecho&&d.o.estado==="ejecutado"){var m=porMes[d.x.anio*100+d.x.mesArchivo];if(m&&!revertir)m.pendRevertir++;}});
   soloApp.forEach(function(o){var m=porMes[o.anio*100+(o.mes_reprogramado||o.mes)];if(m){m.soloApp++;if(o.estado!=="ejecutado")m.soloPend++;}});
-  return {cambios:cambios,noEncontradas:noEncontradas,soloApp:soloApp,resumen:resumen,porMes:Object.keys(porMes).sort().map(function(k){return porMes[k];}),encontradas:Object.keys(decision).length};
+  var comparacion=null;try{comparacion=await impCompararConCumpl1(informes,personaDe);}catch(e){}
+  return {comparacion:comparacion,faltantes:impFaltantesUnicos(noEncontradas).length,cambios:cambios,noEncontradas:noEncontradas,soloApp:soloApp,resumen:resumen,porMes:Object.keys(porMes).sort().map(function(k){return porMes[k];}),encontradas:Object.keys(decision).length};
 }
 function impLimpiarCaches(){
   mttoOlvidar();
@@ -18328,6 +18331,78 @@ function impTextoActividad(o){
     t==="agua"?"Agua "+(o.sistema||"")+" · "+(o.actividad||"")+" (sem. "+(o.semana||"")+")":(o.codigo||"")+" · "+(o.instrumento||o.material||"")+" ("+(o.tipo||"")+")";
 }
 
+// ── Crear en la app las actividades del panel que no existen (para que Cumplimiento 1 quede igual al panel)
+function impFrecLetra(f){var n=impNorm(f);return /^MENS/.test(n)?"M":/^BIM/.test(n)?"B":/^TRIM/.test(n)?"T":/^SEMEST/.test(n)?"S":/^ANU/.test(n)?"A":/^BIEN/.test(n)?"BN":null;}
+function impFaltantesUnicos(noEnc){
+  // una misma actividad puede venir en dos informes (p. ej. la pendiente de septiembre repetida en octubre): manda el más reciente
+  var porArchivo={},final={};
+  noEnc.forEach(function(x){var k=impLlaves(x).llaves[0]||("x|"+impNorm(x.equipo)+"|"+x.mes);porArchivo[x.archivo]=porArchivo[x.archivo]||{};
+    var n=porArchivo[x.archivo][k]=(porArchivo[x.archivo][k]||0)+1;final[k+"#"+n]=Object.assign({},x,{__n:n});});
+  return Object.keys(final).map(function(k){return final[k];});
+}
+function impFilaNueva(x,personaDe){
+  var t=impClasificar(x),tec=personaDe(x.tecnico)||null,cod=impCod(x.codigo);
+  var base={anio:x.anio,mes:x.mes,estado:x.hecho?"ejecutado":"programado",asignado_a:tec,ejecutor:x.hecho?tec:null,
+    fecha_ejecucion:x.hecho?(impISO(x.fecha)||impISO({y:x.anio,m:x.mes,d:new Date(x.anio,x.mes,0).getDate()})):null,
+    observaciones:"Creada desde el panel de Cumplimiento"+(x.notas?" · "+x.notas:"")};
+  if(t==="inspecciones"){var num=cod||((String(x.equipo).match(/\((\w+)\)\s*$/)||[])[1]||"");
+    return {t:t,fila:Object.assign(base,{area_codigo:num||null,area_nombre:String(x.equipo).replace(/\s*\(\w+\)\s*$/,"").trim(),frecuencia:impFrecLetra(x.frecuencia)||"T",orden:999,consecutivo:null})};}
+  if(t==="agua"){var s=impSistemaAgua(x);if(!s)return {t:t,error:"no se sabe de qué sistema de agua es"};
+    return {t:t,fila:Object.assign(base,{sistema:s+" L/h",actividad:x.actividad,semana:Math.min(x.__n||1,5),frecuencia:impTitulo(x.frecuencia)||null,orden:99})};}
+  if(t==="cin"||t==="cex"||t==="vol"){if(!cod)return {t:t,error:"no tiene código"};
+    var f=Object.assign(base,{codigo:cod,tipo:impTipoCal(x.actividad)||(t==="cex"?"mantenimiento":"verificacion"),frecuencia:impTitulo(x.frecuencia)||null,orden:99});
+    if(t==="vol")f.material=x.equipo;else f.instrumento=x.equipo;return {t:t,fila:f};}
+  return {t:"ordenes",fila:Object.assign(base,{equipo_codigo:cod||null,equipo_desc:x.equipo,seccion:impNorm(x.cat).indexOf("APOYO")===0?"APOYO TÉCNICO":"EQUIPOS",
+    frecuencia:impFrecLetra(x.frecuencia)||"M",consecutivo:null})};
+}
+async function impCrearFaltantes(lista,personaDe,avance){
+  var porTabla={},fallas=[],creadas=0;
+  impFaltantesUnicos(lista).forEach(function(x){var r=impFilaNueva(x,personaDe);if(r.error){fallas.push((x.codigo||x.equipo)+": "+r.error);return;}(porTabla[r.t]=porTabla[r.t]||[]).push(r.fila);});
+  var total=Object.keys(porTabla).reduce(function(a,k){return a+porTabla[k].length;},0);
+  for(var t in porTabla){
+    var filas=porTabla[t];
+    for(var i=0;i<filas.length;i+=100){
+      var lote=filas.slice(i,i+100);
+      var r=await sb.from(IMP_TABLAS[t]).insert(lote);
+      if(r.error&&t==="ordenes"&&/consecutivo/i.test(r.error.message||"")){
+        // si la tabla exige consecutivo, siguen después del mayor del año
+        var todas=await mttoLeerTablaTodo("mtto_ordenes",lote[0].anio),max=0;
+        todas.forEach(function(o){var n=parseInt(String(o.consecutivo||"").split("-")[0],10);if(n>max)max=n;});
+        lote.forEach(function(f,j){f.consecutivo=String(max+j+1).padStart(3,"0")+"-"+String(f.anio%100).padStart(2,"0");});
+        r=await sb.from(IMP_TABLAS[t]).insert(lote);mttoOlvidar();
+      }
+      if(r.error){   // una por una, para crear las que sí se puedan y decir cuáles no
+        for(var j=0;j<lote.length;j++){var u=await sb.from(IMP_TABLAS[t]).insert([lote[j]]);
+          if(u.error)fallas.push(IMP_NOMBRE_TABLA[t]+" "+(lote[j].equipo_codigo||lote[j].codigo||lote[j].area_nombre||lote[j].actividad||"")+" ("+MTTO_MESES[lote[j].mes-1]+"): "+u.error.message);else creadas++;}
+      }else creadas+=lote.length;
+      if(avance)avance(creadas,total);
+    }
+  }
+  impLimpiarCaches();
+  return {creadas:creadas,fallas:fallas};
+}
+// Panel de Cumplimiento frente a Cumplimiento 1, mes por mes y persona por persona (sin las solicitudes)
+async function impCompararConCumpl1(informes,personaDe){
+  var anios={},out=[];informes.forEach(function(i){anios[i.anio]=1;});
+  var app={};
+  for(var a in anios){a=parseInt(a,10);
+    if(typeof CUMPL_CACHE!=="undefined")delete CUMPL_CACHE[a];
+    var r=await cumplObtener(a);
+    (r.tareas||[]).forEach(function(t){if(t.fuente==="orden"||t.arrastre)return;var k=a*100+t.mes;var p=indNormPersona(t.resp);
+      var m=app[k]=app[k]||{};var x=m[p]=m[p]||{n:t.resp,t:0,h:0};x.t++;if(t.hecho)x.h++;});
+  }
+  informes.forEach(function(inf){
+    var k=inf.anio*100+inf.mes,pan={};
+    inf.filas.forEach(function(x){var n=personaDe(x.tecnico)||"Sin asignar",p=indNormPersona(n);var y=pan[p]=pan[p]||{n:n,t:0,h:0};y.t++;if(x.hecho)y.h++;});
+    var ap=app[k]||{},personas={};Object.keys(pan).concat(Object.keys(ap)).forEach(function(p){personas[p]=1;});
+    var dif=[],pt=0,ph=0,at=0,ah=0;
+    Object.keys(personas).forEach(function(p){var x=pan[p]||{n:(ap[p]||{}).n,t:0,h:0},y=ap[p]||{t:0,h:0};pt+=x.t;ph+=x.h;at+=y.t;ah+=y.h;
+      if(x.t!==y.t||x.h!==y.h)dif.push({n:x.n||y.n,pt:x.t,ph:x.h,at:y.t,ah:y.h});});
+    out.push({anio:inf.anio,mes:inf.mes,pt:pt,ph:ph,at:at,ah:ah,dif:dif.sort(function(a,b){return String(a.n).localeCompare(String(b.n),"es");})});
+  });
+  return out.sort(function(a,b){return (a.anio*12+a.mes)-(b.anio*12+b.mes);});
+}
+
 var IMP_ESTADO={};   // se conserva al recargar el módulo después de aplicar
 function ImportarInformesPanel(p){
   var h=React.createElement,S=React.useState;
@@ -18336,21 +18411,22 @@ function ImportarInformesPanel(p){
   var _ip=S(E.infs||null),infs=_ip[0],setInfs=_ip[1];          // informes leídos
   var _ap=S(E.anP||null),anP=_ap[0],setAnP=_ap[1];            // análisis preventivos
   var _rp=S(!!E.revP),revP=_rp[0],setRevP=_rp[1];
-  var _cr=S(E.cerP!==undefined?E.cerP:true),cerP=_cr[0],setCerP=_cr[1];   // cerrar las que faltan (solo en la app)
+  var _cr=S(typeof E.cerP==="string"?E.cerP:"ejecutar"),cerP=_cr[0],setCerP=_cr[1];   // las que solo están en la app: ejecutar / quitar / nada
+  var _cf=S(!!E.crearP),crearP=_cf[0],setCrearP=_cf[1];   // crear las del panel que faltan en la app
   var _bp=S(E.msgP||""),msgP=_bp[0],setMsgP=_bp[1];
   var _cp=S(false),ocupP=_cp[0],setOcupP=_cp[1];
   var _is=S(E.solX||null),solX=_is[0],setSolX=_is[1];
   var _as=S(E.anS||null),anS=_as[0],setAnS=_as[1];
   var _rs=S(!!E.revS),revS=_rs[0],setRevS=_rs[1];
   var _bs=S(E.msgS||""),msgS=_bs[0],setMsgS=_bs[1];
-  React.useEffect(function(){IMP_ESTADO={infs:infs,anP:anP,revP:revP,cerP:cerP,msgP:msgP,solX:solX,anS:anS,revS:revS,msgS:msgS};},[infs,anP,revP,cerP,msgP,solX,anS,revS,msgS]);
+  React.useEffect(function(){IMP_ESTADO={infs:infs,anP:anP,revP:revP,cerP:cerP,crearP:crearP,msgP:msgP,solX:solX,anS:anS,revS:revS,msgS:msgS};},[infs,anP,revP,cerP,crearP,msgP,solX,anS,revS,msgS]);
   var _cs=S(false),ocupS=_cs[0],setOcupS=_cs[1];
   var refP=React.useRef(null),refS=React.useRef(null);
   var personaDe=React.useMemo(function(){return impPersonaFn(p.usuarios);},[p.usuarios]);
-  React.useEffect(function(){if(E.infs&&!E.anP){var m=E.msgP;impAnalizarPreventivos(E.infs,personaDe,{revertir:!!E.revP,cerrarSoloApp:E.cerP!==undefined?E.cerP:true}).then(function(an){setAnP(an);setMsgP(m||"");}).catch(function(){});}},[]);
+  React.useEffect(function(){if(E.infs&&!E.anP){var m=E.msgP;impAnalizarPreventivos(E.infs,personaDe,{revertir:!!E.revP,soloApp:typeof E.cerP==="string"?E.cerP:"ejecutar",quien:quien}).then(function(an){setAnP(an);setMsgP(m||"");}).catch(function(){});}},[]);
 
   async function analizarP(lista,rev,cer){if(cer===undefined)cer=cerP;setOcupP(true);setMsgP("Comparando con la app…");
-    try{var an=await impAnalizarPreventivos(lista,personaDe,{revertir:rev,cerrarSoloApp:cer});setAnP(an);setMsgP("");}catch(e){setMsgP("⚠️ "+((e&&e.message)||e));}setOcupP(false);}
+    try{var an=await impAnalizarPreventivos(lista,personaDe,{revertir:rev,soloApp:cer,quien:quien});setAnP(an);setMsgP("");}catch(e){setMsgP("⚠️ "+((e&&e.message)||e));}setOcupP(false);}
   async function elegirP(ev){
     var fs=[].slice.call(ev.target.files||[]);ev.target.value="";if(!fs.length)return;
     setOcupP(true);setAnP(null);setMsgP("Leyendo "+fs.length+" archivo"+(fs.length===1?"":"s")+"…");
@@ -18365,13 +18441,16 @@ function ImportarInformesPanel(p){
     catch(e){setMsgP("⚠️ "+((e&&e.message)||e));setOcupP(false);}
   }
   async function aplicarP(){
-    if(!anP||!anP.cambios.length)return;
-    if(!window.confirm("Se van a actualizar "+anP.cambios.length+" actividades en la app para que queden como en los informes.\n\n¿Continuar?"))return;
+    var nCrear=crearP?anP.faltantes:0;
+    if(!anP||!(anP.cambios.length+nCrear))return;
+    if(!window.confirm("Se van a actualizar "+anP.cambios.length+" actividades"+(nCrear?" y crear "+nCrear+" que faltan":"")+" para que la app quede como en los informes.\n\n¿Continuar?"))return;
     setOcupP(true);
     try{await impAplicarPreventivos(anP.cambios,quien,function(a,b){setMsgP("Guardando… "+a+" de "+b);});
+      var cr=null;if(nCrear){cr=await impCrearFaltantes(anP.noEncontradas,personaDe,function(a,b){setMsgP("Creando las que faltan… "+a+" de "+b);});
+        if(cr.fallas.length)IMP_ESTADO.fallasCrear=cr.fallas;}
       registrarHistorial("importar_informes","Informes de cumplimiento aplicados: "+anP.cambios.length+" actividades ("+infs.map(function(i){return MTTO_MESES[i.mes-1];}).join(", ")+")"+(anP.resumen.cerrar?" · "+anP.resumen.cerrar+" que faltaban quedaron ejecutadas":""),quien);
       setMsgP("✓ Listo: "+anP.cambios.length+" actividades quedaron como en los informes.");
-      impLimpiarCaches();await analizarP(infs,revP);var fin="✓ Listo: la app quedó como en los informes. Abajo se ve lo que queda pendiente de revisar.";setMsgP(fin);
+      impLimpiarCaches();setCrearP(false);await analizarP(infs,revP);var fin="✓ Listo: la app quedó como en los informes"+(cr?" (se crearon "+cr.creadas+" que faltaban"+(cr.fallas.length?"; "+cr.fallas.length+" no se pudieron crear: "+cr.fallas.slice(0,3).join(" · ")+(cr.fallas.length>3?"…":""):"")+")":"")+". Abajo se ve cómo queda frente a Cumplimiento 1.";setMsgP(fin);
       IMP_ESTADO.msgP=fin;IMP_ESTADO.anP=null;   // al recargar el módulo se vuelve a comparar con lo guardado
       if(p.onRecargar)p.onRecargar();
     }catch(e){setMsgP("⚠️ "+((e&&e.message)||e));setOcupP(false);}
@@ -18446,11 +18525,27 @@ function ImportarInformesPanel(p){
         anP.resumen.pendRevertir+(revP?anP.resumen.revertir:0)>0&&h("label",{style:{display:"flex",gap:8,alignItems:"flex-start",marginTop:14,fontSize:13,cursor:"pointer",background:"#FFF8E6",border:"1px solid #F5DDB8",borderRadius:10,padding:"10px 12px"}},
           h("input",{type:"checkbox",checked:revP,disabled:ocupP,onChange:function(ev){var v=ev.target.checked;setRevP(v);analizarP(infs,v);},style:{marginTop:2}}),
           h("span",null,h("b",null,(revP?anP.resumen.revertir:anP.resumen.pendRevertir)+" actividades")," están ejecutadas en la app pero el informe las tiene pendientes. Si marcas esto, vuelven a quedar pendientes y se borra la fecha y quién las ejecutó en la app. Si no, se dejan ejecutadas.")),
-        anP.resumen.soloAppPend>0&&h("label",{style:{display:"flex",gap:8,alignItems:"flex-start",marginTop:10,fontSize:13,cursor:"pointer",background:"#EEF7F1",border:"1px solid #C6EBD6",borderRadius:10,padding:"10px 12px"}},
-          h("input",{type:"checkbox",checked:cerP,disabled:ocupP,onChange:function(ev){var v=ev.target.checked;setCerP(v);analizarP(infs,revP,v);},style:{marginTop:2}}),
-          h("span",null,h("b",null,anP.resumen.soloAppPend+" actividades")," están pendientes en la app pero el informe de ese mes no las trae (por ejemplo, de alguien que no sale en el panel). Si está marcado, quedan ejecutadas para que el mes cuadre con el panel.")),
-        anP.noEncontradas.length>0&&h("div",{style:{fontSize:12,color:"var(--gray)",marginTop:10}},"Las que no están en la app no se crean: descarga la comparación para verlas (hoja \"No están en la app\")."),
-        h("div",{style:{marginTop:14}},btn(anP.cambios.length?"✓ Aplicar "+anP.cambios.length+" cambios":"No hay nada que cambiar",aplicarP,true,ocupP||!anP.cambios.length)))),
+        anP.resumen.soloAppPend>0&&h("div",{style:{marginTop:10,fontSize:13,background:"#EEF7F1",border:"1px solid #C6EBD6",borderRadius:10,padding:"10px 12px"}},
+          h("div",{style:{marginBottom:6}},h("b",null,anP.resumen.soloAppPend+" actividades")," están pendientes en la app pero el panel de ese mes no las trae (por ejemplo, de alguien que no sale en el panel). ¿Qué hacer con ellas?"),
+          [["ejecutar","Dejarlas ejecutadas (cuentan como hechas)"],["quitar","Quitarlas de la cuenta (quedan rechazadas: así los totales quedan iguales al panel)"],["nada","No tocarlas"]].map(function(o){
+            return h("label",{key:o[0],style:{display:"flex",gap:8,alignItems:"center",cursor:"pointer",padding:"3px 0"}},
+              h("input",{type:"radio",name:"imp_solo",checked:cerP===o[0],disabled:ocupP,onChange:function(){setCerP(o[0]);analizarP(infs,revP,o[0]);}}),o[1]);})),
+        anP.faltantes>0&&h("label",{style:{display:"flex",gap:8,alignItems:"flex-start",marginTop:10,fontSize:13,cursor:"pointer",background:"#EEF3FA",border:"1px solid #d4e0f0",borderRadius:10,padding:"10px 12px"}},
+          h("input",{type:"checkbox",checked:crearP,disabled:ocupP,onChange:function(ev){setCrearP(ev.target.checked);},style:{marginTop:2}}),
+          h("span",null,h("b",null,anP.faltantes+" actividades del panel no existen en la app.")," Si marcas esto, se crean en su cronograma (Equipos, Inspecciones, Agua o Calibraciones) con el técnico y el estado del panel. Antes revisa la lista en \"Descargar comparación\" (hoja \"No están en la app\"): si alguna sí existe pero con otro código, se duplicaría.")),
+        anP.comparacion&&h("div",{style:{marginTop:16}},
+          h("div",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:14,color:"var(--navy)",marginBottom:6}},"Panel de Cumplimiento frente a Cumplimiento 1"),
+          h("div",{style:{fontSize:12,color:"var(--gray)",marginBottom:8}},"Cómo están hoy (sin las solicitudes, que el panel no tiene). Cuando todo esté en ✓, Cumplimiento 1 quedó igual al panel."),
+          h("div",{style:{overflowX:"auto"}},h("table",{style:{borderCollapse:"collapse",width:"100%"}},
+            h("thead",null,h("tr",null,["Mes","Panel","Cumplimiento 1","","Diferencias por persona (panel → Cumplimiento 1)"].map(function(t,ix){return h("th",{key:ix,style:th},t);}))),
+            h("tbody",null,anP.comparacion.map(function(c){var igual=!c.dif.length;
+              return h("tr",{key:c.anio*100+c.mes},
+                h("td",{style:Object.assign({},td,{fontWeight:700})},MTTO_MESES[c.mes-1]+" "+c.anio),
+                h("td",{style:td},c.ph+" de "+c.pt+(c.pt?" ("+Math.round(c.ph/c.pt*100)+"%)":"")),
+                h("td",{style:td},c.ah+" de "+c.at+(c.at?" ("+Math.round(c.ah/c.at*100)+"%)":"")),
+                h("td",{style:Object.assign({},td,{fontWeight:800,color:igual?"#1D7A3E":"#C45200"})},igual?"✓":"≠"),
+                h("td",{style:Object.assign({},td,{whiteSpace:"normal",fontSize:12,color:"#4a5a70",minWidth:260})},igual?"—":c.dif.slice(0,8).map(function(d){return d.n+": "+d.ph+"/"+d.pt+" → "+d.ah+"/"+d.at;}).join(" · ")+(c.dif.length>8?" · y "+(c.dif.length-8)+" más":"")));}))))),
+        h("div",{style:{marginTop:14}},btn((anP.cambios.length+(crearP?anP.faltantes:0))?"✓ Aplicar "+anP.cambios.length+" cambios"+(crearP&&anP.faltantes?" y crear "+anP.faltantes:""):"No hay nada que cambiar",aplicarP,true,ocupP||!(anP.cambios.length+(crearP?anP.faltantes:0)))))),
     h("div",{style:card},
       h("div",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:16,color:"var(--navy)"}},"📝 Solicitudes de mantenimiento"),
       h("div",{style:{fontSize:13,color:"var(--gray)",margin:"6px 0 14px"}},"Sube el Excel de solicitudes (Solicitudes_de_Mantenimiento). Se comparan por número: las que no existen se crean y las demás quedan con el estado y el técnico del Excel."),
@@ -18607,9 +18702,15 @@ function AdminFMAN010Panel(){
 var CUMPL_CATEGORIAS={
   equipos:{label:"Equipo",color:"#0D2F5C",bg:"#e8f0fb"},
   ordenes:{label:"Orden de trabajo",color:"#6B3FA0",bg:"#F0E8FA"},
-  inspecciones:{label:"Inspección",color:"#0B7A75",bg:"#E0F4F4"}
+  inspecciones:{label:"Inspección",color:"#0B7A75",bg:"#E0F4F4"},
+  apoyo:{label:"Apoyo crítico",color:"#6d5aa8",bg:"#eee8f6"},
+  agua:{label:"Agua purificada",color:"#0a6fa8",bg:"#e1f1fb"},
+  cin:{label:"Cal. interna",color:"#1D7A3E",bg:"#E3F4E9"},
+  cex:{label:"Cal. externa",color:"#a35a12",bg:"#FBEBDC"},
+  vol:{label:"Volumétrico",color:"#3f8f8a",bg:"#e0f2f0"}
 };
-var CUMPL_PROXIMAS="Apoyo crítico · Calibraciones internas y externas";
+// Tareas de Cumplimiento 1 que se marcan con un click (las solicitudes se cierran en su módulo)
+var CUMPL_TABLA={preventivo:"mtto_ordenes",inspeccion:"mtto_inspecciones",agua:"mtto_agua",cin:"mtto_cal_interna",cex:"mtto_cal_externa",vol:"mtto_volumetrico"};
 
 function cumplHoyISO(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
 function cumplFecha(v){
@@ -18626,7 +18727,7 @@ function cumplPctColor(p){return p>=90?"#16a34a":p>=60?"#2d7dd2":p>=30?"#ca8a04"
 function cumplMapPreventivo(o){
   var hecho=o.estado==="ejecutado";
   return {
-    key:"p"+o.id,fuente:"preventivo",cat:"equipos",
+    key:"p"+o.id,fuente:"preventivo",cat:/APOYO\s*T[EÉ]CNICO/.test(String(o.seccion||"").toUpperCase())?"apoyo":"equipos",
     mes:o.mes_reprogramado||o.mes,
     titulo:o.equipo_desc||o.equipo_codigo||"—",codigo:o.equipo_codigo||"",
     detalle:[MTTO_FREQ[o.frecuencia]||o.frecuencia||"",o.seccion||"",o.consecutivo||""].filter(Boolean).join(" · "),
@@ -18634,6 +18735,19 @@ function cumplMapPreventivo(o){
     fecha:hecho?cumplFecha(o.fecha_ejecucion):"",
     reprog:!!o.mes_reprogramado,raw:o
   };
+}
+// Agua purificada, calibraciones (internas y externas) y material volumétrico: una actividad del cronograma = una tarea
+function cumplMapGeneral(fuente,o){
+  var hecho=o.estado==="ejecutado",tit,cod,det;
+  if(fuente==="agua"){tit=o.actividad||"";cod="Agua "+(o.sistema||"");det=[o.frecuencia||"",o.semana?"semana "+(AGUA_ROMANO[o.semana-1]||o.semana):""].filter(Boolean).join(" · ");}
+  else{tit=(fuente==="vol"?o.material:o.instrumento)||o.codigo||"—";cod=o.codigo||"";
+    det=[o.tipo==="calibracion"?"Calibración":o.tipo==="mantenimiento"?"Mantenimiento":"Verificación",o.frecuencia||"",o.ubicacion||o.area||""].filter(Boolean).join(" · ");}
+  return {key:fuente.charAt(0)+fuente+o.id,fuente:fuente,cat:fuente,mes:o.mes_reprogramado||o.mes,titulo:tit,codigo:cod,detalle:det,
+    resp:o.asignado_a||"Sin asignar",hecho:hecho,fecha:hecho?cumplFecha(o.fecha_ejecucion):"",reprog:!!o.mes_reprogramado,raw:o};
+}
+async function cumplCargarGeneral(fuente,anio){
+  var filas=[];try{filas=(await mttoLeerTabla(CUMPL_TABLA[fuente],anio)).slice();}catch(e){return [];}   // si la tabla aún no existe, no sale nada
+  return filas.filter(function(x){return x.estado!=="rechazada";}).map(function(o){return cumplMapGeneral(fuente,o);});
 }
 // Órdenes de trabajo = solicitudes de mantenimiento ya asignadas a un técnico (cerrada = hecha). Solo se leen: se cierran en su módulo.
 function cumplMapOrden(s){
@@ -18734,6 +18848,16 @@ async function cumplMarcar(t,hecho,usuarioNombre){
     if(typeof INSP_CACHE!=="undefined"&&INSP_CACHE[i.anio])INSP_CACHE[i.anio]=INSP_CACHE[i.anio].map(function(x){return x.id===i.id?Object.assign({},x,patchI):x;});   // la pestaña Inspecciones se entera
     return cumplMapInspeccion((rI.data&&rI.data[0])||Object.assign({},i,patchI));
   }
+  if(CUMPL_TABLA[t.fuente]&&t.fuente!=="preventivo"){
+    var g=t.raw;
+    var patchG=hecho
+      ?{estado:"ejecutado",fecha_ejecucion:cumplHoyISO(),ejecutor:g.asignado_a||usuarioNombre||null}
+      :{estado:g.mes_reprogramado?"reprogramado":"programado",fecha_ejecucion:null,ejecutor:null};
+    var rG=await (mttoOlvidar(),sb).from(CUMPL_TABLA[t.fuente]).update(patchG).eq("id",g.id).select();
+    if(rG.error)throw rG.error;
+    if(typeof impLimpiarCaches==="function")impLimpiarCaches();
+    return cumplMapGeneral(t.fuente,(rG.data&&rG.data[0])||Object.assign({},g,patchG));
+  }
   if(t.fuente!=="preventivo")throw new Error("Esta tarea se cierra desde su propio módulo.");
   var o=t.raw;
   var patch=hecho
@@ -18759,8 +18883,9 @@ function cumplObtener(anio){
     cumplCargarOrdenes(anio)["catch"](function(e){fallos.push("órdenes de trabajo: "+((e&&e.message)||e));return [];}),
     cumplCargarInspecciones(anio)["catch"](function(e){fallos.push("inspecciones: "+((e&&e.message)||e));return [];})
     ,cumplArrastreOrdenes(anio)
+    ,cumplCargarGeneral("agua",anio),cumplCargarGeneral("cin",anio),cumplCargarGeneral("cex",anio),cumplCargarGeneral("vol",anio)
   ]).then(function(res){
-    var tareas=cumplOrdenesAlMesActual(res[0].concat(res[1],res[2],res[3]||[]),anio);
+    var tareas=cumplOrdenesAlMesActual(res[0].concat(res[1],res[2],res[3]||[],res[4],res[5],res[6],res[7]),anio);
     if(!fallos.length&&CUMPL_CAMBIOS===cambios0)CUMPL_CACHE[anio]={tareas:tareas,ts:Date.now()};
     delete CUMPL_ENCURSO[anio];
     return {tareas:tareas,fallos:fallos};
@@ -18889,7 +19014,7 @@ function CumplimientoInterno(props){
     if(cambioPendRef.current&&onCambioRef.current)onCambioRef.current();   // al salir de la pestaña, el resto de la app se pone al día
   };},[]);
   function alternar(t){
-    if(!puede||(t.fuente!=="preventivo"&&t.fuente!=="inspeccion"))return;
+    if(!puede||!CUMPL_TABLA[t.fuente])return;
     var key=t.key,nuevo=!t.hecho;
     if(!confRef.current[key])confRef.current[key]=t;   // último estado confirmado por el servidor
     CUMPL_CAMBIOS++;
@@ -18939,7 +19064,7 @@ function CumplimientoInterno(props){
   }
   function tarjeta(t){
     var cat=CUMPL_CATEGORIAS[t.cat]||{label:t.cat,color:"#475569",bg:"#f1f5f9"};
-    var clic=puede&&(t.fuente==="preventivo"||t.fuente==="inspeccion");
+    var clic=puede&&!!CUMPL_TABLA[t.fuente];
     return h("div",{key:t.key,className:"ci-card"+(t.hecho?" done":"")},
       h("div",{className:"ci-row"+(clic?" click":""),title:t.fuente==="orden"?"Se cierra desde Solicitudes de Mantenimiento":null,onClick:function(){alternar(t);}},
         h("div",{className:"ci-check"+(t.hecho?" on":"")},t.hecho?"✓":""),
@@ -19002,7 +19127,7 @@ function CumplimientoInterno(props){
     aviso&&h("div",{className:"ci-aviso",style:{background:aviso.ok?"#dcfce7":"#fee2e2",color:aviso.ok?"#166534":"#991b1b",margin:"10px 4px 0"}},aviso.text),
     !puede&&!cargando&&meses.length>0&&h("div",{style:{fontSize:11,color:"#94a3b8",margin:"8px 4px 0"}},"Solo lectura: marcar tareas está habilitado para administrador y almacenista."),
     cuerpo,
-    h("div",{className:"ci-nota"},"Próximamente en esta ventana: "+CUMPL_PROXIMAS+"."),
+null,
     verInformes&&h(InformesGuardadosModal,{onClose:function(){setVerInformes(false);}})
   );
 }
