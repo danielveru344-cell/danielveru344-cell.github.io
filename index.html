@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261207h";
+window.APP_BUILD = "20261207i";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -13718,6 +13718,12 @@ function btkGrupoCargo(cargo){
   if(/tecnico/.test(c))return "equipos";
   return null;
 }
+// En Indicadores los técnicos de metrología van aparte (en la Bitácora siguen con los de equipos)
+function indGrupoCargo(cargo){
+  var c=String(cargo||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+  if(/metrolog/.test(c))return "metrologia";
+  return btkGrupoCargo(cargo);
+}
 var BTK_GRUPO_NOMBRE={equipos:"técnicos de equipos",apoyo:"técnicos de apoyo crítico",locativo:"auxiliares locativos"};
 function btkNormNombre(t){t=String(t||"");if(t.indexOf("·")>=0)t=t.split("·").pop();return String(t||"").replace(/\(.*?\)/g,"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ").trim();}
 // cargoPorNombre: nombre o usuario normalizado → cargo. Si no se sabe quién lo reportó, el pendiente le sale a todos los grupos.
@@ -19849,9 +19855,9 @@ function IndSolSemanal(p){
   var _us=S([]),usuarios=_us[0],setUsuarios=_us[1];
   React.useEffect(function(){(typeof accCargarUsuarios==="function"?accCargarUsuarios():Promise.resolve([])).then(function(l){setUsuarios(l||[]);},function(){});},[]);
   // Grupo de cada persona según su cargo en Usuarios: técnicos de equipos, apoyo crítico o auxiliares locativos
-  var cargoDe={};usuarios.forEach(function(u){var g=typeof btkGrupoCargo==="function"?btkGrupoCargo(u.cargo):null;[u.nombre,u.username].forEach(function(n){if(n)cargoDe[indNormPersona(n)]=g||"otros";});});
-  var GRUPOS=[["equipos","Técnicos de equipos","#5b84b1","#e3edf8"],["apoyo","Apoyo crítico","#8a7bb8","#eee8f6"],["locativo","Auxiliares locativos","#c9973a","#f8efdc"],["otros","Otros","#7a8aa0","#eef1f5"]];
-  var infoGrupo=function(k){return GRUPOS.filter(function(g){return g[0]===k;})[0]||GRUPOS[3];};
+  var cargoDe={};usuarios.forEach(function(u){var g=indGrupoCargo(u.cargo);[u.nombre,u.username].forEach(function(n){if(n)cargoDe[indNormPersona(n)]=g||"otros";});});
+  var GRUPOS=[["equipos","Técnicos de equipos","#5b84b1","#e3edf8"],["apoyo","Apoyo crítico","#8a7bb8","#eee8f6"],["metrologia","Metrología","#3f8f8a","#e0f2f0"],["locativo","Auxiliares locativos","#c9973a","#f8efdc"],["otros","Otros","#7a8aa0","#eef1f5"]];
+  var infoGrupo=function(k){return GRUPOS.filter(function(g){return g[0]===k;})[0]||GRUPOS.filter(function(g){return g[0]==="otros";})[0];};
   var grupoDe=function(n){return cargoDe[indNormPersona(n)]||"otros";};
   var ahora=new Date(),lunAct=indLunes(ahora),lunAnt=new Date(lunAct);lunAnt.setDate(lunAnt.getDate()-7);
   var semAct=indSemanaISO(ahora),semAnt=indSemanaISO(lunAnt);
@@ -19970,9 +19976,9 @@ function IndPrevSemanal(p){
   var _g=S(""),grupo=_g[0],setGrupo=_g[1];
   var _us=S([]),usuarios=_us[0],setUsuarios=_us[1];
   React.useEffect(function(){(typeof accCargarUsuarios==="function"?accCargarUsuarios():Promise.resolve([])).then(function(l){setUsuarios(l||[]);},function(){});},[]);
-  var cargoDe={};usuarios.forEach(function(u){var g=typeof btkGrupoCargo==="function"?btkGrupoCargo(u.cargo):null;[u.nombre,u.username].forEach(function(n){if(n)cargoDe[indNormPersona(n)]=g||"otros";});});
-  var GRUPOS=[["equipos","Técnicos de equipos","#5b84b1","#e3edf8"],["apoyo","Apoyo crítico","#8a7bb8","#eee8f6"],["locativo","Auxiliares locativos","#c9973a","#f8efdc"],["otros","Otros","#7a8aa0","#eef1f5"],["sin","Sin asignar","#c0645c","#f6e3e1"]];
-  var infoGrupo=function(k){return GRUPOS.filter(function(g){return g[0]===k;})[0]||GRUPOS[3];};
+  var cargoDe={};usuarios.forEach(function(u){var g=indGrupoCargo(u.cargo);[u.nombre,u.username].forEach(function(n){if(n)cargoDe[indNormPersona(n)]=g||"otros";});});
+  var GRUPOS=[["equipos","Técnicos de equipos","#5b84b1","#e3edf8"],["apoyo","Apoyo crítico","#8a7bb8","#eee8f6"],["metrologia","Metrología","#3f8f8a","#e0f2f0"],["locativo","Auxiliares locativos","#c9973a","#f8efdc"],["otros","Otros","#7a8aa0","#eef1f5"],["sin","Sin asignar","#c0645c","#f6e3e1"]];
+  var infoGrupo=function(k){return GRUPOS.filter(function(g){return g[0]===k;})[0]||GRUPOS.filter(function(g){return g[0]==="otros";})[0];};
   var grupoDe=function(n){return n==="Sin asignar"?"sin":(cargoDe[indNormPersona(n)]||"otros");};
   var ahora=new Date(),lunAct=indLunes(ahora),lunAnt=new Date(lunAct);lunAnt.setDate(lunAnt.getDate()-7);
   var semAct=indSemanaISO(ahora),semAnt=indSemanaISO(lunAnt),finAnt=lunAct,finAct=new Date(ahora.getTime()+1);
@@ -20073,10 +20079,10 @@ function IndResumen(p){
   var _l=S(false),listo=_l[0],setListo=_l[1];
   React.useEffect(function(){(typeof accCargarUsuarios==="function"?accCargarUsuarios():Promise.resolve([])).then(function(l){setUsuarios(l||[]);},function(){});var t=setTimeout(function(){setListo(true);},60);return function(){clearTimeout(t);};},[]);
   var x=useIndDatos(p.anio);if(!x.d)return h(IndCargando,{error:x.error});var d=x.d;
-  var GRUPOS=[["equipos","Técnicos de equipos","#5b84b1","#e3edf8"],["apoyo","Apoyo crítico","#8a7bb8","#eee8f6"],["locativo","Auxiliares locativos","#c9973a","#f8efdc"],["otros","Otros","#7a8aa0","#eef1f5"]];
-  var cargoDe={};usuarios.forEach(function(u){var g=typeof btkGrupoCargo==="function"?btkGrupoCargo(u.cargo):null;[u.nombre,u.username].forEach(function(n){if(n)cargoDe[indNormPersona(n)]=g||"otros";});});
+  var GRUPOS=[["equipos","Técnicos de equipos","#5b84b1","#e3edf8"],["apoyo","Apoyo crítico","#8a7bb8","#eee8f6"],["metrologia","Metrología","#3f8f8a","#e0f2f0"],["locativo","Auxiliares locativos","#c9973a","#f8efdc"],["otros","Otros","#7a8aa0","#eef1f5"]];
+  var cargoDe={};usuarios.forEach(function(u){var g=indGrupoCargo(u.cargo);[u.nombre,u.username].forEach(function(n){if(n)cargoDe[indNormPersona(n)]=g||"otros";});});
   var grupoDe=function(n){return cargoDe[indNormPersona(n)]||"otros";};
-  var infoGrupo=function(k){return GRUPOS.filter(function(g){return g[0]===k;})[0]||GRUPOS[3];};
+  var infoGrupo=function(k){return GRUPOS.filter(function(g){return g[0]===k;})[0]||GRUPOS.filter(function(g){return g[0]==="otros";})[0];};
   var ahora=new Date(),lunAct=indLunes(ahora),lunAnt=new Date(lunAct);lunAnt.setDate(lunAnt.getDate()-7);
   var semAct=indSemanaISO(ahora),semAnt=indSemanaISO(lunAnt),finAct=new Date(ahora.getTime()+1);
   var finAntTxt=new Date(lunAct);finAntTxt.setDate(finAntTxt.getDate()-1);
