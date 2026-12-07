@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261207e";
+window.APP_BUILD = "20261207f";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -17576,6 +17576,18 @@ function cargaPrecargar(anio){
 var CARGA_TABLA={preventivo:"mtto_ordenes",inspeccion:"mtto_inspecciones",agua:"mtto_agua",vol:"mtto_volumetrico",cin:"mtto_cal_interna",cex:"mtto_cal_externa"};
 var CARGA_CLAVES={preventivo:function(o){return [["equipo",o.equipo_codigo]];},inspeccion:function(o){return [["area",o.area_codigo||o.area_nombre]];},agua:function(o){return [["equipo","AGUA "+o.sistema]];},
   vol:function(o){return [["equipo",o.codigo]];},cin:function(o){return [["equipo",o.codigo]];},cex:function(o){return [["equipo",o.codigo]];}};
+// Grupo de una actividad sin asignar: en equipos su sección (Tercer piso, Cuarto piso…), en lo demás su cronograma
+var CARGA_ORDEN_GRUPO={preventivo:0,inspeccion:1,agua:2,vol:3,cin:4,cex:5};
+function cargaGrupoSinAsignar(t){
+  var o=t.raw;
+  if(t.fuente==="preventivo")return String(o.seccion||"Sin sección").trim();
+  if(t.fuente==="inspeccion")return "Inspecciones locativas";
+  if(t.fuente==="agua")return "Agua purificada "+(o.sistema||"");
+  if(t.fuente==="vol")return "Material volumétrico"+(o.area?" · "+o.area:"");
+  if(t.fuente==="cin")return "Calibraciones internas";
+  if(t.fuente==="cex")return "Calibraciones externas";
+  return "Otras";
+}
 function CargaSinAsignar(p){
   var h=React.createElement,S=React.useState;
   var lista=(p.lista||[]).filter(function(t){return CARGA_TABLA[t.fuente];});
@@ -17584,6 +17596,11 @@ function CargaSinAsignar(p){
   var _g=S(false),guardando=_g[0],setGuardando=_g[1];
   var _m=S(null),msg=_m[0],setMsg=_m[1];
   var listos=lista.filter(function(t){return elegido[t.key];});
+  var grupos=React.useMemo(function(){
+    var m={},orden=[];
+    lista.forEach(function(t,i){var g=cargaGrupoSinAsignar(t);if(!m[g]){m[g]={nombre:g,items:[],f:CARGA_ORDEN_GRUPO[t.fuente]!=null?CARGA_ORDEN_GRUPO[t.fuente]:9,i:i};orden.push(m[g]);}m[g].items.push(t);});
+    return orden.sort(function(a,b){return (a.f-b.f)||(a.f===0?a.nombre.localeCompare(b.nombre,"es"):a.i-b.i);});
+  },[lista.length]);
   function todosA(n){if(!n)return;var m={};lista.forEach(function(t){m[t.key]=n;});setElegido(m);}
   async function guardar(){
     if(!listos.length)return;
@@ -17610,13 +17627,22 @@ function CargaSinAsignar(p){
       h("span",{style:{fontSize:12.5,fontWeight:700,color:"var(--navy)"}},"Asignar todas a:"),
       h("select",{value:"",onChange:function(ev){todosA(ev.target.value);},style:selStyle},[h("option",{key:"_",value:""},"Elegir…")].concat(nombres.map(function(n){return h("option",{key:n,value:n},n);})))),
     h("div",{style:{fontSize:11.5,color:"var(--gray)",marginBottom:8}},"Si el equipo o área tiene responsable definido, ya viene escogido."),
-    lista.map(function(t){
-      var it=cargaItem(t);
-      return h("div",{key:t.key,style:{display:"flex",gap:10,alignItems:"center",padding:"6px 0",borderBottom:"1px solid var(--lighter)",fontSize:12.5}},
-        h("span",{style:{minWidth:80,fontWeight:700,color:"var(--navy)"}},it.cod||"—"),
-        h("span",{style:{flex:1,color:"#2b3a50"}},it.txt),
-        h("select",{value:elegido[t.key]||"",onChange:function(ev){var v=ev.target.value;setElegido(function(m){var n=Object.assign({},m);n[t.key]=v;return n;});},style:selStyle},
-          [h("option",{key:"_",value:""},"Sin asignar")].concat(nombres.map(function(n){return h("option",{key:n,value:n},n);}))));
+    grupos.map(function(g){
+      var listosG=g.items.filter(function(t){return elegido[t.key];}).length;
+      return h("div",{key:g.nombre,style:{marginBottom:14}},
+        h("div",{style:{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",background:"var(--lighter)",borderRadius:10,padding:"8px 10px",marginBottom:4,position:"sticky",top:0,zIndex:1}},
+          h("span",{style:{fontWeight:800,fontSize:12.5,color:"var(--navy)",textTransform:"uppercase",letterSpacing:0.3,flex:1,minWidth:140}},g.nombre),
+          h("span",{style:{fontSize:11.5,fontWeight:700,color:"var(--gray)"}},listosG+" de "+g.items.length),
+          h("select",{value:"",onChange:function(ev){var v=ev.target.value;if(!v)return;setElegido(function(m){var n=Object.assign({},m);g.items.forEach(function(t){n[t.key]=v;});return n;});},style:Object.assign({},selStyle,{fontSize:12})},
+            [h("option",{key:"_",value:""},"Todo el grupo a…")].concat(nombres.map(function(n){return h("option",{key:n,value:n},n);})))),
+        g.items.map(function(t){
+          var it=cargaItem(t);
+          return h("div",{key:t.key,style:{display:"flex",gap:10,alignItems:"center",padding:"6px 4px",borderBottom:"1px solid var(--lighter)",fontSize:12.5}},
+            h("span",{style:{minWidth:80,fontWeight:700,color:"var(--navy)"}},it.cod||"—"),
+            h("span",{style:{flex:1,color:"#2b3a50"}},it.txt),
+            h("select",{value:elegido[t.key]||"",onChange:function(ev){var v=ev.target.value;setElegido(function(m){var n=Object.assign({},m);n[t.key]=v;return n;});},style:selStyle},
+              [h("option",{key:"_",value:""},"Sin asignar")].concat(nombres.map(function(n){return h("option",{key:n,value:n},n);}))));
+        }));
     }),
     msg&&h("div",{style:{color:"#C0001A",fontSize:12.5,marginTop:8}},msg),
     h("div",{style:{position:"sticky",bottom:0,background:"#fff",paddingTop:12,marginTop:6}},
