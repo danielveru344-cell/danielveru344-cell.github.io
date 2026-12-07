@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261207b";
+window.APP_BUILD = "20261207c";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -20935,6 +20935,44 @@ function respSugerencias(filas,keyDe){
   Object.keys(cuenta).forEach(function(k){var best="",n=0;Object.keys(cuenta[k]).forEach(function(nom){if(cuenta[k][nom]>n){n=cuenta[k][nom];best=nom;}});out[k]={nombre:best,veces:n};});
   return out;
 }
+// Al cambiar el responsable habitual de un equipo o área, sus actividades pendientes (desde este mes) pasan también
+// a la persona nueva, si estaban con el habitual anterior o sin asignar. Así la carga del mes refleja el cambio.
+async function respReasignarPendientes(lista,anio){
+  var hoy=new Date(),mesDesde=anio===hoy.getFullYear()?hoy.getMonth()+1:(anio>hoy.getFullYear()?1:13);
+  var cambios={};lista.forEach(function(x){if(!x.principal)return;var ant=(x.antes&&x.antes.principal)||"";if(ant===x.principal)return;cambios[(x.tipo||"equipo")+"|"+respClaveNorm(x.clave)]={nuevo:x.principal,antes:ant};});
+  if(!Object.keys(cambios).length||mesDesde>12)return {n:0,grupos:{}};
+  var fuentes=[
+    ["mtto_ordenes","equipo",function(o){return o.equipo_codigo;}],
+    ["mtto_agua","equipo",function(o){return "AGUA "+o.sistema;}],
+    ["mtto_volumetrico","equipo",function(o){return o.codigo;}],
+    ["mtto_cal_interna","equipo",function(o){return o.codigo;}],
+    ["mtto_cal_externa","equipo",function(o){return o.codigo;}],
+    ["mtto_inspecciones","area",function(o){return o.area_codigo||o.area_nombre;}]];
+  var grupos={},n=0;
+  for(var i=0;i<fuentes.length;i++){
+    var f=fuentes[i],filas=[];
+    try{filas=await mttoLeerTabla(f[0],anio);}catch(e){continue;}
+    filas.forEach(function(o){
+      if(o.estado==="ejecutado"||o.estado==="rechazada")return;
+      if((o.mes_reprogramado||o.mes)<mesDesde)return;
+      var c=cambios[f[1]+"|"+respClaveNorm(f[2](o))];if(!c)return;
+      var actual=o.asignado_a||"";
+      if(actual===c.nuevo)return;
+      if(actual&&actual!==c.antes)return;   // si alguien la reasignó a otra persona a propósito, se respeta
+      var k=f[0]+"||"+c.nuevo;(grupos[k]=grupos[k]||[]).push(o.id);n++;
+    });
+  }
+  return {n:n,grupos:grupos};
+}
+async function respAplicarReasignacion(grupos,quien){
+  var ahora=new Date().toISOString();
+  for(var k in grupos){var par=k.split("||"),ids=grupos[k];
+    for(var i=0;i<ids.length;i+=200){mttoOlvidar();var r=await sb.from(par[0]).update({asignado_a:par[1],asignado_por:quien,fecha_asignacion:ahora}).in("id",ids.slice(i,i+200));if(r.error)throw r.error;}}
+  mttoOlvidar();
+  if(typeof PROG_TAREAS_CACHE!=="undefined")Object.keys(PROG_TAREAS_CACHE).forEach(function(a){delete PROG_TAREAS_CACHE[a];});
+  [typeof INSP_CACHE!=="undefined"?INSP_CACHE:null,typeof AGUA_CACHE!=="undefined"?AGUA_CACHE:null,typeof VOL_CACHE!=="undefined"?VOL_CACHE:null,typeof CIN_CACHE!=="undefined"?CIN_CACHE:null,typeof CEX_CACHE!=="undefined"?CEX_CACHE:null].forEach(function(c){if(c)Object.keys(c).forEach(function(a){delete c[a];});});
+}
+
 // Cambios sin guardar: cualquier pantalla puede registrar aquí un mensaje; al salir se pide confirmar
 var CAMBIOS_SIN_GUARDAR=null;
 function confirmarSalida(){
@@ -21042,8 +21080,20 @@ function ResponsablesPanel(p){
     if(!window.confirm("¿Guardar "+lista.length+" cambio"+(lista.length===1?"":"s")+"?\n\n"+resumen))return;
     setGuardandoB(true);
     var ok=await guardar(lista,"✓ "+lista.length+" cambio"+(lista.length===1?"":"s")+" guardado"+(lista.length===1?"":"s"));
+    if(ok){
+      try{var conf=await respCargar(true);setDatos(Object.assign({},conf));}catch(e){}   // se vuelve a leer para confirmar que quedó en la base
+      // las actividades pendientes de esos equipos/áreas pasan también a la persona nueva
+      try{
+        var rr=await respReasignarPendientes(lista,anio);
+        if(rr.n&&window.confirm("Esos equipos o áreas tienen "+rr.n+" actividad"+(rr.n===1?"":"es")+" pendiente"+(rr.n===1?"":"s")+" desde "+MTTO_MESES[Math.max(0,new Date().getMonth())]+" con el responsable anterior o sin asignar.\n\n¿Pasarlas también al nuevo responsable? (Así se actualiza la carga del mes.)")){
+          await respAplicarReasignacion(rr.grupos,me&&(me.nombre||me.username)||null);
+          registrarHistorial("asignacion_mes","Reasignadas "+rr.n+" actividades pendientes por cambio de responsables",me&&(me.nombre||me.username));
+          aviso("✓ Cambios guardados y "+rr.n+" actividades pendientes reasignadas");
+          if(p.onRecargar)p.onRecargar();
+        }
+      }catch(e){aviso("⚠️ Se guardaron los responsables, pero no se pudieron reasignar las actividades: "+((e&&e.message)||e));}
+    }
     setGuardandoB(false);
-    if(ok){try{var conf=await respCargar(true);setDatos(Object.assign({},conf));}catch(e){}}   // se vuelve a leer para confirmar que quedó en la base
   }
   function descartarBorrador(){if(!nBorr||window.confirm("¿Descartar los "+nBorr+" cambios sin guardar?"))setBorrador({});}
   async function aplicarLote(campo,v){
