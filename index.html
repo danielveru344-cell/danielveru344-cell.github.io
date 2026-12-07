@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261207c";
+window.APP_BUILD = "20261207d";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -18023,11 +18023,387 @@ function AdminRespaldoSolicitudesPanel(){
 }
 
 // ── Mantenimientos > Admin: ordenado por secciones ───────────────────────────────────────────
+// ── Importar informes (Informe_Mtto de cada mes y Excel de solicitudes) ─────────────────────────
+// La app queda igual a lo que dicen los informes. Primero se muestra qué cambia y nada se toca hasta "Aplicar".
+var IMP_MESES={ENERO:1,FEBRERO:2,MARZO:3,ABRIL:4,MAYO:5,JUNIO:6,JULIO:7,AGOSTO:8,SEPTIEMBRE:9,SETIEMBRE:9,OCTUBRE:10,NOVIEMBRE:11,DICIEMBRE:12};
+var IMP_TABLAS={ordenes:"mtto_ordenes",inspecciones:"mtto_inspecciones",agua:"mtto_agua",vol:"mtto_volumetrico",cin:"mtto_cal_interna",cex:"mtto_cal_externa"};
+var IMP_NOMBRE_TABLA={ordenes:"Equipos",inspecciones:"Inspecciones",agua:"Agua purificada",vol:"Volumétrico",cin:"Cal. internas",cex:"Cal. externas"};
+function impNorm(s){return String(s==null?"":s).toUpperCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^A-Z0-9]+/g," ").trim();}
+function impCod(s){var c=String(s==null?"":s).toUpperCase().replace(/\s+/g,"");return c==="N/A"||c==="NA"||c==="-"?"":c;}
+function impTitulo(s){return String(s||"").trim().toLowerCase().replace(/\s+/g," ").replace(/(^|\s)(\S)/g,function(m,a,b){return a+b.toUpperCase();});}
+function impTipoCal(act){var a=impNorm(act);return /^CALIBR/.test(a)?"calibracion":/^VERIF/.test(a)?"verificacion":/^MANTEN/.test(a)?"mantenimiento":"";}
+function impFecha(v){   // "30/11/26", "|28/11/2026|", "22/01/2025." → {d,m,y}
+  if(v==null||v==="")return null;
+  if(v instanceof Date&&!isNaN(v))return {d:v.getDate(),m:v.getMonth()+1,y:v.getFullYear()};
+  if(typeof v==="number"&&v>20000){var dt=new Date(Math.round((v-25569)*86400000));return {d:dt.getUTCDate(),m:dt.getUTCMonth()+1,y:dt.getUTCFullYear()};}
+  var m=String(v).replace(/[‎‏]/g,"").match(/(\d{1,2})\D+(\d{1,2})\D+(\d{2,4})/);if(!m)return null;
+  var y=parseInt(m[3],10);if(y<100)y+=2000;var d=parseInt(m[1],10),mm=parseInt(m[2],10);if(mm<1||mm>12||d<1||d>31)return null;
+  return {d:d,m:mm,y:y};
+}
+function impISO(f){return f?f.y+"-"+String(f.m).padStart(2,"0")+"-"+String(f.d).padStart(2,"0"):null;}
+// nombre del técnico tal como está en Usuarios (sin importar mayúsculas ni tildes)
+function impPersonaFn(usuarios){
+  var lista=(usuarios||[]).map(function(u){var n=u.nombre||u.username;return {n:n,k:indNormPersona(n)};}).filter(function(x){return x.n;});
+  var cache={};
+  return function(nombre){
+    var k=indNormPersona(nombre);if(!k||k==="n/a")return "";
+    if(cache[k]!=null)return cache[k];
+    var r=lista.filter(function(x){return x.k===k;})[0];
+    if(!r){var t=k.split(" ");r=lista.filter(function(x){return t.every(function(p){return (" "+x.k+" ").indexOf(" "+p+" ")>=0;});})[0];}
+    if(!r){var t2=k.split(" ");if(t2.length>=2)r=lista.filter(function(x){var xs=x.k.split(" ");return xs[0]===t2[0]&&xs.indexOf(t2[t2.length-1])>0;})[0];}
+    return (cache[k]=r?r.n:impTitulo(nombre));
+  };
+}
+function impLeerHojas(buf){var wb=XLSX.read(buf,{type:"array"});var out={};wb.SheetNames.forEach(function(n){out[n]=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:null,raw:true});});return out;}
+function impCol(enc,nombres){for(var i=0;i<enc.length;i++){var e=impNorm(enc[i]);for(var j=0;j<nombres.length;j++)if(e===nombres[j]||e.indexOf(nombres[j])===0)return i;}return -1;}
+
+// ── Preventivos: lee un Informe_Mtto (hoja Detalle)
+function impLeerInforme(nombreArchivo,hojas){
+  var nombreHoja=Object.keys(hojas).filter(function(n){return impNorm(n)==="DETALLE";})[0];
+  if(!nombreHoja)throw new Error(nombreArchivo+": no tiene la hoja \"Detalle\"");
+  var filas=hojas[nombreHoja],enc=filas[0]||[];
+  var c={tec:impCol(enc,["TECNICO"]),cat:impCol(enc,["CATEGORIA"]),eq:impCol(enc,["EQUIPO"]),cod:impCol(enc,["CODIGO"]),act:impCol(enc,["ACTIVIDAD"]),
+    fr:impCol(enc,["FRECUENCIA"]),fe:impCol(enc,["FECHA"]),es:impCol(enc,["ESTADO"]),no:impCol(enc,["NOTAS"])};
+  if(c.eq<0||c.act<0||c.es<0)throw new Error(nombreArchivo+": la hoja Detalle no tiene las columnas esperadas");
+  var mesArchivo=0,nn=impNorm(nombreArchivo);Object.keys(IMP_MESES).forEach(function(k){if(new RegExp("(^| )"+k+"( |$)").test(nn))mesArchivo=IMP_MESES[k];});
+  var out=[],cuenta={};
+  filas.slice(1).forEach(function(r,i){
+    if(!r||!r.some(function(v){return v!=null&&String(v).trim()!=="";}))return;
+    var f=impFecha(c.fe>=0?r[c.fe]:null);if(f)cuenta[f.y*100+f.m]=(cuenta[f.y*100+f.m]||0)+1;
+    out.push({fila:i+2,tecnico:c.tec>=0?r[c.tec]:"",cat:c.cat>=0?String(r[c.cat]||""):"",equipo:String(r[c.eq]||"").trim(),codigo:c.cod>=0?String(r[c.cod]==null?"":r[c.cod]).trim():"",
+      actividad:String(r[c.act]||"").trim(),frecuencia:c.fr>=0?r[c.fr]:"",fecha:f,hecho:impNorm(r[c.es])==="REALIZADO",notas:c.no>=0&&r[c.no]?String(r[c.no]).trim():""});
+  });
+  // mes y año del informe: el del nombre del archivo; si no lo trae, el que más se repite en las fechas
+  var mejor=0;Object.keys(cuenta).forEach(function(k){if(!mejor||cuenta[k]>cuenta[mejor])mejor=k;});
+  var anio=mejor?Math.floor(mejor/100):new Date().getFullYear();if(!mesArchivo)mesArchivo=mejor?mejor%100:0;
+  if(!mesArchivo)throw new Error(nombreArchivo+": no se pudo saber de qué mes es (ponle el mes en el nombre, ej. Informe_Mtto_MAYO)");
+  out.forEach(function(x){x.mes=x.fecha&&x.fecha.y===anio?x.fecha.m:mesArchivo;x.anio=anio;x.archivo=nombreArchivo;x.mesArchivo=mesArchivo;});
+  return {archivo:nombreArchivo,mes:mesArchivo,anio:anio,filas:out};
+}
+function impSistemaAgua(x){
+  var m=impNorm(x.equipo).match(/AGUA PURIFICADA (\d{3,4}) ?L/);if(m)return m[1];
+  var c=impCod(x.codigo);return c==="PT145-1"?"120":c==="PT-AT-501-4"?"600":c==="PT-533-4"?"1200":"";
+}
+function impClasificar(x){
+  var a=impNorm(x.actividad),cat=impNorm(x.cat);
+  if(a.indexOf("INSPECCION LOCATIVA")>=0)return "inspecciones";
+  if(cat.indexOf("CAL INTERNA")===0)return "cin";
+  if(cat.indexOf("CAL EXTERNA")===0)return "cex";
+  if(/AGUA PURIFICADA/.test(impNorm(x.equipo))||impSistemaAgua(x))return "agua";
+  if(a!=="MANTENIMIENTO PREVENTIVO"&&a!=="MANTENIMIENTO"&&cat.indexOf("APOYO")===0)return "agua";   // actividades de los sistemas de agua
+  return "ordenes";
+}
+// Llaves con las que se busca la actividad en la app, de la más exacta a la más general
+function impLlaves(x){
+  var t=impClasificar(x),cod=impCod(x.codigo),mes=x.mes,ll=[];
+  if(t==="inspecciones"){var num=cod||((String(x.equipo).match(/\((\w+)\)\s*$/)||[])[1]||"");
+    if(num)ll.push("inspecciones|c|"+impCod(num)+"|"+mes);ll.push("inspecciones|n|"+impNorm(String(x.equipo).replace(/\(\w+\)\s*$/,""))+"|"+mes);ll.push("inspecciones|n|"+impNorm(x.equipo)+"|"+mes);}
+  else if(t==="agua"){var s=impSistemaAgua(x);if(s)ll.push("agua|"+s+"|"+impNorm(x.actividad)+"|"+mes);ll.push("agua|*|"+impNorm(x.actividad)+"|"+mes);}
+  else if(t==="cin"||t==="cex"){var tp=impTipoCal(x.actividad);
+    [t,t==="cin"?"vol":"cin",t==="cin"?"cex":"vol"].forEach(function(z){if(tp)ll.push(z+"|"+cod+"|"+tp+"|"+mes);ll.push(z+"|"+cod+"|*|"+mes);});}
+  else{if(cod)ll.push("ordenes|c|"+cod+"|"+mes);ll.push("ordenes|d|"+impNorm(x.equipo)+"|"+mes);
+    if(cod)["cin","cex","vol"].forEach(function(z){ll.push(z+"|"+cod+"|*|"+mes);});}
+  return {tabla:t,llaves:ll};
+}
+function impIndexar(tablas){
+  var idx={};function poner(k,o){(idx[k]=idx[k]||[]).push(o);}
+  Object.keys(tablas).forEach(function(t){
+    (tablas[t]||[]).forEach(function(o){
+      var meses=[o.mes];if(o.mes_reprogramado&&o.mes_reprogramado!==o.mes)meses.push(o.mes_reprogramado);
+      meses.forEach(function(m){
+        if(t==="ordenes"){if(impCod(o.equipo_codigo))poner("ordenes|c|"+impCod(o.equipo_codigo)+"|"+m,o);poner("ordenes|d|"+impNorm(o.equipo_desc)+"|"+m,o);}
+        else if(t==="inspecciones"){if(o.area_codigo)poner("inspecciones|c|"+impCod(o.area_codigo)+"|"+m,o);poner("inspecciones|n|"+impNorm(o.area_nombre)+"|"+m,o);}
+        else if(t==="agua"){var s=String(o.sistema||"").replace(/\D/g,"");poner("agua|"+s+"|"+impNorm(o.actividad)+"|"+m,o);poner("agua|*|"+impNorm(o.actividad)+"|"+m,o);}
+        else{poner(t+"|"+impCod(o.codigo)+"|"+(o.tipo||"")+"|"+m,o);poner(t+"|"+impCod(o.codigo)+"|*|"+m,o);}
+      });
+    });
+  });
+  Object.keys(idx).forEach(function(k){idx[k].sort(function(a,b){return ((a.semana||0)-(b.semana||0))||((a.orden||0)-(b.orden||0))||(a.id-b.id);});});
+  return idx;
+}
+async function impAnalizarPreventivos(informes,personaDe,revertir){
+  informes=informes.slice().sort(function(a,b){return (a.anio*12+a.mes)-(b.anio*12+b.mes);});
+  var anios={};informes.forEach(function(i){anios[i.anio]=1;});
+  var tablas={},porId={};
+  for(var anio in anios){for(var t in IMP_TABLAS){var filas=[];try{filas=await mttoLeerTabla(IMP_TABLAS[t],parseInt(anio,10));}catch(e){filas=[];}
+    filas.forEach(function(o){o.__t=t;porId[t+"#"+o.id]=o;});tablas[t]=(tablas[t]||[]).concat(filas);}}
+  var idx=impIndexar(tablas);
+  var decision={},noEncontradas=[],mesesCubiertos={};
+  informes.forEach(function(inf){
+    mesesCubiertos[inf.anio*100+inf.mes]=1;
+    var usados={};
+    var filas=inf.filas.slice().sort(function(a,b){return (a.fecha?a.fecha.d:99)-(b.fecha?b.fecha.d:99)||a.fila-b.fila;});
+    filas.forEach(function(x){
+      var cl=impLlaves(x),elegido=null;
+      for(var i=0;i<cl.llaves.length&&!elegido;i++){
+        var cands=(idx[cl.llaves[i]]||[]).filter(function(o){return o.anio===x.anio&&!usados[o.__t+"#"+o.id];});
+        if(cands.length)elegido=cands[0];
+      }
+      if(!elegido){noEncontradas.push(Object.assign({tablaSugerida:cl.tabla},x));return;}
+      usados[elegido.__t+"#"+elegido.id]=1;
+      decision[elegido.__t+"#"+elegido.id]={o:elegido,x:x};   // el informe más reciente manda
+    });
+  });
+  var cambios=[],resumen={ejecutar:0,revertir:0,reasignar:0,igual:0,pendRevertir:0};
+  Object.keys(decision).forEach(function(k){
+    var d=decision[k],o=d.o,x=d.x,tec=personaDe(x.tecnico),patch={},motivo=[];
+    if(x.hecho){
+      if(o.estado!=="ejecutado"){patch.estado="ejecutado";patch.ejecutor=o.ejecutor||tec||null;patch.fecha_ejecucion=o.fecha_ejecucion||impISO(x.fecha)||impISO({y:x.anio,m:x.mesArchivo,d:new Date(x.anio,x.mesArchivo,0).getDate()});motivo.push("ejecutar");}
+    }else if(o.estado==="ejecutado"){
+      resumen.pendRevertir++;
+      if(revertir){patch.estado=o.mes_reprogramado?"reprogramado":"programado";patch.ejecutor=null;patch.fecha_ejecucion=null;motivo.push("revertir");}
+    }
+    if(tec&&indNormPersona(o.asignado_a)!==indNormPersona(tec)){patch.asignado_a=tec;motivo.push("reasignar");}
+    if(x.notas&&!o.observaciones)patch.observaciones="Informe: "+x.notas;
+    if(!motivo.length){resumen.igual++;return;}
+    motivo.forEach(function(m){resumen[m]++;});
+    cambios.push({t:o.__t,id:o.id,o:o,x:x,patch:patch,motivo:motivo,tec:tec});
+  });
+  // actividades de la app en esos meses que ningún informe trae
+  var soloApp=[];
+  Object.keys(porId).forEach(function(k){var o=porId[k];if(!mesesCubiertos[o.anio*100+o.mes]||decision[k])return;if(o.estado==="rechazada")return;soloApp.push(o);});
+  // resumen por mes
+  var porMes={};
+  informes.forEach(function(inf){var m=porMes[inf.anio*100+inf.mes]=porMes[inf.anio*100+inf.mes]||{anio:inf.anio,mes:inf.mes,archivo:inf.archivo,filas:0,hechas:0,noEnc:0,ejecutar:0,reasignar:0,revertir:0,pendRevertir:0,soloApp:0};
+    m.filas+=inf.filas.length;m.hechas+=inf.filas.filter(function(x){return x.hecho;}).length;});
+  noEncontradas.forEach(function(x){var m=porMes[x.anio*100+x.mesArchivo];if(m)m.noEnc++;});
+  cambios.forEach(function(c){var m=porMes[c.x.anio*100+c.x.mesArchivo];if(m)c.motivo.forEach(function(z){m[z]++;});});
+  Object.keys(decision).forEach(function(k){var d=decision[k];if(!d.x.hecho&&d.o.estado==="ejecutado"){var m=porMes[d.x.anio*100+d.x.mesArchivo];if(m&&!revertir)m.pendRevertir++;}});
+  soloApp.forEach(function(o){var m=porMes[o.anio*100+o.mes];if(m)m.soloApp++;});
+  return {cambios:cambios,noEncontradas:noEncontradas,soloApp:soloApp,resumen:resumen,porMes:Object.keys(porMes).sort().map(function(k){return porMes[k];}),encontradas:Object.keys(decision).length};
+}
+function impLimpiarCaches(){
+  mttoOlvidar();
+  if(typeof PROG_TAREAS_CACHE!=="undefined")Object.keys(PROG_TAREAS_CACHE).forEach(function(a){delete PROG_TAREAS_CACHE[a];});
+  [typeof INSP_CACHE!=="undefined"?INSP_CACHE:null,typeof AGUA_CACHE!=="undefined"?AGUA_CACHE:null,typeof VOL_CACHE!=="undefined"?VOL_CACHE:null,typeof CIN_CACHE!=="undefined"?CIN_CACHE:null,typeof CEX_CACHE!=="undefined"?CEX_CACHE:null].forEach(function(c){if(c)Object.keys(c).forEach(function(a){delete c[a];});});
+}
+// Los cambios iguales se mandan juntos (mismo técnico, misma fecha…) para que sea rápido
+async function impAplicarPreventivos(cambios,quien,avance){
+  var grupos={};
+  cambios.forEach(function(c){var p=Object.assign({},c.patch);if(p.asignado_a){p.asignado_por=quien;}var k=c.t+"||"+JSON.stringify(p);(grupos[k]=grupos[k]||{t:c.t,p:p,ids:[]}).ids.push(c.id);});
+  var lista=Object.keys(grupos).map(function(k){return grupos[k];}),hechos=0,total=cambios.length;
+  for(var i=0;i<lista.length;i++){var g=lista[i];
+    for(var j=0;j<g.ids.length;j+=150){mttoOlvidar();var r=await sb.from(IMP_TABLAS[g.t]).update(g.p).in("id",g.ids.slice(j,j+150));if(r.error)throw new Error(IMP_NOMBRE_TABLA[g.t]+": "+r.error.message);
+      hechos+=Math.min(150,g.ids.length-j);if(avance)avance(hechos,total);}
+  }
+  impLimpiarCaches();
+}
+
+// ── Solicitudes: lee el Excel de Power Apps (hoja Solicitudes)
+function impLeerSolicitudes(nombreArchivo,hojas,personaDe){
+  var nombreHoja=Object.keys(hojas).filter(function(n){var e=(hojas[n][0]||[]).map(impNorm);return e.some(function(v){return v.indexOf("NUMERO DE SOLIC")===0;});})[0];
+  if(!nombreHoja)throw new Error(nombreArchivo+": no se encontró la hoja de solicitudes (con la columna \"Número de Solicitud\")");
+  var filas=hojas[nombreHoja],enc=filas[0];
+  var c={sol:impCol(enc,["SOLICITANTE"]),eq:impCol(enc,["EQUIPO"]),cod:impCol(enc,["CODIGO DE EQUIPO","CODIGO"]),area:impCol(enc,["EQUIPO AREA"]),desc:impCol(enc,["TRABAJO A REALIZAR"]),
+    num:impCol(enc,["NUMERO DE SOLIC"]),es:impCol(enc,["ESTADO"]),obs:impCol(enc,["OBSERVACION"]),fe:impCol(enc,["F SOLICITUD","FECHA DE SOLICITUD"]),tec:impCol(enc,["TECNICO ASIGNADO"])};
+  var out=[],vistos={};
+  filas.slice(1).forEach(function(r){
+    if(!r)return;var cons=String(r[c.num]==null?"":r[c.num]).trim();if(!/^\d+-\d{2}$/.test(cons)||vistos[cons])return;vistos[cons]=1;
+    var est=impNorm(r[c.es]).toLowerCase();if(["abierta","asignada","cerrada","rechazada"].indexOf(est)<0)est="abierta";
+    var area=String(r[c.area]||"").replace(/\s+/g," ").trim(),ma=area.match(/^(\d+[A-Z]?)\s+(.+)$/i);
+    var eq=String(c.eq>=0&&r[c.eq]||"").replace(/\s+/g," ").trim(),cod=c.cod>=0?String(r[c.cod]||"").trim():"";
+    var esEq=eq&&impNorm(eq)!=="N A";
+    var f=impFecha(r[c.fe]),obs=c.obs>=0&&r[c.obs]?String(r[c.obs]).trim():"";
+    out.push({consecutivo:cons,anio:2000+parseInt(cons.split("-")[1],10),tipo:esEq?"equipo":"area",
+      area_codigo:ma?ma[1]:null,area_nombre:ma?ma[2].trim():(area||null),item_nombre:esEq?eq:null,item_codigo:esEq&&cod&&impNorm(cod)!=="N A"?cod:null,
+      descripcion:String(r[c.desc]||"").trim(),estado:est,asignado_a:c.tec>=0?personaDe(r[c.tec])||null:null,solicitante:c.sol>=0&&r[c.sol]?String(r[c.sol]).trim():null,
+      enviado_en:f?impISO(f)+"T12:00:00-05:00":null,motivo:est==="rechazada"&&obs&&impNorm(obs)!=="N A"?obs:null});
+  });
+  return out;
+}
+var IMP_RANGO_SOL={abierta:0,asignada:1,cerrada:2,rechazada:2};
+async function impAnalizarSolicitudes(excel,revertir){
+  var app=[],desde=0;
+  while(true){var r=await sb.from("solicitudes_mantenimiento").select("id,consecutivo,estado,asignado_a,descripcion,asignado_en,cerrado_en").order("id").range(desde,desde+999);
+    if(r.error)throw r.error;app=app.concat(r.data||[]);if(!r.data||r.data.length<1000)break;desde+=1000;}
+  var porCons={};app.forEach(function(s){if(s.consecutivo)porCons[String(s.consecutivo).trim()]=s;});
+  var ahora=new Date().toISOString(),nuevas=[],cambios=[],choques=[],retrocesos=[],igual=0,enExcel={};
+  excel.forEach(function(x){
+    enExcel[x.consecutivo]=1;var s=porCons[x.consecutivo];
+    if(!s){var n=Object.assign({},x);delete n.motivo;if(x.motivo){n.motivo_rechazo=x.motivo;n.rechazado_en=ahora;}
+      if(n.estado==="asignada"||n.estado==="cerrada")n.asignado_en=n.enviado_en;if(n.estado==="cerrada")n.cerrado_en=n.enviado_en;
+      nuevas.push(n);return;}
+    var a=impNorm(s.descripcion).slice(0,40),b=impNorm(x.descripcion).slice(0,40);
+    if(a&&b&&a!==b&&a.indexOf(b.slice(0,20))<0&&b.indexOf(a.slice(0,20))<0){choques.push({x:x,s:s});return;}
+    var patch={},motivo=[];
+    if(x.estado!==s.estado){
+      var sube=IMP_RANGO_SOL[x.estado]>=IMP_RANGO_SOL[s.estado];
+      if(!sube)retrocesos.push({x:x,s:s});
+      if(sube||revertir){patch.estado=x.estado;motivo.push(s.estado+" → "+x.estado);
+        if(x.estado==="cerrada"&&!s.cerrado_en)patch.cerrado_en=ahora;
+        if(x.estado!=="cerrada")patch.cerrado_en=null;
+        if((x.estado==="asignada"||x.estado==="cerrada")&&!s.asignado_en)patch.asignado_en=ahora;
+        if(x.estado==="rechazada"){patch.motivo_rechazo=x.motivo||"Rechazada (según el Excel)";patch.rechazado_en=ahora;}}
+    }
+    if(x.asignado_a&&indNormPersona(x.asignado_a)!==indNormPersona(s.asignado_a)){patch.asignado_a=x.asignado_a;motivo.push("técnico: "+(s.asignado_a||"—")+" → "+x.asignado_a);}
+    if(!motivo.length){igual++;return;}
+    cambios.push({id:s.id,x:x,s:s,patch:patch,motivo:motivo});
+  });
+  var soloApp=app.filter(function(s){return s.consecutivo&&!enExcel[String(s.consecutivo).trim()];});
+  return {nuevas:nuevas,cambios:cambios,choques:choques,retrocesos:retrocesos,igual:igual,soloApp:soloApp,total:excel.length};
+}
+async function impAplicarSolicitudes(an,avance){
+  var total=an.nuevas.length+an.cambios.length,hechos=0;
+  for(var i=0;i<an.nuevas.length;i+=100){var r=await sb.from("solicitudes_mantenimiento").insert(an.nuevas.slice(i,i+100));if(r.error)throw new Error("Al crear solicitudes: "+r.error.message);hechos+=Math.min(100,an.nuevas.length-i);if(avance)avance(hechos,total);}
+  var grupos={};an.cambios.forEach(function(c){var k=JSON.stringify(c.patch);(grupos[k]=grupos[k]||{p:c.patch,ids:[]}).ids.push(c.id);});
+  for(var k in grupos){var g=grupos[k];for(var j=0;j<g.ids.length;j+=150){var u=await sb.from("solicitudes_mantenimiento").update(g.p).in("id",g.ids.slice(j,j+150));if(u.error)throw new Error("Al actualizar solicitudes: "+u.error.message);hechos+=Math.min(150,g.ids.length-j);if(avance)avance(hechos,total);}}
+  if(typeof SOLMTTO_CACHE!=="undefined")Object.keys(SOLMTTO_CACHE).forEach(function(a){delete SOLMTTO_CACHE[a];});
+  mttoOlvidar();
+}
+function impDescargar(nombre,hojas){
+  asegurarLibs(["XLSX"]).then(function(){var wb=XLSX.utils.book_new();
+    hojas.forEach(function(hj){XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(hj.filas.length>1?hj.filas:hj.filas.concat([["(sin filas)"]])),hj.nombre.slice(0,31));});
+    XLSX.writeFile(wb,nombre);});
+}
+function impTextoActividad(o){
+  var t=o.__t;
+  return t==="ordenes"?(o.equipo_codigo||"")+" · "+(o.equipo_desc||""):t==="inspecciones"?(o.area_codigo?o.area_codigo+" · ":"")+(o.area_nombre||""):
+    t==="agua"?"Agua "+(o.sistema||"")+" · "+(o.actividad||"")+" (sem. "+(o.semana||"")+")":(o.codigo||"")+" · "+(o.instrumento||o.material||"")+" ("+(o.tipo||"")+")";
+}
+
+var IMP_ESTADO={};   // se conserva al recargar el módulo después de aplicar
+function ImportarInformesPanel(p){
+  var h=React.createElement,S=React.useState;
+  var me=p.currentUser,quien=me&&(me.nombre||me.username)||"Importación";
+  var E=IMP_ESTADO;
+  var _ip=S(E.infs||null),infs=_ip[0],setInfs=_ip[1];          // informes leídos
+  var _ap=S(E.anP||null),anP=_ap[0],setAnP=_ap[1];            // análisis preventivos
+  var _rp=S(!!E.revP),revP=_rp[0],setRevP=_rp[1];
+  var _bp=S(E.msgP||""),msgP=_bp[0],setMsgP=_bp[1];
+  var _cp=S(false),ocupP=_cp[0],setOcupP=_cp[1];
+  var _is=S(E.solX||null),solX=_is[0],setSolX=_is[1];
+  var _as=S(E.anS||null),anS=_as[0],setAnS=_as[1];
+  var _rs=S(!!E.revS),revS=_rs[0],setRevS=_rs[1];
+  var _bs=S(E.msgS||""),msgS=_bs[0],setMsgS=_bs[1];
+  React.useEffect(function(){IMP_ESTADO={infs:infs,anP:anP,revP:revP,msgP:msgP,solX:solX,anS:anS,revS:revS,msgS:msgS};},[infs,anP,revP,msgP,solX,anS,revS,msgS]);
+  var _cs=S(false),ocupS=_cs[0],setOcupS=_cs[1];
+  var refP=React.useRef(null),refS=React.useRef(null);
+  var personaDe=React.useMemo(function(){return impPersonaFn(p.usuarios);},[p.usuarios]);
+  React.useEffect(function(){if(E.infs&&!E.anP){var m=E.msgP;impAnalizarPreventivos(E.infs,personaDe,!!E.revP).then(function(an){setAnP(an);setMsgP(m||"");}).catch(function(){});}},[]);
+
+  async function analizarP(lista,rev){setOcupP(true);setMsgP("Comparando con la app…");
+    try{var an=await impAnalizarPreventivos(lista,personaDe,rev);setAnP(an);setMsgP("");}catch(e){setMsgP("⚠️ "+((e&&e.message)||e));}setOcupP(false);}
+  async function elegirP(ev){
+    var fs=[].slice.call(ev.target.files||[]);ev.target.value="";if(!fs.length)return;
+    setOcupP(true);setAnP(null);setMsgP("Leyendo "+fs.length+" archivo"+(fs.length===1?"":"s")+"…");
+    try{await asegurarLibs(["XLSX"]);var lista=[];
+      for(var i=0;i<fs.length;i++){var buf=await fs[i].arrayBuffer();lista.push(impLeerInforme(fs[i].name,impLeerHojas(buf)));}
+      setInfs(lista);await analizarP(lista,revP);
+    }catch(e){setMsgP("⚠️ "+((e&&e.message)||e));setOcupP(false);}
+  }
+  async function aplicarP(){
+    if(!anP||!anP.cambios.length)return;
+    if(!window.confirm("Se van a actualizar "+anP.cambios.length+" actividades en la app para que queden como en los informes.\n\n¿Continuar?"))return;
+    setOcupP(true);
+    try{await impAplicarPreventivos(anP.cambios,quien,function(a,b){setMsgP("Guardando… "+a+" de "+b);});
+      registrarHistorial("importar_informes","Informes de cumplimiento aplicados: "+anP.cambios.length+" actividades ("+infs.map(function(i){return MTTO_MESES[i.mes-1];}).join(", ")+")",quien);
+      setMsgP("✓ Listo: "+anP.cambios.length+" actividades quedaron como en los informes.");
+      impLimpiarCaches();await analizarP(infs,revP);var fin="✓ Listo: la app quedó como en los informes. Abajo se ve lo que queda pendiente de revisar.";setMsgP(fin);
+      IMP_ESTADO.msgP=fin;IMP_ESTADO.anP=null;   // al recargar el módulo se vuelve a comparar con lo guardado
+      if(p.onRecargar)p.onRecargar();
+    }catch(e){setMsgP("⚠️ "+((e&&e.message)||e));setOcupP(false);}
+  }
+  function descargarP(){
+    if(!anP)return;
+    var cab=["Mes","Cronograma","Actividad en la app","Técnico (informe)","Estado en la app","Estado en el informe","Qué cambia"];
+    var ch=[cab].concat(anP.cambios.map(function(c){return [MTTO_MESES[c.x.mesArchivo-1],IMP_NOMBRE_TABLA[c.t],impTextoActividad(c.o),c.tec,c.o.estado,c.x.hecho?"REALIZADO":"PENDIENTE",c.motivo.join(", ")];}));
+    var ne=[["Mes","Técnico","Categoría","Equipo / área","Código","Actividad","Frecuencia","Fecha límite","Estado","Archivo","Fila"]].concat(anP.noEncontradas.map(function(x){return [MTTO_MESES[x.mesArchivo-1],x.tecnico,x.cat,x.equipo,x.codigo,x.actividad,x.frecuencia,impISO(x.fecha),x.hecho?"REALIZADO":"PENDIENTE",x.archivo,x.fila];}));
+    var sa=[["Mes","Cronograma","Actividad","Estado","Asignado a"]].concat(anP.soloApp.map(function(o){return [MTTO_MESES[o.mes-1],IMP_NOMBRE_TABLA[o.__t],impTextoActividad(o),o.estado,o.asignado_a||""];}));
+    impDescargar("Comparacion_informes_vs_app.xlsx",[{nombre:"Cambios",filas:ch},{nombre:"No están en la app",filas:ne},{nombre:"Solo en la app",filas:sa}]);
+  }
+  async function analizarS(lista,rev){setOcupS(true);setMsgS("Comparando con la app…");
+    try{var an=await impAnalizarSolicitudes(lista,rev);setAnS(an);setMsgS("");}catch(e){setMsgS("⚠️ "+((e&&e.message)||e));}setOcupS(false);}
+  async function elegirS(ev){
+    var f=ev.target.files&&ev.target.files[0];ev.target.value="";if(!f)return;
+    setOcupS(true);setAnS(null);setMsgS("Leyendo el archivo…");
+    try{await asegurarLibs(["XLSX"]);var lista=impLeerSolicitudes(f.name,impLeerHojas(await f.arrayBuffer()),personaDe);setSolX(lista);await analizarS(lista,revS);}
+    catch(e){setMsgS("⚠️ "+((e&&e.message)||e));setOcupS(false);}
+  }
+  async function aplicarS(){
+    if(!anS||!(anS.nuevas.length+anS.cambios.length))return;
+    if(!window.confirm("Se van a crear "+anS.nuevas.length+" solicitudes y actualizar "+anS.cambios.length+".\n\n¿Continuar?"))return;
+    setOcupS(true);
+    try{await impAplicarSolicitudes(anS,function(a,b){setMsgS("Guardando… "+a+" de "+b);});
+      registrarHistorial("importar_solicitudes","Excel de solicitudes aplicado: "+anS.nuevas.length+" nuevas, "+anS.cambios.length+" actualizadas",quien);
+      await analizarS(solX,revS);setMsgS("✓ Listo: las solicitudes quedaron como en el Excel.");
+    }catch(e){setMsgS("⚠️ "+((e&&e.message)||e));setOcupS(false);}
+  }
+  function descargarS(){
+    if(!anS)return;
+    impDescargar("Comparacion_solicitudes_vs_app.xlsx",[
+      {nombre:"Nuevas",filas:[["Consecutivo","Fecha","Solicitante","Área / equipo","Descripción","Estado","Técnico"]].concat(anS.nuevas.map(function(n){return [n.consecutivo,(n.enviado_en||"").slice(0,10),n.solicitante,n.item_nombre||n.area_nombre,n.descripcion,n.estado,n.asignado_a||""];}))},
+      {nombre:"Cambian",filas:[["Consecutivo","Qué cambia"]].concat(anS.cambios.map(function(c){return [c.x.consecutivo,c.motivo.join(" · ")];}))},
+      {nombre:"Retroceden",filas:[["Consecutivo","En la app","En el Excel"]].concat(anS.retrocesos.map(function(c){return [c.x.consecutivo,c.s.estado,c.x.estado];}))},
+      {nombre:"Choques de número",filas:[["Consecutivo","Descripción en la app","Descripción en el Excel"]].concat(anS.choques.map(function(c){return [c.x.consecutivo,c.s.descripcion,c.x.descripcion];}))},
+      {nombre:"Solo en la app",filas:[["Consecutivo","Estado","Descripción"]].concat(anS.soloApp.map(function(s){return [s.consecutivo,s.estado,s.descripcion];}))}]);
+  }
+
+  var card={background:"#fff",border:"1px solid var(--border)",borderRadius:16,padding:"18px 20px",boxShadow:"0 2px 10px rgba(13,47,92,0.05)"};
+  var btn=function(txt,on,prim,dis){return h("button",{type:"button",onClick:on,disabled:dis,style:{padding:"10px 16px",borderRadius:10,border:prim?"none":"1px solid var(--border)",
+    background:prim?"var(--navy)":"#fff",color:prim?"#fff":"var(--navy)",fontFamily:"Montserrat,sans-serif",fontWeight:700,fontSize:13,cursor:dis?"default":"pointer",opacity:dis?0.6:1}},txt);};
+  var chip=function(n,txt,col,bg){return h("div",{style:{background:bg,borderRadius:12,padding:"10px 14px",minWidth:120,flex:"1 1 120px"}},
+    h("div",{style:{fontSize:22,fontWeight:800,color:col,fontFamily:"Montserrat,sans-serif"}},n),h("div",{style:{fontSize:12,fontWeight:600,color:"#4a5a70"}},txt));};
+  var aviso=function(m){return m?h("div",{style:{marginTop:12,padding:"10px 14px",borderRadius:10,background:/^⚠️/.test(m)?"#FDECEC":/^✓/.test(m)?"#E9F7EF":"#EEF3FA",
+    color:/^⚠️/.test(m)?"#A4161A":/^✓/.test(m)?"#1D7A3E":"var(--navy)",fontWeight:600,fontSize:13}},m):null;};
+  var th={textAlign:"left",padding:"7px 8px",fontSize:11,color:"#6b7a90",textTransform:"uppercase",letterSpacing:0.5,borderBottom:"1px solid var(--border)",whiteSpace:"nowrap"};
+  var td={padding:"7px 8px",fontSize:13,borderBottom:"1px solid #eef2f7",whiteSpace:"nowrap"};
+
+  return h("div",{style:{display:"flex",flexDirection:"column",gap:16}},
+    h("div",{style:card},
+      h("div",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:16,color:"var(--navy)"}},"🔧 Preventivos · informes de cumplimiento"),
+      h("div",{style:{fontSize:13,color:"var(--gray)",margin:"6px 0 14px"}},"Sube los Informe_Mtto de cada mes (puedes elegir varios a la vez). Se buscan en Equipos, Inspecciones, Agua, Volumétrico y Calibraciones, y la app queda con el estado y el técnico que dice el informe. Si dos informes traen la misma actividad, manda el más reciente."),
+      h("input",{ref:refP,type:"file",accept:".xlsx,.xls",multiple:true,style:{display:"none"},onChange:elegirP}),
+      h("div",{style:{display:"flex",gap:8,flexWrap:"wrap"}},btn(infs?"📂 Elegir otros informes":"📂 Elegir informes",function(){refP.current&&refP.current.click();},!infs,ocupP),
+        anP&&btn("⬇ Descargar comparación",descargarP,false,ocupP)),
+      infs&&h("div",{style:{fontSize:12,color:"var(--gray)",marginTop:8}},infs.map(function(i){return MTTO_MESES[i.mes-1]+" "+i.anio+" ("+i.filas.length+")";}).join(" · ")),
+      aviso(msgP),
+      anP&&h("div",{style:{marginTop:14}},
+        h("div",{style:{display:"flex",gap:10,flexWrap:"wrap"}},
+          chip(anP.encontradas,"actividades encontradas en la app","var(--navy)","#EEF3FA"),
+          chip(anP.resumen.ejecutar,"pasan a ejecutadas","#1D7A3E","#E9F7EF"),
+          chip(anP.resumen.reasignar,"cambian de técnico","#0A66C2","#E8F1FC"),
+          chip(anP.noEncontradas.length,"del informe no están en la app","#C45200","#FFF3E6"),
+          chip(anP.soloApp.length,"están en la app y no en los informes","#6b7a90","#F2F4F8")),
+        h("div",{style:{overflowX:"auto",marginTop:14}},h("table",{style:{borderCollapse:"collapse",width:"100%"}},
+          h("thead",null,h("tr",null,["Mes","En el informe","Realizadas","Pasan a ejecutadas","Cambian técnico","Pendientes en informe y ejecutadas en app","No están en la app","Solo en la app"].map(function(t){return h("th",{key:t,style:th},t);}))),
+          h("tbody",null,anP.porMes.map(function(m){return h("tr",{key:m.anio*100+m.mes},
+            h("td",{style:Object.assign({},td,{fontWeight:700})},MTTO_MESES[m.mes-1]+" "+m.anio),h("td",{style:td},m.filas),h("td",{style:td},m.hechas),
+            h("td",{style:td},m.ejecutar),h("td",{style:td},m.reasignar),h("td",{style:td},revP?m.revertir:m.pendRevertir),h("td",{style:td},m.noEnc),h("td",{style:td},m.soloApp));})))),
+        anP.resumen.pendRevertir+(revP?anP.resumen.revertir:0)>0&&h("label",{style:{display:"flex",gap:8,alignItems:"flex-start",marginTop:14,fontSize:13,cursor:"pointer",background:"#FFF8E6",border:"1px solid #F5DDB8",borderRadius:10,padding:"10px 12px"}},
+          h("input",{type:"checkbox",checked:revP,disabled:ocupP,onChange:function(ev){var v=ev.target.checked;setRevP(v);analizarP(infs,v);},style:{marginTop:2}}),
+          h("span",null,h("b",null,(revP?anP.resumen.revertir:anP.resumen.pendRevertir)+" actividades")," están ejecutadas en la app pero el informe las tiene pendientes. Si marcas esto, vuelven a quedar pendientes y se borra la fecha y quién las ejecutó en la app. Si no, se dejan ejecutadas.")),
+        anP.noEncontradas.length>0&&h("div",{style:{fontSize:12,color:"var(--gray)",marginTop:10}},"Las que no están en la app no se crean: descarga la comparación para verlas (hoja \"No están en la app\")."),
+        h("div",{style:{marginTop:14}},btn(anP.cambios.length?"✓ Aplicar "+anP.cambios.length+" cambios":"No hay nada que cambiar",aplicarP,true,ocupP||!anP.cambios.length)))),
+    h("div",{style:card},
+      h("div",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:16,color:"var(--navy)"}},"📝 Solicitudes de mantenimiento"),
+      h("div",{style:{fontSize:13,color:"var(--gray)",margin:"6px 0 14px"}},"Sube el Excel de solicitudes (Solicitudes_de_Mantenimiento). Se comparan por número: las que no existen se crean y las demás quedan con el estado y el técnico del Excel."),
+      h("input",{ref:refS,type:"file",accept:".xlsx,.xls",style:{display:"none"},onChange:elegirS}),
+      h("div",{style:{display:"flex",gap:8,flexWrap:"wrap"}},btn(solX?"📂 Elegir otro archivo":"📂 Elegir archivo",function(){refS.current&&refS.current.click();},!solX,ocupS),
+        anS&&btn("⬇ Descargar comparación",descargarS,false,ocupS)),
+      aviso(msgS),
+      anS&&h("div",{style:{marginTop:14}},
+        h("div",{style:{display:"flex",gap:10,flexWrap:"wrap"}},
+          chip(anS.total,"solicitudes en el Excel","var(--navy)","#EEF3FA"),
+          chip(anS.nuevas.length,"nuevas (se crean)","#1D7A3E","#E9F7EF"),
+          chip(anS.cambios.length,"cambian de estado o técnico","#0A66C2","#E8F1FC"),
+          chip(anS.igual,"ya están iguales","#6b7a90","#F2F4F8"),
+          anS.choques.length>0&&chip(anS.choques.length,"mismo número, otra solicitud (no se tocan)","#A4161A","#FDECEC")),
+        anS.nuevas.length+anS.cambios.length>0&&h("div",{style:{marginTop:12,fontSize:13,maxHeight:220,overflowY:"auto",border:"1px solid #eef2f7",borderRadius:10,padding:"8px 12px"}},
+          anS.nuevas.slice(0,40).map(function(n){return h("div",{key:"n"+n.consecutivo,style:{padding:"3px 0"}},h("b",null,"＋ "+n.consecutivo)," · ",(n.item_nombre||n.area_nombre||"")," · ",n.estado);}),
+          anS.cambios.slice(0,60).map(function(c){return h("div",{key:"c"+c.id,style:{padding:"3px 0"}},h("b",null,c.x.consecutivo)," · ",c.motivo.join(" · "));}),
+          anS.nuevas.length+anS.cambios.length>100&&h("div",{style:{color:"var(--gray)"}},"… y más en la comparación descargable")),
+        anS.retrocesos.length>0&&h("label",{style:{display:"flex",gap:8,alignItems:"flex-start",marginTop:12,fontSize:13,cursor:"pointer",background:"#FFF8E6",border:"1px solid #F5DDB8",borderRadius:10,padding:"10px 12px"}},
+          h("input",{type:"checkbox",checked:revS,disabled:ocupS,onChange:function(ev){var v=ev.target.checked;setRevS(v);analizarS(solX,v);},style:{marginTop:2}}),
+          h("span",null,h("b",null,anS.retrocesos.length+" solicitudes")," están más avanzadas en la app que en el Excel (por ejemplo cerradas en la app y asignadas en el Excel). Si marcas esto, quedan como dice el Excel.")),
+        h("div",{style:{marginTop:14}},btn(anS.nuevas.length+anS.cambios.length?"✓ Aplicar ("+anS.nuevas.length+" nuevas, "+anS.cambios.length+" cambios)":"No hay nada que cambiar",aplicarS,true,ocupS||!(anS.nuevas.length+anS.cambios.length))))));
+}
+
 var MTO_ADMIN_SECCIONES=[
   {id:"formatos",ico:"📄",titulo:"Formatos de impresión",desc:"Plantillas de Excel que se usan al imprimir las órdenes (F-MAN-008), las inspecciones locativas (F-MAN-010) y las solicitudes de trabajo (F-MAN-006)."},
   {id:"instructivos",ico:"📋",titulo:"Instructivos",desc:"Actividades de cada instructivo que salen en el F-MAN-008 de cada equipo."},
   {id:"asignacion",ico:"🗓️",titulo:"Asignación",desc:"Asigna en bloque las actividades del mes a sus responsables definidos y registra novedades cuando alguien no está."},
   {id:"responsables",ico:"👥",titulo:"Responsables",desc:"Carga de preventivos de cada técnico por mes y equipos o áreas a su cargo; y el técnico habitual y de respaldo por equipo y área."},
+  {id:"importar",ico:"📥",titulo:"Importar informes",desc:"Sube los informes de cumplimiento de cada mes y el Excel de solicitudes para que la app quede igual a ellos. Antes de cambiar algo se muestra qué cambia."},
   {id:"espacio",ico:"💾",titulo:"Espacio y datos",desc:"Cuánto se usa de la base de datos de Supabase y herramientas para liberar espacio."}];
 function MtoAdminSecciones(props){
   var h=React.createElement,S=React.useState;
@@ -18044,6 +18420,7 @@ function MtoAdminSecciones(props){
     sec==="instructivos"?h("div",{className:"mto-admin"},h("div",{style:{gridColumn:"1/-1"}},h(AdminInstructivosPanel,null))):
     sec==="asignacion"?h(AsignacionMesPanel,{anio:props.anio,ordenes:props.ordenes,usuarios:props.usuarios,currentUser:props.currentUser,onRecargar:props.onRecargar}):
     sec==="responsables"?h("div",{className:"mto-admin"},h("div",{style:{gridColumn:"1/-1"}},h(ResponsablesSeccion,{anio:props.anio,ordenes:props.ordenes,usuarios:props.usuarios,currentUser:props.currentUser,onRecargar:props.onRecargar}))):
+    sec==="importar"?h(ImportarInformesPanel,{anio:props.anio,usuarios:props.usuarios,currentUser:props.currentUser,onRecargar:props.onRecargar}):
     h("div",{className:"mto-admin"},h("div",{style:{gridColumn:"1/-1"}},h(AdminUsoBdPanel,null)),h(AdminRespaldoSolicitudesPanel,null),h(AdminBitacoraArchivoPanel,null),h(AdminFotosPanel,null));
   return h("div",null,
     h("div",{style:{display:"flex",gap:8,flexWrap:"wrap",marginBottom:14}},
