@@ -1049,7 +1049,7 @@ body{background:
   .mtto-toolbar>div{padding:0 12px !important;}
   .mtto-tabs2{flex-direction:row !important;flex-wrap:nowrap !important;align-items:center !important;overflow-x:auto;gap:6px !important;padding:6px 0 8px !important;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;scrollbar-width:none;}
   .mtto-tabs2::-webkit-scrollbar{display:none;}
-  .mtto-gbox{display:flex !important;flex-wrap:nowrap !important;width:auto !important;gap:6px !important;justify-content:flex-start !important;}
+  .mtto-gbox{display:flex !important;flex-wrap:nowrap !important;width:max-content !important;max-width:none !important;flex-shrink:0 !important;gap:6px !important;justify-content:flex-start !important;}
   .mtto-gbox+.mtto-gbox{padding-left:8px !important;border-left:1px solid #e3e8ef !important;}
   .mtto-gbox .mtto-grupo{display:none !important;}
   .mtto-gbox .mtto-chip{width:auto !important;padding:4px 12px 4px 4px;font-size:12px;scroll-snap-align:start;}
@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261207a";
+window.APP_BUILD = "20261207b";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
