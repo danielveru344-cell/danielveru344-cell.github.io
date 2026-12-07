@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261207j";
+window.APP_BUILD = "20261207k";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -19802,7 +19802,7 @@ function IndicadoresSolicitudesMttoScreen(){
 // ── Indicadores: preventivos (equipos, inspecciones, agua), solicitudes y Bitácora por turnos ──
 // ════════════════════════════════════════════════════════════════════════════════════════════
 var IND_CACHE={};
-function indInspPeso(o){return 1+(o.esclusa_c41&&o.esclusa_c41!==o.area_nombre?1:0)+(o.esclusa_c56?1:0);}
+function indInspPeso(o){return 1;}   // igual que Cumplimiento 1: una inspección = una tarea
 async function indLeerSolicitudes(){
   var filas=[],desde=0;
   while(true){
@@ -19810,7 +19810,8 @@ async function indLeerSolicitudes(){
     if(r.error)throw r.error;
     filas=filas.concat(r.data||[]);if(!r.data||r.data.length<1000)break;desde+=1000;
   }
-  return filas.filter(function(s){return s.enviado_en?datosFechaVisible(s.enviado_en):(s.anio||0)>DATOS_DESDE.anio;});
+  return filas.filter(function(s){if(s.estado==="abierta"||s.estado==="asignada")return true;   // lo que sigue abierto en el panel siempre cuenta
+    return s.enviado_en?datosFechaVisible(s.enviado_en):(s.anio||0)>DATOS_DESDE.anio;});
 }
 function indCargar(anio){
   var k="a"+anio,c=IND_CACHE[k];
@@ -19831,12 +19832,13 @@ function indCargar(anio){
 }
 // Preventivos de un mes: {equipos:{total,hechas}, inspecciones:{…}, agua:{…}} (rechazadas no cuentan)
 function indPrevMes(d,mes){
-  var r={equipos:{total:0,hechas:0},inspecciones:{total:0,hechas:0},agua:{total:0,hechas:0}};
+  var r={equipos:{total:0,hechas:0},inspecciones:{total:0,hechas:0},agua:{total:0,hechas:0},metrologia:{total:0,hechas:0}};
   var suma=function(k,o,peso){if(o.estado==="rechazada"||(o.mes_reprogramado||o.mes)!==mes)return;r[k].total+=peso;if(o.estado==="ejecutado")r[k].hechas+=peso;};
   d.ordenes.forEach(function(o){suma("equipos",o,1);});
   d.insp.forEach(function(o){suma("inspecciones",o,indInspPeso(o));});
   d.agua.forEach(function(o){suma("agua",o,1);});
-  r.total={total:r.equipos.total+r.inspecciones.total+r.agua.total,hechas:r.equipos.hechas+r.inspecciones.hechas+r.agua.hechas};
+  (d.cin||[]).concat(d.cex||[],d.vol||[]).forEach(function(o){suma("metrologia",o,1);});
+  r.total={total:r.equipos.total+r.inspecciones.total+r.agua.total+r.metrologia.total,hechas:r.equipos.hechas+r.inspecciones.hechas+r.agua.hechas+r.metrologia.hechas};
   return r;
 }
 function indPct(x){return x&&x.total?Math.round(x.hechas/x.total*100):null;}
@@ -19909,10 +19911,39 @@ function IndChips(p){return React.createElement(IndSelect,p);}
 function IndFiltros(p){return React.createElement("div",{style:{display:"flex",gap:16,flexWrap:"wrap",alignItems:"center",marginBottom:16}},p.children);}
 function IndLeyenda(){var h=React.createElement;return h("div",{style:{display:"flex",gap:14,flexWrap:"wrap",fontSize:11.5,color:"#64748b",marginBottom:14}},
   [["#3f8f6b","85 % o más: vamos bien"],["#c9973a","60 a 84 %: atención"],["#c0645c","menos de 60 %: bajo"]].map(function(x,i){return h("span",{key:i,style:{display:"inline-flex",alignItems:"center",gap:6}},h("span",{style:{width:10,height:10,borderRadius:5,background:x[0]}}),x[1]);}));}
+var IND_VIVO={ts:0,oyentes:[],canal:null,timer:null};
+function indRefrescar(){   // borra lo leído y avisa a las pantallas abiertas para que lean de nuevo
+  Object.keys(IND_CACHE).forEach(function(k){delete IND_CACHE[k];});mttoOlvidar();
+  IND_VIVO.oyentes.slice().forEach(function(f){try{f();}catch(e){}});
+}
+function indVivoIniciar(){
+  if(IND_VIVO.timer)return;
+  IND_VIVO.timer=setInterval(function(){if(!document.hidden&&IND_VIVO.oyentes.length)indRefrescar();},30000);
+  document.addEventListener("visibilitychange",function(){if(!document.hidden&&IND_VIVO.oyentes.length&&Date.now()-IND_VIVO.ts>10000)indRefrescar();});
+  // si en Supabase está activado Realtime para estas tablas, el cambio llega al instante
+  try{
+    var espera=null,aviso=function(){clearTimeout(espera);espera=setTimeout(function(){if(IND_VIVO.oyentes.length)indRefrescar();},1500);};
+    var ch=sb.channel("indicadores_vivo");
+    ["mtto_ordenes","mtto_inspecciones","mtto_agua","mtto_cal_interna","mtto_cal_externa","mtto_volumetrico","solicitudes_mantenimiento"].forEach(function(t){
+      ch=ch.on("postgres_changes",{event:"*",schema:"public",table:t},aviso);});
+    IND_VIVO.canal=ch.subscribe();
+  }catch(e){}
+}
 function useIndDatos(anio){
   var S=React.useState;var _d=S(null),d=_d[0],setD=_d[1];var _e=S(null),e=_e[0],setE=_e[1];
-  React.useEffect(function(){var vivo=true;setD(null);indCargar(anio).then(function(x){if(vivo)setD(x);},function(err){if(vivo)setE(String(err&&err.message||err));});return function(){vivo=false;};},[anio]);
+  React.useEffect(function(){var vivo=true;setD(null);
+    function leer(){indCargar(anio).then(function(x){if(vivo){setD(x);setE(null);IND_VIVO.ts=Date.now();}},function(err){if(vivo)setE(String(err&&err.message||err));});}
+    leer();indVivoIniciar();IND_VIVO.oyentes.push(leer);
+    return function(){vivo=false;IND_VIVO.oyentes=IND_VIVO.oyentes.filter(function(f){return f!==leer;});};},[anio]);
   return {d:d,error:e};
+}
+function IndEnVivo(){
+  var S=React.useState;var _t=S(0),tick=_t[1];
+  React.useEffect(function(){var i=setInterval(function(){tick(function(n){return n+1;});},5000);return function(){clearInterval(i);};},[]);
+  var seg=IND_VIVO.ts?Math.round((Date.now()-IND_VIVO.ts)/1000):null;
+  return React.createElement("button",{type:"button",title:"Se actualiza solo. Toca para actualizar ya.",onClick:indRefrescar,style:{display:"inline-flex",alignItems:"center",gap:6,border:"1px solid #d8e0ea",background:"#fff",borderRadius:20,padding:"6px 12px",fontSize:12,fontWeight:700,color:"#2f6f53",cursor:"pointer",fontFamily:"Montserrat,sans-serif"}},
+    React.createElement("span",{style:{width:8,height:8,borderRadius:4,background:"#3f8f6b",boxShadow:"0 0 0 3px rgba(63,143,107,0.2)"}}),
+    "En vivo"+(seg==null?"":seg<10?" · ahora":seg<60?" · hace "+seg+" s":" · hace "+Math.round(seg/60)+" min"));
 }
 function IndCargando(p){return React.createElement("div",{style:{color:"var(--gray)",fontSize:13,padding:"30px 4px"}},p.error?"No se pudieron cargar los datos: "+p.error:"Cargando indicadores…");}
 var IND_MESES_OP=function(conTodo){var o=MTTO_MESES.map(function(m,i){return {v:i+1,t:m};});return conTodo?[{v:0,t:"Todo el año"}].concat(o):o;};
@@ -19930,6 +19961,7 @@ function IndPreventivos(p){
   if(tipo==="todos"||tipo==="equipos")d.ordenes.forEach(function(o){add("equipos",o,1);});
   if(tipo==="todos"||tipo==="inspecciones")d.insp.forEach(function(o){add("inspecciones",o,indInspPeso(o));});
   if(tipo==="todos"||tipo==="agua")d.agua.forEach(function(o){add("agua",o,1);});
+  if(tipo==="todos"||tipo==="metrologia")(d.cin||[]).concat(d.cex||[],d.vol||[]).forEach(function(o){add("metrologia",o,1);});
   var tot=items.reduce(function(a,i){return a+i.peso;},0),hech=items.filter(function(i){return i.o.estado==="ejecutado";}).reduce(function(a,i){return a+i.peso;},0);
   var vencido=p.anio<hoy.getFullYear()||(p.anio===hoy.getFullYear()&&mes<hoy.getMonth()+1);
   var porTec={};items.forEach(function(i){var k=i.o.asignado_a||"Sin asignar";var q=porTec[k]=porTec[k]||{t:0,h:0};q.t+=i.peso;if(i.o.estado==="ejecutado")q.h+=i.peso;});
@@ -19937,7 +19969,7 @@ function IndPreventivos(p){
   var pc=tot?Math.round(hech/tot*100):null;
   return h("div",null,
     h(IndFiltros,null,h(IndSelect,{label:"Mes",opciones:IND_MESES_OP(false),valor:mes,onChange:setMes}),
-      h(IndSelect,{label:"Tipo",opciones:[{v:"todos",t:"Todos"},{v:"equipos",t:"Equipos"},{v:"inspecciones",t:"Inspecciones locativas"},{v:"agua",t:"Agua purificada"}],valor:tipo,onChange:setTipo})),
+      h(IndSelect,{label:"Tipo",opciones:[{v:"todos",t:"Todos"},{v:"equipos",t:"Equipos"},{v:"inspecciones",t:"Inspecciones locativas"},{v:"agua",t:"Agua purificada"},{v:"metrologia",t:"Calibraciones y volumétrico"}],valor:tipo,onChange:setTipo})),
     h(IndPrevSemanal,{d:d,anio:p.anio}),
     h(IndLeyenda,null),
     h("div",{style:{display:"flex",gap:14,flexWrap:"wrap",marginBottom:16}},
@@ -20578,7 +20610,7 @@ function IndicadoresV2(p){
   var sub=p.sub;
   var cuerpo=sub==="resumen"?h(IndResumen,{anio:anio}):sub==="preventivos"?h(IndPreventivos,{anio:anio}):sub==="solicitudes_mtto"?h(IndSolicitudes,{anio:anio}):h(IndBitacora,{currentUser:p.currentUser});
   return h("div",null,
-    sub!=="bitacora"&&h("div",{style:{display:"flex",justifyContent:"flex-end",marginBottom:10}},
+    sub!=="bitacora"&&h("div",{style:{display:"flex",justifyContent:"flex-end",alignItems:"center",gap:10,marginBottom:10}},h(IndEnVivo,null),
       h("select",{value:anio,onChange:function(ev){setAnio(parseInt(ev.target.value,10));},style:{padding:"7px 10px",borderRadius:10,border:"1px solid var(--border)",fontFamily:"Montserrat,sans-serif",fontWeight:700,color:"var(--navy)",background:"#fff"}},
         [hoy.getFullYear()-1,hoy.getFullYear(),hoy.getFullYear()+1].map(function(y){return h("option",{key:y,value:y},y);}))),
     cuerpo);
