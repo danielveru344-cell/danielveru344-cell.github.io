@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261207k";
+window.APP_BUILD = "20261207l";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -19879,6 +19879,27 @@ function indISO(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,
 
 // ── piezas visuales ──
 function indVeredicto(p){return p==null?{t:"Sin datos",c:"#94a3b8",bg:"#f1f5f9"}:p>=85?{t:"Vamos bien",c:"#2f6f53",bg:"#e6f2ec"}:p>=60?{t:"Atención",c:"#8a6420",bg:"#f8efdc"}:{t:"Bajo",c:"#9b4a43",bg:"#f6e3e1"};}
+// Mes de referencia (el actual, o diciembre si se ve otro año) y el acumulado: los 12 meses anteriores, sin pasar de DATOS_DESDE
+function indVentanas(anio){
+  var hoy=new Date(),ref=anio===hoy.getFullYear()?{a:anio,m:hoy.getMonth()+1}:{a:anio,m:12};
+  var k=ref.a*12+ref.m-1,hasta=k-1,desde=Math.max(k-12,DATOS_DESDE.anio*12+DATOS_DESDE.mes-1);
+  var nombre=function(x){return MTTO_MESES[x%12].slice(0,3).toLowerCase()+" "+Math.floor(x/12);};
+  return {mesK:k,desdeK:desde,hastaK:hasta,txtMes:MTTO_MESES[ref.m-1],txtAcum:desde<=hasta?nombre(desde)+" a "+nombre(hasta):"sin meses anteriores"};
+}
+function indPct2(h,t){return t?Math.round(h/t*100):null;}
+// Dos circulitos junto al nombre: cumplimiento del mes y acumulado de los meses anteriores
+function IndMiniAnillos(p){
+  var h=React.createElement;
+  var uno=function(lbl,x,tit){var pc=indPct2(x.h,x.t),r=13,c=2*Math.PI*r,v=pc==null?0:Math.max(0,Math.min(100,pc));
+    return h("span",{title:tit+": "+(x.t?x.h+" de "+x.t+" ("+pc+" %)":"sin actividades"),style:{display:"inline-flex",flexDirection:"column",alignItems:"center",gap:1,flexShrink:0}},
+      h("svg",{width:34,height:34,viewBox:"0 0 34 34"},
+        h("circle",{cx:17,cy:17,r:r,fill:"none",stroke:"#eef2f7",strokeWidth:4}),
+        pc!=null&&h("circle",{cx:17,cy:17,r:r,fill:"none",stroke:indColor(pc),strokeWidth:4,strokeLinecap:"round",strokeDasharray:(c*v/100)+" "+c,transform:"rotate(-90 17 17)"}),
+        h("text",{x:17,y:20.5,textAnchor:"middle",style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:pc===100?8.5:9.5,fill:pc==null?"#94a3b8":"#0D2F5C"}},pc==null?"—":pc+"%")),
+      h("span",{style:{fontSize:8.5,fontWeight:800,color:"#8a96a8",letterSpacing:.3,textTransform:"uppercase"}},lbl));};
+  return h("span",{style:{display:"inline-flex",gap:6,alignItems:"flex-start",flexShrink:0}},
+    uno("Mes",p.mes,"Cumplimiento de "+p.v.txtMes),uno("Acum.",p.acum,"Acumulado "+p.v.txtAcum));
+}
 function IndAnillo(p){var h=React.createElement,r=30,c=2*Math.PI*r,v=Math.max(0,Math.min(100,p.pct||0));
   return h("svg",{width:78,height:78,viewBox:"0 0 78 78",style:{flexShrink:0}},
     h("circle",{cx:39,cy:39,r:r,fill:"none",stroke:"#eef2f7",strokeWidth:9}),
@@ -19932,6 +19953,7 @@ function indVivoIniciar(){
 function useIndDatos(anio){
   var S=React.useState;var _d=S(null),d=_d[0],setD=_d[1];var _e=S(null),e=_e[0],setE=_e[1];
   React.useEffect(function(){var vivo=true;setD(null);
+    if(anio<0)return;   // no se necesita
     function leer(){indCargar(anio).then(function(x){if(vivo){setD(x);setE(null);IND_VIVO.ts=Date.now();}},function(err){if(vivo)setE(String(err&&err.message||err));});}
     leer();indVivoIniciar();IND_VIVO.oyentes.push(leer);
     return function(){vivo=false;IND_VIVO.oyentes=IND_VIVO.oyentes.filter(function(f){return f!==leer;});};},[anio]);
@@ -20020,6 +20042,13 @@ function IndSolSemanal(p){
   var semAct=indSemanaISO(ahora),semAnt=indSemanaISO(lunAnt);
   var finAnt=lunAct,finAct=new Date(ahora.getTime()+1);
   var sols=p.sols||[];
+  var ven=indVentanas(new Date().getFullYear());
+  var anillosDe=function(n){
+    var np=indNormPersona(n),mes={t:0,h:0},acum={t:0,h:0};
+    sols.forEach(function(s){if(s.estado==="rechazada"||indNormPersona(s.asignado_a)!==np)return;var f=new Date(s.asignado_en||s.enviado_en||0);if(isNaN(f))return;
+      var k=f.getFullYear()*12+f.getMonth(),q=k===ven.mesK?mes:(k>=ven.desdeK&&k<=ven.hastaK?acum:null);if(!q)return;q.t++;if(s.estado==="cerrada")q.h++;});
+    return h(IndMiniAnillos,{mes:mes,acum:acum,v:ven});
+  };
   var personas={};sols.forEach(function(s){if(!s.asignado_a)return;var k=indNormPersona(s.asignado_a),act=personas[k];
     if(!act||(act===act.toUpperCase()&&s.asignado_a!==s.asignado_a.toUpperCase()))personas[k]=s.asignado_a;});
   var todas=Object.keys(personas).map(function(k){var n=personas[k];return {n:n,ant:indSolFoto(sols,n,lunAnt,finAnt),act:indSolFoto(sols,n,lunAct,finAct)};})
@@ -20087,7 +20116,7 @@ function IndSolSemanal(p){
         h("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(min(340px,100%),1fr))",gap:14}},deG.map(function(f){
       return h("button",{key:f.n,type:"button",className:"sw-card",style:{borderTop:"3px solid "+g[2]},onClick:function(){setPest("abiertas");setDetalle(f.n);}},
         h("div",{className:"sw-cab"},h("span",{className:"sw-av",style:{background:colorAv(f.n)}},iniciales(f.n)),
-          h("span",{className:"sw-nom"},f.n),f.act.viejas>0&&h("span",{className:"sw-alerta"},"⚠ "+f.act.viejas+" +30 d")),
+          h("span",{className:"sw-nom"},f.n),f.act.viejas>0&&h("span",{className:"sw-alerta"},"⚠ "+f.act.viejas+" +30 d"),anillosDe(f.n)),
         h("div",{className:"sw-cols"},
           h("div",{className:"sw-col"},h("div",{className:"sw-sem"},"Semana "+semAnt),h("div",{className:"sw-sub"},"anterior"),
             fila("Asignadas al cierre",f.ant.asig,"az"),fila("Cerradas",f.ant.cerr,"ve"),fila("+30 días",f.ant.viejas,f.ant.viejas?"ro":"az")),
@@ -20140,6 +20169,14 @@ function IndPrevSemanal(p){
   var ahora=new Date(),lunAct=indLunes(ahora),lunAnt=new Date(lunAct);lunAnt.setDate(lunAnt.getDate()-7);
   var semAct=indSemanaISO(ahora),semAnt=indSemanaISO(lunAnt),finAnt=lunAct,finAct=new Date(ahora.getTime()+1);
   var items=indPrevItems(p.d,p.anio);
+  var ven=indVentanas(p.anio),necesitaAnt=Math.floor(ven.desdeK/12)<p.anio;
+  var xAnt=useIndDatos(necesitaAnt?p.anio-1:-1),itemsAnt=necesitaAnt&&xAnt.d?indPrevItems(xAnt.d,p.anio-1):[];
+  var anillosDe=function(n){
+    var sinA=n==="Sin asignar",np=indNormPersona(n),mes={t:0,h:0},acum={t:0,h:0};
+    items.concat(itemsAnt).forEach(function(x){if(sinA?x.asig:indNormPersona(x.asig)!==np)return;var k=(x.anio||p.anio)*12+x.mes-1,hecho=x.estado==="ejecutado";
+      var q=k===ven.mesK?mes:(k>=ven.desdeK&&k<=ven.hastaK?acum:null);if(!q)return;q.t++;if(hecho)q.h++;});
+    return h(IndMiniAnillos,{mes:mes,acum:acum,v:ven});
+  };
   var personas={};items.forEach(function(x){var n=x.asig||"Sin asignar",k=indNormPersona(n),act=personas[k];if(!act||(act===act.toUpperCase()&&n!==n.toUpperCase()))personas[k]=n;});
   var fotoDe=function(n,ini,fin){return n==="Sin asignar"?indPrevFoto(items.map(function(x){return x.asig?x:Object.assign({},x,{asig:"Sin asignar"});}),n,ini,fin):indPrevFoto(items,n,ini,fin);};
   var todas=Object.keys(personas).map(function(k){var n=personas[k];return {n:n,ant:fotoDe(n,lunAnt,finAnt),act:fotoDe(n,lunAct,finAct)};})
@@ -20214,7 +20251,7 @@ function IndPrevSemanal(p){
         h("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(min(340px,100%),1fr))",gap:14}},deG.map(function(f){
           return h("button",{key:f.n,type:"button",className:"sw-card",style:{borderTop:"3px solid "+g[2]},onClick:function(){setPest("abiertas");setDetalle(f.n);}},
             h("div",{className:"sw-cab"},h("span",{className:"sw-av",style:{background:colorAv(f.n)}},iniciales(f.n)),
-              h("span",{className:"sw-nom"},f.n),f.act.viejas>0&&h("span",{className:"sw-alerta"},"⚠ "+f.act.viejas+" vencidos")),
+              h("span",{className:"sw-nom"},f.n),f.act.viejas>0&&h("span",{className:"sw-alerta"},"⚠ "+f.act.viejas+" vencidos"),anillosDe(f.n)),
             h("div",{className:"sw-cols"},
               h("div",{className:"sw-col"},h("div",{className:"sw-sem"},"Semana "+semAnt),h("div",{className:"sw-sub"},"anterior"),
                 fila("Abiertos al cierre",f.ant.asig,"az"),fila("Ejecutados",f.ant.cerr,"ve"),fila("Vencidos",f.ant.viejas,f.ant.viejas?"ro":"az")),
