@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261207g";
+window.APP_BUILD = "20261207h";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -18097,20 +18097,39 @@ function impLeerInforme(nombreArchivo,hojas){
   var c={tec:impCol(enc,["TECNICO"]),cat:impCol(enc,["CATEGORIA"]),eq:impCol(enc,["EQUIPO"]),cod:impCol(enc,["CODIGO"]),act:impCol(enc,["ACTIVIDAD"]),
     fr:impCol(enc,["FRECUENCIA"]),fe:impCol(enc,["FECHA"]),es:impCol(enc,["ESTADO"]),no:impCol(enc,["NOTAS"])};
   if(c.eq<0||c.act<0||c.es<0)throw new Error(nombreArchivo+": la hoja Detalle no tiene las columnas esperadas");
-  var mesArchivo=0,nn=impNorm(nombreArchivo);Object.keys(IMP_MESES).forEach(function(k){if(new RegExp("(^| )"+k+"( |$)").test(nn))mesArchivo=IMP_MESES[k];});
-  var out=[],cuenta={};
+  var out=[];
   filas.slice(1).forEach(function(r,i){
     if(!r||!r.some(function(v){return v!=null&&String(v).trim()!=="";}))return;
-    var f=impFecha(c.fe>=0?r[c.fe]:null);if(f)cuenta[f.y*100+f.m]=(cuenta[f.y*100+f.m]||0)+1;
     out.push({fila:i+2,tecnico:c.tec>=0?r[c.tec]:"",cat:c.cat>=0?String(r[c.cat]||""):"",equipo:String(r[c.eq]||"").trim(),codigo:c.cod>=0?String(r[c.cod]==null?"":r[c.cod]).trim():"",
-      actividad:String(r[c.act]||"").trim(),frecuencia:c.fr>=0?r[c.fr]:"",fecha:f,hecho:impNorm(r[c.es])==="REALIZADO",notas:c.no>=0&&r[c.no]?String(r[c.no]).trim():""});
+      actividad:String(r[c.act]||"").trim(),frecuencia:c.fr>=0?r[c.fr]:"",fecha:impFecha(c.fe>=0?r[c.fe]:null),hecho:impNorm(r[c.es])==="REALIZADO",notas:c.no>=0&&r[c.no]?String(r[c.no]).trim():""});
   });
+  return impArmarInforme(nombreArchivo,out);
+}
+// Mes y año del informe: el del nombre (archivo o pestaña del panel); si no lo trae, el que más se repite en las fechas
+function impArmarInforme(nombreArchivo,out){
+  var mesArchivo=0,nn=impNorm(nombreArchivo),cuenta={};Object.keys(IMP_MESES).forEach(function(k){if(new RegExp("(^| )"+k+"( |$)").test(nn))mesArchivo=IMP_MESES[k];});
+  out.forEach(function(x){var f=x.fecha;if(f)cuenta[f.y*100+f.m]=(cuenta[f.y*100+f.m]||0)+1;});
   // mes y año del informe: el del nombre del archivo; si no lo trae, el que más se repite en las fechas
   var mejor=0;Object.keys(cuenta).forEach(function(k){if(!mejor||cuenta[k]>cuenta[mejor])mejor=k;});
   var anio=mejor?Math.floor(mejor/100):new Date().getFullYear();if(!mesArchivo)mesArchivo=mejor?mejor%100:0;
   if(!mesArchivo)throw new Error(nombreArchivo+": no se pudo saber de qué mes es (ponle el mes en el nombre, ej. Informe_Mtto_MAYO)");
   out.forEach(function(x){x.mes=x.fecha&&x.fecha.y===anio?x.fecha.m:mesArchivo;x.anio=anio;x.archivo=nombreArchivo;x.mesArchivo=mesArchivo;});
   return {archivo:nombreArchivo,mes:mesArchivo,anio:anio,filas:out};
+}
+// Lee directamente los meses del panel de Cumplimiento (la misma información de los Informe_Mtto)
+async function impLeerPanelCumplimiento(){
+  var r=await sb.from("mtto_meses").select("*").order("id");
+  if(r.error)throw new Error("No se pudo leer el panel de Cumplimiento: "+r.error.message);
+  var lista=[];
+  (r.data||[]).forEach(function(m){
+    var done=m.done||{},notes=m.notes||{};
+    var out=(m.tasks||[]).map(function(t,i){return {fila:i+1,tecnico:t.resp||"",cat:t.cat||"",equipo:String(t.equipo||"").trim(),codigo:String(t.codigo==null?"":t.codigo).trim(),
+      actividad:String(t.activ||"").trim(),frecuencia:t.freq||"",fecha:impFecha(t.fecha),hecho:!!done[t.id],notas:notes[t.id]?String(notes[t.id]).trim():""};});
+    if(!out.length)return;
+    try{lista.push(impArmarInforme("Panel "+(m.mes||""),out));}catch(e){}
+  });
+  if(!lista.length)throw new Error("El panel de Cumplimiento no tiene meses cargados");
+  return lista.sort(function(a,b){return (a.anio*12+a.mes)-(b.anio*12+b.mes);});
 }
 function impSistemaAgua(x){
   var m=impNorm(x.equipo).match(/AGUA PURIFICADA (\d{3,4}) ?L/);if(m)return m[1];
@@ -18153,7 +18172,8 @@ function impIndexar(tablas){
   Object.keys(idx).forEach(function(k){idx[k].sort(function(a,b){return ((a.semana||0)-(b.semana||0))||((a.orden||0)-(b.orden||0))||(a.id-b.id);});});
   return idx;
 }
-async function impAnalizarPreventivos(informes,personaDe,revertir){
+async function impAnalizarPreventivos(informes,personaDe,op){
+  if(typeof op!=="object"||!op)op={revertir:!!op};var revertir=!!op.revertir;
   informes=informes.slice().sort(function(a,b){return (a.anio*12+a.mes)-(b.anio*12+b.mes);});
   var anios={};informes.forEach(function(i){anios[i.anio]=1;});
   var tablas={},porId={};
@@ -18176,7 +18196,7 @@ async function impAnalizarPreventivos(informes,personaDe,revertir){
       decision[elegido.__t+"#"+elegido.id]={o:elegido,x:x};   // el informe más reciente manda
     });
   });
-  var cambios=[],resumen={ejecutar:0,revertir:0,reasignar:0,igual:0,pendRevertir:0};
+  var cambios=[],resumen={ejecutar:0,revertir:0,reasignar:0,igual:0,pendRevertir:0,cerrar:0,soloAppPend:0};
   Object.keys(decision).forEach(function(k){
     var d=decision[k],o=d.o,x=d.x,tec=personaDe(x.tecnico),patch={},motivo=[];
     if(x.hecho){
@@ -18193,15 +18213,24 @@ async function impAnalizarPreventivos(informes,personaDe,revertir){
   });
   // actividades de la app en esos meses que ningún informe trae
   var soloApp=[];
-  Object.keys(porId).forEach(function(k){var o=porId[k];if(!mesesCubiertos[o.anio*100+o.mes]||decision[k])return;if(o.estado==="rechazada")return;soloApp.push(o);});
+  Object.keys(porId).forEach(function(k){var o=porId[k],me=o.mes_reprogramado||o.mes;if(!mesesCubiertos[o.anio*100+me]||decision[k])return;if(o.estado==="rechazada")return;soloApp.push(o);});
+  // las que faltan (están en la app, no en el informe y siguen pendientes): si el informe es el que manda, quedan ejecutadas
+  soloApp.forEach(function(o){
+    if(o.estado==="ejecutado")return;resumen.soloAppPend++;
+    if(!op.cerrarSoloApp)return;
+    var me=o.mes_reprogramado||o.mes;
+    var patch={estado:"ejecutado",ejecutor:o.ejecutor||o.asignado_a||null,fecha_ejecucion:o.fecha_ejecucion||impISO({y:o.anio,m:me,d:new Date(o.anio,me,0).getDate()})};
+    if(!o.observaciones)patch.observaciones="Cerrada al cuadrar con el panel de Cumplimiento";
+    resumen.cerrar++;cambios.push({t:o.__t,id:o.id,o:o,x:{mesArchivo:me,anio:o.anio,hecho:true},patch:patch,motivo:["cerrar"],tec:o.asignado_a||""});
+  });
   // resumen por mes
   var porMes={};
-  informes.forEach(function(inf){var m=porMes[inf.anio*100+inf.mes]=porMes[inf.anio*100+inf.mes]||{anio:inf.anio,mes:inf.mes,archivo:inf.archivo,filas:0,hechas:0,noEnc:0,ejecutar:0,reasignar:0,revertir:0,pendRevertir:0,soloApp:0};
+  informes.forEach(function(inf){var m=porMes[inf.anio*100+inf.mes]=porMes[inf.anio*100+inf.mes]||{anio:inf.anio,mes:inf.mes,archivo:inf.archivo,filas:0,hechas:0,noEnc:0,ejecutar:0,reasignar:0,revertir:0,pendRevertir:0,soloApp:0,cerrar:0,soloPend:0};
     m.filas+=inf.filas.length;m.hechas+=inf.filas.filter(function(x){return x.hecho;}).length;});
   noEncontradas.forEach(function(x){var m=porMes[x.anio*100+x.mesArchivo];if(m)m.noEnc++;});
   cambios.forEach(function(c){var m=porMes[c.x.anio*100+c.x.mesArchivo];if(m)c.motivo.forEach(function(z){m[z]++;});});
   Object.keys(decision).forEach(function(k){var d=decision[k];if(!d.x.hecho&&d.o.estado==="ejecutado"){var m=porMes[d.x.anio*100+d.x.mesArchivo];if(m&&!revertir)m.pendRevertir++;}});
-  soloApp.forEach(function(o){var m=porMes[o.anio*100+o.mes];if(m)m.soloApp++;});
+  soloApp.forEach(function(o){var m=porMes[o.anio*100+(o.mes_reprogramado||o.mes)];if(m){m.soloApp++;if(o.estado!=="ejecutado")m.soloPend++;}});
   return {cambios:cambios,noEncontradas:noEncontradas,soloApp:soloApp,resumen:resumen,porMes:Object.keys(porMes).sort().map(function(k){return porMes[k];}),encontradas:Object.keys(decision).length};
 }
 function impLimpiarCaches(){
@@ -18301,20 +18330,21 @@ function ImportarInformesPanel(p){
   var _ip=S(E.infs||null),infs=_ip[0],setInfs=_ip[1];          // informes leídos
   var _ap=S(E.anP||null),anP=_ap[0],setAnP=_ap[1];            // análisis preventivos
   var _rp=S(!!E.revP),revP=_rp[0],setRevP=_rp[1];
+  var _cr=S(E.cerP!==undefined?E.cerP:true),cerP=_cr[0],setCerP=_cr[1];   // cerrar las que faltan (solo en la app)
   var _bp=S(E.msgP||""),msgP=_bp[0],setMsgP=_bp[1];
   var _cp=S(false),ocupP=_cp[0],setOcupP=_cp[1];
   var _is=S(E.solX||null),solX=_is[0],setSolX=_is[1];
   var _as=S(E.anS||null),anS=_as[0],setAnS=_as[1];
   var _rs=S(!!E.revS),revS=_rs[0],setRevS=_rs[1];
   var _bs=S(E.msgS||""),msgS=_bs[0],setMsgS=_bs[1];
-  React.useEffect(function(){IMP_ESTADO={infs:infs,anP:anP,revP:revP,msgP:msgP,solX:solX,anS:anS,revS:revS,msgS:msgS};},[infs,anP,revP,msgP,solX,anS,revS,msgS]);
+  React.useEffect(function(){IMP_ESTADO={infs:infs,anP:anP,revP:revP,cerP:cerP,msgP:msgP,solX:solX,anS:anS,revS:revS,msgS:msgS};},[infs,anP,revP,cerP,msgP,solX,anS,revS,msgS]);
   var _cs=S(false),ocupS=_cs[0],setOcupS=_cs[1];
   var refP=React.useRef(null),refS=React.useRef(null);
   var personaDe=React.useMemo(function(){return impPersonaFn(p.usuarios);},[p.usuarios]);
-  React.useEffect(function(){if(E.infs&&!E.anP){var m=E.msgP;impAnalizarPreventivos(E.infs,personaDe,!!E.revP).then(function(an){setAnP(an);setMsgP(m||"");}).catch(function(){});}},[]);
+  React.useEffect(function(){if(E.infs&&!E.anP){var m=E.msgP;impAnalizarPreventivos(E.infs,personaDe,{revertir:!!E.revP,cerrarSoloApp:E.cerP!==undefined?E.cerP:true}).then(function(an){setAnP(an);setMsgP(m||"");}).catch(function(){});}},[]);
 
-  async function analizarP(lista,rev){setOcupP(true);setMsgP("Comparando con la app…");
-    try{var an=await impAnalizarPreventivos(lista,personaDe,rev);setAnP(an);setMsgP("");}catch(e){setMsgP("⚠️ "+((e&&e.message)||e));}setOcupP(false);}
+  async function analizarP(lista,rev,cer){if(cer===undefined)cer=cerP;setOcupP(true);setMsgP("Comparando con la app…");
+    try{var an=await impAnalizarPreventivos(lista,personaDe,{revertir:rev,cerrarSoloApp:cer});setAnP(an);setMsgP("");}catch(e){setMsgP("⚠️ "+((e&&e.message)||e));}setOcupP(false);}
   async function elegirP(ev){
     var fs=[].slice.call(ev.target.files||[]);ev.target.value="";if(!fs.length)return;
     setOcupP(true);setAnP(null);setMsgP("Leyendo "+fs.length+" archivo"+(fs.length===1?"":"s")+"…");
@@ -18323,12 +18353,17 @@ function ImportarInformesPanel(p){
       setInfs(lista);await analizarP(lista,revP);
     }catch(e){setMsgP("⚠️ "+((e&&e.message)||e));setOcupP(false);}
   }
+  async function usarPanel(){
+    setOcupP(true);setAnP(null);setMsgP("Leyendo el panel de Cumplimiento…");
+    try{var lista=await impLeerPanelCumplimiento();setInfs(lista);await analizarP(lista,revP);}
+    catch(e){setMsgP("⚠️ "+((e&&e.message)||e));setOcupP(false);}
+  }
   async function aplicarP(){
     if(!anP||!anP.cambios.length)return;
     if(!window.confirm("Se van a actualizar "+anP.cambios.length+" actividades en la app para que queden como en los informes.\n\n¿Continuar?"))return;
     setOcupP(true);
     try{await impAplicarPreventivos(anP.cambios,quien,function(a,b){setMsgP("Guardando… "+a+" de "+b);});
-      registrarHistorial("importar_informes","Informes de cumplimiento aplicados: "+anP.cambios.length+" actividades ("+infs.map(function(i){return MTTO_MESES[i.mes-1];}).join(", ")+")",quien);
+      registrarHistorial("importar_informes","Informes de cumplimiento aplicados: "+anP.cambios.length+" actividades ("+infs.map(function(i){return MTTO_MESES[i.mes-1];}).join(", ")+")"+(anP.resumen.cerrar?" · "+anP.resumen.cerrar+" que faltaban quedaron ejecutadas":""),quien);
       setMsgP("✓ Listo: "+anP.cambios.length+" actividades quedaron como en los informes.");
       impLimpiarCaches();await analizarP(infs,revP);var fin="✓ Listo: la app quedó como en los informes. Abajo se ve lo que queda pendiente de revisar.";setMsgP(fin);
       IMP_ESTADO.msgP=fin;IMP_ESTADO.anP=null;   // al recargar el módulo se vuelve a comparar con lo guardado
@@ -18341,7 +18376,8 @@ function ImportarInformesPanel(p){
     var ch=[cab].concat(anP.cambios.map(function(c){return [MTTO_MESES[c.x.mesArchivo-1],IMP_NOMBRE_TABLA[c.t],impTextoActividad(c.o),c.tec,c.o.estado,c.x.hecho?"REALIZADO":"PENDIENTE",c.motivo.join(", ")];}));
     var ne=[["Mes","Técnico","Categoría","Equipo / área","Código","Actividad","Frecuencia","Fecha límite","Estado","Archivo","Fila"]].concat(anP.noEncontradas.map(function(x){return [MTTO_MESES[x.mesArchivo-1],x.tecnico,x.cat,x.equipo,x.codigo,x.actividad,x.frecuencia,impISO(x.fecha),x.hecho?"REALIZADO":"PENDIENTE",x.archivo,x.fila];}));
     var sa=[["Mes","Cronograma","Actividad","Estado","Asignado a"]].concat(anP.soloApp.map(function(o){return [MTTO_MESES[o.mes-1],IMP_NOMBRE_TABLA[o.__t],impTextoActividad(o),o.estado,o.asignado_a||""];}));
-    impDescargar("Comparacion_informes_vs_app.xlsx",[{nombre:"Cambios",filas:ch},{nombre:"No están en la app",filas:ne},{nombre:"Solo en la app",filas:sa}]);
+    sa=[sa[0]].concat(anP.soloApp.filter(function(o){return o.estado!=="ejecutado";}).map(function(o){return [MTTO_MESES[(o.mes_reprogramado||o.mes)-1],IMP_NOMBRE_TABLA[o.__t],impTextoActividad(o),o.estado,o.asignado_a||""];}));
+    impDescargar("Comparacion_informes_vs_app.xlsx",[{nombre:"Cambios",filas:ch},{nombre:"No están en la app",filas:ne},{nombre:"Pendientes solo en la app",filas:sa}]);
   }
   async function analizarS(lista,rev){setOcupS(true);setMsgS("Comparando con la app…");
     try{var an=await impAnalizarSolicitudes(lista,rev);setAnS(an);setMsgS("");}catch(e){setMsgS("⚠️ "+((e&&e.message)||e));}setOcupS(false);}
@@ -18383,9 +18419,9 @@ function ImportarInformesPanel(p){
   return h("div",{style:{display:"flex",flexDirection:"column",gap:16}},
     h("div",{style:card},
       h("div",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:16,color:"var(--navy)"}},"🔧 Preventivos · informes de cumplimiento"),
-      h("div",{style:{fontSize:13,color:"var(--gray)",margin:"6px 0 14px"}},"Sube los Informe_Mtto de cada mes (puedes elegir varios a la vez). Se buscan en Equipos, Inspecciones, Agua, Volumétrico y Calibraciones, y la app queda con el estado y el técnico que dice el informe. Si dos informes traen la misma actividad, manda el más reciente."),
+      h("div",{style:{fontSize:13,color:"var(--gray)",margin:"6px 0 14px"}},"Toma los meses directamente del panel de Cumplimiento, o sube los Informe_Mtto de cada mes (puedes elegir varios a la vez). Se buscan en Equipos, Inspecciones, Agua, Volumétrico y Calibraciones, y la app queda con el estado y el técnico que dice el informe. Si dos informes traen la misma actividad, manda el más reciente."),
       h("input",{ref:refP,type:"file",accept:".xlsx,.xls",multiple:true,style:{display:"none"},onChange:elegirP}),
-      h("div",{style:{display:"flex",gap:8,flexWrap:"wrap"}},btn(infs?"📂 Elegir otros informes":"📂 Elegir informes",function(){refP.current&&refP.current.click();},!infs,ocupP),
+      h("div",{style:{display:"flex",gap:8,flexWrap:"wrap"}},btn("📋 Usar el panel de Cumplimiento",usarPanel,!infs,ocupP),btn(infs?"📂 Elegir otros informes":"📂 Elegir informes",function(){refP.current&&refP.current.click();},false,ocupP),
         anP&&btn("⬇ Descargar comparación",descargarP,false,ocupP)),
       infs&&h("div",{style:{fontSize:12,color:"var(--gray)",marginTop:8}},infs.map(function(i){return MTTO_MESES[i.mes-1]+" "+i.anio+" ("+i.filas.length+")";}).join(" · ")),
       aviso(msgP),
@@ -18395,15 +18431,18 @@ function ImportarInformesPanel(p){
           chip(anP.resumen.ejecutar,"pasan a ejecutadas","#1D7A3E","#E9F7EF"),
           chip(anP.resumen.reasignar,"cambian de técnico","#0A66C2","#E8F1FC"),
           chip(anP.noEncontradas.length,"del informe no están en la app","#C45200","#FFF3E6"),
-          chip(anP.soloApp.length,"están en la app y no en los informes","#6b7a90","#F2F4F8")),
+          chip(anP.resumen.soloAppPend,"pendientes en la app que el informe no trae","#6b7a90","#F2F4F8")),
         h("div",{style:{overflowX:"auto",marginTop:14}},h("table",{style:{borderCollapse:"collapse",width:"100%"}},
-          h("thead",null,h("tr",null,["Mes","En el informe","Realizadas","Pasan a ejecutadas","Cambian técnico","Pendientes en informe y ejecutadas en app","No están en la app","Solo en la app"].map(function(t){return h("th",{key:t,style:th},t);}))),
+          h("thead",null,h("tr",null,["Mes","En el informe","Realizadas","Pasan a ejecutadas","Cambian técnico","Pendientes en informe y ejecutadas en app","No están en la app","Pendientes solo en la app"].map(function(t){return h("th",{key:t,style:th},t);}))),
           h("tbody",null,anP.porMes.map(function(m){return h("tr",{key:m.anio*100+m.mes},
             h("td",{style:Object.assign({},td,{fontWeight:700})},MTTO_MESES[m.mes-1]+" "+m.anio),h("td",{style:td},m.filas),h("td",{style:td},m.hechas),
-            h("td",{style:td},m.ejecutar),h("td",{style:td},m.reasignar),h("td",{style:td},revP?m.revertir:m.pendRevertir),h("td",{style:td},m.noEnc),h("td",{style:td},m.soloApp));})))),
+            h("td",{style:td},m.ejecutar),h("td",{style:td},m.reasignar),h("td",{style:td},revP?m.revertir:m.pendRevertir),h("td",{style:td},m.noEnc),h("td",{style:td},m.soloPend));})))),
         anP.resumen.pendRevertir+(revP?anP.resumen.revertir:0)>0&&h("label",{style:{display:"flex",gap:8,alignItems:"flex-start",marginTop:14,fontSize:13,cursor:"pointer",background:"#FFF8E6",border:"1px solid #F5DDB8",borderRadius:10,padding:"10px 12px"}},
           h("input",{type:"checkbox",checked:revP,disabled:ocupP,onChange:function(ev){var v=ev.target.checked;setRevP(v);analizarP(infs,v);},style:{marginTop:2}}),
           h("span",null,h("b",null,(revP?anP.resumen.revertir:anP.resumen.pendRevertir)+" actividades")," están ejecutadas en la app pero el informe las tiene pendientes. Si marcas esto, vuelven a quedar pendientes y se borra la fecha y quién las ejecutó en la app. Si no, se dejan ejecutadas.")),
+        anP.resumen.soloAppPend>0&&h("label",{style:{display:"flex",gap:8,alignItems:"flex-start",marginTop:10,fontSize:13,cursor:"pointer",background:"#EEF7F1",border:"1px solid #C6EBD6",borderRadius:10,padding:"10px 12px"}},
+          h("input",{type:"checkbox",checked:cerP,disabled:ocupP,onChange:function(ev){var v=ev.target.checked;setCerP(v);analizarP(infs,revP,v);},style:{marginTop:2}}),
+          h("span",null,h("b",null,anP.resumen.soloAppPend+" actividades")," están pendientes en la app pero el informe de ese mes no las trae (por ejemplo, de alguien que no sale en el panel). Si está marcado, quedan ejecutadas para que el mes cuadre con el panel.")),
         anP.noEncontradas.length>0&&h("div",{style:{fontSize:12,color:"var(--gray)",marginTop:10}},"Las que no están en la app no se crean: descarga la comparación para verlas (hoja \"No están en la app\")."),
         h("div",{style:{marginTop:14}},btn(anP.cambios.length?"✓ Aplicar "+anP.cambios.length+" cambios":"No hay nada que cambiar",aplicarP,true,ocupP||!anP.cambios.length)))),
     h("div",{style:card},
