@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261207f";
+window.APP_BUILD = "20261207g";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -17592,16 +17592,19 @@ function CargaSinAsignar(p){
   var h=React.createElement,S=React.useState;
   var lista=(p.lista||[]).filter(function(t){return CARGA_TABLA[t.fuente];});
   var nombres=(p.usuarios||[]).filter(function(u){return typeof accEsAsignable!=="function"||accEsAsignable(u,true);}).map(function(u){return u.nombre||u.username;}).filter(Boolean).sort(function(a,b){return a.localeCompare(b,"es");});
-  var _e=S(function(){var m={};lista.forEach(function(t){var hab=typeof respHabitual==="function"?respHabitual(CARGA_CLAVES[t.fuente](t.raw)):null;m[t.key]=hab&&hab.principal||"";});return m;}),elegido=_e[0],setElegido=_e[1];
+  var _e=S(function(){var mt=nombresMetrologia(p.usuarios),m={};lista.forEach(function(t){var hab=typeof respHabitual==="function"?respHabitual(CARGA_CLAVES[t.fuente](t.raw)):null;var n=hab&&hab.principal||"";if(n&&FUENTES_METROLOGIA[t.fuente]&&mt.length&&mt.indexOf(n)<0)n="";m[t.key]=n;});return m;}),elegido=_e[0],setElegido=_e[1];
   var _g=S(false),guardando=_g[0],setGuardando=_g[1];
   var _m=S(null),msg=_m[0],setMsg=_m[1];
+  var metro=nombresMetrologia(p.usuarios);
+  var opcionesDe=function(f){if(!FUENTES_METROLOGIA[f])return nombres;var m=nombres.filter(function(n){return metro.indexOf(n)>=0;});return m.length?m:nombres;};
+  var puede=function(t,n){return opcionesDe(t.fuente).indexOf(n)>=0;};
   var listos=lista.filter(function(t){return elegido[t.key];});
   var grupos=React.useMemo(function(){
     var m={},orden=[];
     lista.forEach(function(t,i){var g=cargaGrupoSinAsignar(t);if(!m[g]){m[g]={nombre:g,items:[],f:CARGA_ORDEN_GRUPO[t.fuente]!=null?CARGA_ORDEN_GRUPO[t.fuente]:9,i:i};orden.push(m[g]);}m[g].items.push(t);});
     return orden.sort(function(a,b){return (a.f-b.f)||(a.f===0?a.nombre.localeCompare(b.nombre,"es"):a.i-b.i);});
   },[lista.length]);
-  function todosA(n){if(!n)return;var m={};lista.forEach(function(t){m[t.key]=n;});setElegido(m);}
+  function todosA(n){if(!n)return;setElegido(function(prev){var m=Object.assign({},prev);lista.forEach(function(t){if(puede(t,n))m[t.key]=n;});return m;});}
   async function guardar(){
     if(!listos.length)return;
     setGuardando(true);setMsg(null);
@@ -17633,15 +17636,15 @@ function CargaSinAsignar(p){
         h("div",{style:{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",background:"var(--lighter)",borderRadius:10,padding:"8px 10px",marginBottom:4,position:"sticky",top:0,zIndex:1}},
           h("span",{style:{fontWeight:800,fontSize:12.5,color:"var(--navy)",textTransform:"uppercase",letterSpacing:0.3,flex:1,minWidth:140}},g.nombre),
           h("span",{style:{fontSize:11.5,fontWeight:700,color:"var(--gray)"}},listosG+" de "+g.items.length),
-          h("select",{value:"",onChange:function(ev){var v=ev.target.value;if(!v)return;setElegido(function(m){var n=Object.assign({},m);g.items.forEach(function(t){n[t.key]=v;});return n;});},style:Object.assign({},selStyle,{fontSize:12})},
-            [h("option",{key:"_",value:""},"Todo el grupo a…")].concat(nombres.map(function(n){return h("option",{key:n,value:n},n);})))),
+          h("select",{value:"",onChange:function(ev){var v=ev.target.value;if(!v)return;setElegido(function(m){var n=Object.assign({},m);g.items.forEach(function(t){if(puede(t,v))n[t.key]=v;});return n;});},style:Object.assign({},selStyle,{fontSize:12})},
+            [h("option",{key:"_",value:""},"Todo el grupo a…")].concat(opcionesDe(g.items[0].fuente).map(function(n){return h("option",{key:n,value:n},n);})))),
         g.items.map(function(t){
           var it=cargaItem(t);
           return h("div",{key:t.key,style:{display:"flex",gap:10,alignItems:"center",padding:"6px 4px",borderBottom:"1px solid var(--lighter)",fontSize:12.5}},
             h("span",{style:{minWidth:80,fontWeight:700,color:"var(--navy)"}},it.cod||"—"),
             h("span",{style:{flex:1,color:"#2b3a50"}},it.txt),
             h("select",{value:elegido[t.key]||"",onChange:function(ev){var v=ev.target.value;setElegido(function(m){var n=Object.assign({},m);n[t.key]=v;return n;});},style:selStyle},
-              [h("option",{key:"_",value:""},"Sin asignar")].concat(nombres.map(function(n){return h("option",{key:n,value:n},n);}))));
+              [h("option",{key:"_",value:""},"Sin asignar")].concat(opcionesDe(t.fuente).map(function(n){return h("option",{key:n,value:n},n);}))));
         }));
     }),
     msg&&h("div",{style:{color:"#C0001A",fontSize:12.5,marginTop:8}},msg),
@@ -17921,10 +17924,13 @@ function AsignacionMesPanel(p){
   // ── 2) Novedades: alguien no está
   var personas=Array.from(new Set(pend.map(function(x){return x.o.asignado_a;}).filter(Boolean))).sort(function(a,b){return a.localeCompare(b,"es");});
   var deAusente=ausente?pend.filter(function(x){return x.o.asignado_a===ausente;}):[];
-  var planNov={},sinRespaldo=[];
+  var planNov={},sinRespaldo=[],metroFuera=[],metroNov=nombresMetrologia(p.usuarios);
+  var esMetroX=function(x){return !!FUENTES_METROLOGIA[x.t.id]&&metroNov.length>0;};
+  var soloMetro=deAusente.length>0&&deAusente.every(esMetroX);   // si todo lo de esa persona es de metrología, solo se ofrecen técnicos de metrología
   deAusente.forEach(function(x){
     var d=destino;
     if(destino==="respaldo"){var hab=respHabitual(x.t.claves(x.o));d=hab&&hab.respaldo&&hab.respaldo!==ausente?hab.respaldo:(plan||"");if(!d){sinRespaldo.push(x);return;}}
+    if(esMetroX(x)&&metroNov.indexOf(d)<0){metroFuera.push(x);return;}   // volumétrico y calibraciones: solo a metrología
     (planNov[d]=planNov[d]||[]).push(x);
   });
   var nNov=Object.keys(planNov).reduce(function(a,k){return a+planNov[k].length;},0);
@@ -17951,11 +17957,11 @@ function AsignacionMesPanel(p){
       ausente&&h("textarea",{value:motivo,onChange:function(ev){setMotivo(ev.target.value);},rows:2,placeholder:"Observación: ej. vacaciones del 10 al 20, incapacidad, capacitación…",style:{width:"100%",boxSizing:"border-box",padding:"9px 10px",borderRadius:10,border:"1px solid var(--border)",fontFamily:"inherit",fontSize:13}}),
       ausente&&h("div",null,
         h("div",{style:{fontSize:12,fontWeight:700,color:"var(--gray)",marginBottom:4}},"Pasar sus actividades a:"),
-        sel(destino,function(v){setDestino(v||"respaldo");},[{v:"respaldo",t:"Su respaldo definido en cada equipo o área"}].concat(nombres.filter(function(n){return n!==ausente;}).map(function(n){return {v:n,t:n};})),null)),
+        sel(destino,function(v){setDestino(v||"respaldo");},[{v:"respaldo",t:"Su respaldo definido en cada equipo o área"}].concat(nombres.filter(function(n){return n!==ausente&&(!soloMetro||metroNov.indexOf(n)>=0);}).map(function(n){return {v:n,t:n};})),null)),
       ausente&&faltaPlan&&h("div",null,
         h("div",{style:{fontSize:12,fontWeight:700,color:"#C45200",marginBottom:4}},"Algunas no tienen respaldo definido. ¿A quién van esas?"),
-        sel(plan,setPlan,nombres.filter(function(n){return n!==ausente;}).map(function(n){return {v:n,t:n};}),"Elegir persona…")),
-      ausente&&h("div",{style:{fontSize:12.5,color:"var(--navy)"}},deAusente.length+" pendientes de "+ausente+(nNov?" → "+Object.keys(planNov).map(function(d){return d+": "+planNov[d].length;}).join(" · "):"")+(sinRespaldo.length?" · "+sinRespaldo.length+" sin destino":"")),
+        sel(plan,setPlan,nombres.filter(function(n){return n!==ausente&&(!soloMetro||metroNov.indexOf(n)>=0);}).map(function(n){return {v:n,t:n};}),"Elegir persona…")),
+      ausente&&h("div",{style:{fontSize:12.5,color:"var(--navy)"}},deAusente.length+" pendientes de "+ausente+(nNov?" → "+Object.keys(planNov).map(function(d){return d+": "+planNov[d].length;}).join(" · "):"")+(sinRespaldo.length?" · "+sinRespaldo.length+" sin destino":""),metroFuera.length>0&&h("div",{style:{fontSize:12,color:"#8a5a00",marginTop:4}},"⚠️ "+metroFuera.length+" de volumétrico o calibraciones se quedan con "+ausente+": solo pueden pasar a un técnico de metrología. Escoge uno para pasarlas también.")),
       ausente&&h("button",{type:"button",className:"mto-btn prim",disabled:!nNov||sinRespaldo.length>0||!!ocupado,onClick:aplicarNovedad},ocupado==="novedad"?"Reasignando…":"Reasignar "+nNov+" actividades"),
       novedades.length>0&&h("div",{style:{marginTop:6}},
         h("div",{style:{fontSize:11.5,fontWeight:800,color:"var(--gray)",letterSpacing:.3,margin:"6px 0"}},"ÚLTIMAS NOVEDADES"),
@@ -20543,6 +20549,10 @@ function accRolLegado(permisos){
 }
 // ¿Aparece en las listas para asignar órdenes y solicitudes?
 // Si todavía no se marcó: en Órdenes se sigue viendo a todos (legadoTodos) y en Solicitudes solo cargos de técnico/auxiliar, como hasta ahora.
+// Volumétrico y calibraciones (internas y externas) solo se asignan a técnicos de metrología
+var FUENTES_METROLOGIA={vol:1,cin:1,cex:1};
+function accEsMetrologia(u){return /metrolog/.test(String(u&&u.cargo||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,""));}
+function nombresMetrologia(usuarios){return (usuarios||[]).filter(accEsMetrologia).map(function(u){return u.nombre||u.username;}).filter(Boolean);}
 function accEsAsignable(u,legadoTodos){
   if(u&&typeof u.asignable==="boolean")return u.asignable;
   if(legadoTodos)return true;
@@ -21419,6 +21429,7 @@ function ResponsablesPanel(p){
     return function(){CAMBIOS_SIN_GUARDAR=null;};
   },[nBorr]);
   var nombres=usuarios.map(function(u){return u.nombre||u.username;}).sort(function(a,b){return a.localeCompare(b);});
+  if(esExtra){var _mt=nombresMetrologia(usuarios);if(_mt.length)nombres=nombres.filter(function(n){return _mt.indexOf(n)>=0;});}
   var temporizador=React.useRef(null);
   function aviso(t){setMsg(t);clearTimeout(temporizador.current);temporizador.current=setTimeout(function(){setMsg("");},3500);}   // un mensaje nuevo reinicia el tiempo (si no, el anterior borraba al nuevo)
   React.useEffect(function(){respCargar(true).then(function(m){setDatos(Object.assign({},m));});},[]);
