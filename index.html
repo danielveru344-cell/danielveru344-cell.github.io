@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261207d";
+window.APP_BUILD = "20261207e";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -16482,7 +16482,7 @@ async function aguaCargarAnio(anio){
 // Importa uno o varios cronogramas. Lo que ya está (mismo sistema, actividad, mes y semana) no se repite.
 async function aguaImportar(cronos,opc){
   var anio=cronos[0].anio,hoy=new Date(),hoyK=hoy.getFullYear()*12+hoy.getMonth()+1;
-  var ex=await aguaCargarAnio(anio),ya={};
+  var ex=(await mttoLeerTablaTodo("mtto_agua",anio)).slice(),ya={};
   var clave=function(o){return o.sistema+"|"+aguaNorm(o.actividad)+"|"+o.mes+"|"+o.semana;};
   ex.forEach(function(o){ya[clave(o)]=true;});
   var nuevas=[];
@@ -16790,7 +16790,7 @@ async function volCargarAnio(anio){
 }
 async function volImportar(c,opc){
   var hoy=new Date(),hoyK=hoy.getFullYear()*12+hoy.getMonth()+1;
-  var ex=await volCargarAnio(c.anio),ya={};
+  var ex=(await mttoLeerTablaTodo("mtto_volumetrico",c.anio)).slice(),ya={};
   var clave=function(o){return volNorm(o.codigo)+"|"+o.tipo+"|"+o.mes;};
   ex.forEach(function(o){ya[clave(o)]=true;});
   var nuevas=[];
@@ -17015,7 +17015,7 @@ async function cexCargarAnio(anio){
 }
 async function cexImportar(c,opc){
   var hoy=new Date(),hoyK=hoy.getFullYear()*12+hoy.getMonth()+1;
-  var ex=await cexCargarAnio(c.anio),ya={};
+  var ex=(await mttoLeerTablaTodo("mtto_cal_externa",c.anio)).slice(),ya={};
   var clave=function(o){return cexNorm(o.codigo)+"|"+o.tipo+"|"+o.mes;};
   ex.forEach(function(o){ya[clave(o)]=true;});
   var nuevas=[];
@@ -17241,7 +17241,7 @@ async function cinCargarAnio(anio){
 }
 async function cinImportar(c,opc){
   var hoy=new Date(),hoyK=hoy.getFullYear()*12+hoy.getMonth()+1;
-  var ex=await cinCargarAnio(c.anio),ya={};
+  var ex=(await mttoLeerTablaTodo("mtto_cal_interna",c.anio)).slice(),ya={};
   var clave=function(o){return cinNorm(o.codigo)+"|"+o.tipo+"|"+o.mes;};
   ex.forEach(function(o){ya[clave(o)]=true;});
   var nuevas=[];
@@ -18594,7 +18594,13 @@ function cumplMapInspeccion(i){
 // Ahora una sola consulta sirve a todas si llegan juntas (o con menos de 60 s de diferencia; cualquier cambio la renueva), y se lee por páginas
 // para no quedar cortados en 1000 filas.
 var MTTO_RAW={};
-function mttoLeerTabla(tabla,anio){
+// La app muestra y cuenta datos desde este mes. Lo anterior queda guardado en la base pero no aparece ni cuenta.
+var DATOS_DESDE={anio:2026,mes:5};
+var DATOS_DESDE_ISO=DATOS_DESDE.anio+"-"+String(DATOS_DESDE.mes).padStart(2,"0")+"-01";
+function datosVisibles(o){return (o.anio||0)*12+(o.mes_reprogramado||o.mes||0)>=DATOS_DESDE.anio*12+DATOS_DESDE.mes;}
+function datosFechaVisible(iso){if(!iso)return false;var d=new Date(iso);return !isNaN(d)&&d>=new Date(DATOS_DESDE.anio,DATOS_DESDE.mes-1,1);}
+function mttoLeerTabla(tabla,anio){return mttoLeerTablaTodo(tabla,anio).then(function(f){return f.filter(datosVisibles);});}
+function mttoLeerTablaTodo(tabla,anio){
   var k=tabla+"|"+anio,c=MTTO_RAW[k];
   if(c&&Date.now()-c.ts<60000)return c.p;
   var p=(async function(){
@@ -18623,7 +18629,8 @@ async function cumplCargarPreventivos(anio){
 }
 async function cumplCargarOrdenes(anio){
   var filas=[],desde=0;
-  var ini=new Date(anio,0,1).toISOString(),fin=new Date(anio+1,0,1).toISOString();
+  if(anio<DATOS_DESDE.anio)return [];
+  var ini=new Date(anio,anio===DATOS_DESDE.anio?DATOS_DESDE.mes-1:0,1).toISOString(),fin=new Date(anio+1,0,1).toISOString();
   while(true){
     // Las que no tienen fecha de asignación (p. ej. las cargadas desde el Excel) se ubican por su fecha de solicitud
     var r=await sb.from("solicitudes_mantenimiento").select("*").in("estado",["asignada","cerrada"])
@@ -18690,7 +18697,7 @@ function cumplArrastreOrdenes(anio){
   var ini=new Date(anio,0,1).toISOString();
   return sb.from("solicitudes_mantenimiento").select("*").eq("estado","asignada")
     .or("asignado_en.lt."+ini+",and(asignado_en.is.null,enviado_en.lt."+ini+")").limit(2000)
-    .then(function(r){return (r.data||[]).map(cumplMapOrden).map(function(t){return Object.assign({},t,{arrastre:true});});},function(){return [];});
+    .then(function(r){return (r.data||[]).filter(function(s){return datosFechaVisible(s.asignado_en||s.enviado_en);}).map(cumplMapOrden).map(function(t){return Object.assign({},t,{arrastre:true});});},function(){return [];});
 }
 // Lo que un técnico tiene pendiente hoy: las solicitudes asignadas de meses (o años) anteriores que siguen abiertas
 // se muestran en el mes actual, con la fecha desde la que están pendientes. Las cerradas se quedan en su mes.
@@ -19601,7 +19608,7 @@ async function indLeerSolicitudes(){
     if(r.error)throw r.error;
     filas=filas.concat(r.data||[]);if(!r.data||r.data.length<1000)break;desde+=1000;
   }
-  return filas;
+  return filas.filter(function(s){return s.enviado_en?datosFechaVisible(s.enviado_en):(s.anio||0)>DATOS_DESDE.anio;});
 }
 function indCargar(anio){
   var k="a"+anio,c=IND_CACHE[k];
