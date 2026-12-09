@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261209c";
+window.APP_BUILD = "20261209d";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -20251,7 +20251,7 @@ function IndPrevSemanal(p){
         return h("div",{key:g.k,style:{display:"flex",flexDirection:"column",gap:8}},
           h("div",{style:{display:"flex",alignItems:"center",gap:8,margin:"6px 0 2px"}},
             h("span",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:13,color:venc?"#9b4a43":"#0D2F5C"}},MTTO_MESES[g.mes-1]+" "+g.anio),
-            h("span",{style:{fontSize:11,fontWeight:800,color:venc?"#9b4a43":"#5b84b1",background:venc?"#f6e3e1":"#e3edf8",borderRadius:20,padding:"1px 9px"}},g.l.length+(venc?" vencidos":" pendientes")),
+            h("span",{style:{fontSize:11,fontWeight:800,color:venc?"#9b4a43":"#5b84b1",background:venc?"#f6e3e1":"#e3edf8",borderRadius:20,padding:"1px 9px"}},g.l.length+(venc?" de meses anteriores":" pendientes")),
             h("span",{style:{flex:1,height:1,background:"#eef2f7"}})),
           g.l.map(function(x){return item(x,venc);}));}):null;
     }else{var l=pest==="act"?ejAct:ejAnt;cuerpo=l.length?l.map(function(x){return item(x,false);}):null;}
@@ -20260,7 +20260,7 @@ function IndPrevSemanal(p){
         h("div",{style:{display:"flex",alignItems:"center",gap:12,padding:"16px 18px",borderBottom:"1px solid #eef2f7"}},
           h("span",{className:"sw-av",style:{background:colorAv(detalle)}},iniciales(detalle)),
           h("div",{style:{flex:1,minWidth:0}},h("div",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:16,color:"#0D2F5C"}},detalle),
-            h("div",{style:{fontSize:12,color:"#64748b"}},infoGrupo(grupoDe(detalle))[1]+" · "+pend.length+" preventivos pendientes · "+pend.filter(function(x){return new Date(x.anio,x.mes,1).getTime()<=tNow;}).length+" vencidos")),
+            h("div",{style:{fontSize:12,color:"#64748b"}},infoGrupo(grupoDe(detalle))[1]+" · "+pend.length+" preventivos pendientes · "+pend.filter(function(x){return new Date(x.anio,x.mes,1).getTime()<=tNow;}).length+" de meses anteriores")),
           h("button",{type:"button",onClick:function(){setDetalle(null);},style:{border:"none",background:"#f1f5f9",width:32,height:32,borderRadius:16,cursor:"pointer",color:"#5b6b82",fontSize:14}},"✕")),
         h("div",{style:{display:"flex",gap:6,padding:"10px 18px",borderBottom:"1px solid #eef2f7",flexWrap:"wrap"}},
           [["abiertas","Pendientes por mes ("+pend.length+")"],["act","Ejecutados semana "+semAct+" ("+ejAct.length+")"],["ant","Ejecutados semana "+semAnt+" ("+ejAnt.length+")"]].map(function(x){
@@ -20269,16 +20269,16 @@ function IndPrevSemanal(p){
           cuerpo||h("div",{style:{fontSize:12.5,color:"#94a3b8",padding:"20px 0",textAlign:"center"}},"No hay preventivos en esta lista.")))),document.body);
   }
   var gNom=grupo?infoGrupo(grupo)[1]:"Todos los grupos";
-  var imprimir=function(){indImprimir(refImp.current,"Indicadores · Mantenimientos preventivos","Semana "+semAnt+" vs. semana "+semAct+" · "+gNom+(busca?" · búsqueda: "+busca:"")+(soloViejas?" · solo con vencidos":""));};
+  var imprimir=function(){indImprimir(refImp.current,"Indicadores · Mantenimientos preventivos","Semana "+semAnt+" vs. semana "+semAct+" · "+gNom+(busca?" · búsqueda: "+busca:"")+(soloViejas?" · solo con meses anteriores":""));};
   return h("div",{ref:refImp},h(IndCaja,{titulo:"Semana anterior vs. semana actual",sub:"Por persona: con cuántos preventivos abiertos cerró la semana "+semAnt+" ("+fmt(lunAnt)+" al "+fmt(finAntTxt)+") y con cuántos va la semana "+semAct+". Toca una tarjeta para ver cuáles faltan y de qué meses."},
     h("div",{style:{display:"flex",gap:10,flexWrap:"wrap",marginBottom:14}},
-      [["Preventivos abiertos",tot.asig,"#0D2F5C","#eef3f9"],["Ejecutados esta semana",tot.cerr,"#2f6f53","#e6f2ec"],["Vencidos (meses pasados)",tot.viejas,"#9b4a43","#f6e3e1"]].map(function(k,i){
+      [["Abiertos del mes",tot.asig-tot.viejas,"#0D2F5C","#eef3f9"],["Abiertos meses anteriores",tot.viejas,"#9b4a43","#f6e3e1"],["Ejecutados esta semana",tot.cerr,"#2f6f53","#e6f2ec"]].map(function(k,i){
         return h("div",{key:i,style:{flex:"1 1 150px",background:k[3],borderRadius:14,padding:"10px 14px"}},h("div",{style:{fontSize:11,fontWeight:700,color:k[2],opacity:.85}},k[0]),h("div",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:22,color:k[2]}},k[1]));})),
     h("div",{className:"ind-no-print",style:{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center",marginBottom:14}},
       h(IndSelect,{label:"Grupo",opciones:[{v:"",t:"Todos"}].concat(GRUPOS.filter(function(g){return todas.some(function(f){return grupoDe(f.n)===g[0];});}).map(function(g){return {v:g[0],t:g[1]};})),valor:grupo,onChange:setGrupo}),
       h("input",{value:busca,onChange:function(ev){setBusca(ev.target.value);},placeholder:"Buscar persona…",style:{flex:"1 1 180px",maxWidth:260,padding:"8px 12px",borderRadius:10,border:"1px solid #d8e0ea",fontFamily:"inherit",fontSize:13}}),
-      h(IndSelect,{label:"Ordenar",opciones:[{v:"abiertas",t:"Más abiertos"},{v:"viejas",t:"Más vencidos"},{v:"cerradas",t:"Más ejecutados esta semana"},{v:"nombre",t:"Nombre"}],valor:orden,onChange:setOrden}),
-      h("label",{style:{display:"inline-flex",alignItems:"center",gap:7,fontSize:12.5,fontWeight:700,color:"#64748b",cursor:"pointer"}},h("input",{type:"checkbox",checked:soloViejas,onChange:function(ev){setSoloViejas(ev.target.checked);}}),"Solo con vencidos"),
+      h(IndSelect,{label:"Ordenar",opciones:[{v:"abiertas",t:"Más abiertos"},{v:"viejas",t:"Más de meses anteriores"},{v:"cerradas",t:"Más ejecutados esta semana"},{v:"nombre",t:"Nombre"}],valor:orden,onChange:setOrden}),
+      h("label",{style:{display:"inline-flex",alignItems:"center",gap:7,fontSize:12.5,fontWeight:700,color:"#64748b",cursor:"pointer"}},h("input",{type:"checkbox",checked:soloViejas,onChange:function(ev){setSoloViejas(ev.target.checked);}}),"Solo con meses anteriores"),
       h("button",{type:"button",onClick:imprimir,style:IND_BTN_IMPRIMIR,title:"Imprime las tarjetas tal como están filtradas"},"🖨 Imprimir")),
     filas.length?GRUPOS.filter(function(g){return filas.some(function(f){return grupoDe(f.n)===g[0];});}).map(function(g){
       var deG=filas.filter(function(f){return grupoDe(f.n)===g[0];});
@@ -20291,14 +20291,14 @@ function IndPrevSemanal(p){
         h("div",{className:"ind-grid-tarjetas",style:{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(min(340px,100%),1fr))",gap:14}},deG.map(function(f){
           return h("button",{key:f.n,type:"button",className:"sw-card",style:{borderTop:"3px solid "+g[2]},onClick:function(){setPest("abiertas");setDetalle(f.n);}},
             h("div",{className:"sw-cab"},h("span",{className:"sw-av",style:{background:colorAv(f.n)}},iniciales(f.n)),
-              h("span",{className:"sw-nom"},f.n),f.act.viejas>0&&h("span",{className:"sw-alerta"},"⚠ "+f.act.viejas+" vencidos"),anillosDe(f.n)),
+              h("span",{className:"sw-nom"},f.n),anillosDe(f.n)),
             h("div",{className:"sw-cols"},
               h("div",{className:"sw-col"},h("div",{className:"sw-sem"},"Semana "+semAnt),h("div",{className:"sw-sub"},"anterior"),
-                fila("Abiertos al cierre",f.ant.asig,"az"),fila("Ejecutados",f.ant.cerr,"ve"),fila("Vencidos",f.ant.viejas,f.ant.viejas?"ro":"az")),
+                fila("Abiertos del mes",f.ant.asig-f.ant.viejas,"az"),fila("Abiertos meses anteriores",f.ant.viejas,f.ant.viejas?"ro":"az"),fila("Ejecutados",f.ant.cerr,"ve")),
               h("div",{className:"sw-col act"},h("div",{className:"sw-sem"},"Semana "+semAct),h("div",{className:"sw-sub"},"actual · va corrida"),
-                fila("Abiertos al cierre",f.act.asig,"az",f.ant.asig,true),fila("Ejecutados",f.act.cerr,"ve",f.ant.cerr,false),fila("Vencidos",f.act.viejas,f.act.viejas?"ro":"az",f.ant.viejas,true))));})));})
+                fila("Abiertos del mes",f.act.asig-f.act.viejas,"az"),fila("Abiertos meses anteriores",f.act.viejas,f.act.viejas?"ro":"az"),fila("Ejecutados",f.act.cerr,"ve"))));})));})
     :h("div",{style:{fontSize:12.5,color:"#64748b"}},todas.length?"Nadie coincide con los filtros.":"No hay preventivos en estas dos semanas."),
-    h("div",{style:{fontSize:11.5,color:"#64748b",marginTop:12,lineHeight:1.5}},"Incluye equipos, inspecciones locativas, agua purificada, material volumétrico y calibraciones. Abiertos al cierre: de meses ya iniciados y sin ejecutar al terminar la semana. Ejecutados: según su fecha de ejecución. Vencidos: abiertos de meses que ya terminaron."),
+    h("div",{style:{fontSize:11.5,color:"#64748b",marginTop:12,lineHeight:1.5}},"Incluye equipos, inspecciones locativas, agua purificada, material volumétrico y calibraciones. Abiertos del mes: los del mes en curso sin ejecutar al terminar la semana. Abiertos meses anteriores: los de meses que ya terminaron y siguen sin ejecutar. Ejecutados: según su fecha de ejecución."),
     vistaDetalle));
 }
 
