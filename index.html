@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261209a";
+window.APP_BUILD = "20261209b";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -20086,7 +20086,7 @@ function IndSolSemanal(p){
   var tot={asig:0,cerr:0,viejas:0};enGrupo.forEach(function(f){tot.asig+=f.act.asig;tot.cerr+=f.act.cerr;tot.viejas+=f.act.viejas;});
   var iniciales=function(n){return String(n).split(/\s+/).filter(Boolean).slice(0,2).map(function(w){return w.charAt(0).toUpperCase();}).join("");};
   var colorAv=function(n){var c=["#5b84b1","#3f8f6b","#8a7bb8","#c9973a","#c0645c","#4a9aa8","#7a8aa0"];var x=0;for(var i=0;i<n.length;i++)x=(x*31+n.charCodeAt(i))%997;return c[x%c.length];};
-  var flecha=function(a,b,menosEsMejor){if(a===b)return h("span",{className:"sw-fl igual"},"=");var mejor=menosEsMejor?b<a:b>a;return h("span",{className:"sw-fl "+(mejor?"bien":"mal")},(b>a?"▲":"▼")+" "+Math.abs(b-a));};
+  var flecha=function(){return null;};   // sin flechitas: se comparan las dos columnas a simple vista
   var fila=function(lbl,v,tipo,ant,menos){return h("div",{className:"sw-dato"},h("span",{className:"sw-lbl"},lbl),h("span",{className:"sw-val "+tipo},v,ant!=null?flecha(ant,v,menos):null));};
   var fmt=function(d){return String(d.getDate()).padStart(2,"0")+"/"+String(d.getMonth()+1).padStart(2,"0");};
   var finAntTxt=new Date(lunAct);finAntTxt.setDate(finAntTxt.getDate()-1);
@@ -20218,7 +20218,7 @@ function IndPrevSemanal(p){
   var tot={asig:0,cerr:0,viejas:0};enGrupo.forEach(function(f){tot.asig+=f.act.asig;tot.cerr+=f.act.cerr;tot.viejas+=f.act.viejas;});
   var iniciales=function(n){return String(n).split(/\s+/).filter(Boolean).slice(0,2).map(function(w){return w.charAt(0).toUpperCase();}).join("");};
   var colorAv=function(n){var c=["#5b84b1","#3f8f6b","#8a7bb8","#c9973a","#c0645c","#4a9aa8","#7a8aa0"];var x=0;for(var i=0;i<n.length;i++)x=(x*31+n.charCodeAt(i))%997;return c[x%c.length];};
-  var flecha=function(a,b,menosEsMejor){if(a===b)return h("span",{className:"sw-fl igual"},"=");var mejor=menosEsMejor?b<a:b>a;return h("span",{className:"sw-fl "+(mejor?"bien":"mal")},(b>a?"▲":"▼")+" "+Math.abs(b-a));};
+  var flecha=function(){return null;};   // sin flechitas: se comparan las dos columnas a simple vista
   var fila=function(lbl,v,tipo,ant,menos){return h("div",{className:"sw-dato"},h("span",{className:"sw-lbl"},lbl),h("span",{className:"sw-val "+tipo},v,ant!=null?flecha(ant,v,menos):null));};
   var fmt=function(d){return String(d.getDate()).padStart(2,"0")+"/"+String(d.getMonth()+1).padStart(2,"0");};
   var finAntTxt=new Date(lunAct);finAntTxt.setDate(finAntTxt.getDate()-1);
@@ -20339,7 +20339,7 @@ function IndResumen(p){
   var pctBit=tot.esp?Math.round(tot.rep/tot.esp*100):null;
   var iniciales=function(n){return String(n).split(/\s+/).filter(Boolean).slice(0,2).map(function(w){return w.charAt(0).toUpperCase();}).join("");};
   var colorAv=function(n){var c=["#5b84b1","#3f8f6b","#8a7bb8","#c9973a","#c0645c","#4a9aa8","#7a8aa0"];var v=0;for(var i=0;i<n.length;i++)v=(v*31+n.charCodeAt(i))%997;return c[v%c.length];};
-  var flecha=function(a,b,menos){if(a==null||b==null||a===b)return a===b?h("span",{className:"sw-fl igual"},"="):null;var mejor=menos?b<a:b>a;return h("span",{className:"sw-fl "+(mejor?"bien":"mal")},(b>a?"▲":"▼")+" "+Math.abs(b-a));};
+  var flecha=function(){return null;};   // sin flechitas
   var bloque=function(ic,tit,val,sub,col,ant,menos){return h("div",{className:"rs-bloque"},
     h("div",{className:"rs-bl-tit"},ic+" "+tit),
     h("div",{className:"rs-bl-val",style:{color:col}},val,flecha(ant,typeof val==="number"?val:null,menos)),
