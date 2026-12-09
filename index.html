@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261209f";
+window.APP_BUILD = "20261209g";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -20314,6 +20314,7 @@ function IndResumen(p){
   var _d=S(null),detalle=_d[0],setDetalle=_d[1];
   var _us=S([]),usuarios=_us[0],setUsuarios=_us[1];
   var _l=S(false),listo=_l[0],setListo=_l[1];
+  var refImp=React.useRef(null);
   React.useEffect(function(){(typeof accCargarUsuarios==="function"?accCargarUsuarios():Promise.resolve([])).then(function(l){setUsuarios(l||[]);},function(){});var t=setTimeout(function(){setListo(true);},60);return function(){clearTimeout(t);};},[]);
   var x=useIndDatos(p.anio);if(!x.d)return h(IndCargando,{error:x.error});var d=x.d;
   var GRUPOS=[["equipos","Técnicos de equipos","#5b84b1","#e3edf8"],["apoyo","Apoyo crítico","#8a7bb8","#eee8f6"],["metrologia","Metrología","#3f8f8a","#e0f2f0"],["locativo","Auxiliares locativos","#c9973a","#f8efdc"],["otros","Otros","#7a8aa0","#eef1f5"]];
@@ -20343,10 +20344,10 @@ function IndResumen(p){
   var filas=enGrupo.filter(function(f){return !q||indNormPersona(f.n).indexOf(q)>=0;});
   var ords={pend:function(a,b){return (b.prev.act.asig+b.sol.act.asig)-(a.prev.act.asig+a.sol.act.asig);},
     venc:function(a,b){return (b.prev.act.viejas+b.sol.act.viejas)-(a.prev.act.viejas+a.sol.act.viejas);},
-    bit:function(a,b){return (a.bit.act==null?999:a.bit.act)-(b.bit.act==null?999:b.bit.act);},nombre:function(){return 0;}};
+    bit:function(a,b){return (a.bit.ant==null?999:a.bit.ant)-(b.bit.ant==null?999:b.bit.ant);},nombre:function(){return 0;}};
   filas.sort(function(a,b){return ords[orden](a,b)||a.n.localeCompare(b.n,"es");});
   var tot={prev:0,venc:0,sol:0,viejas:0,rep:0,esp:0};
-  enGrupo.forEach(function(f){tot.prev+=f.prev.act.asig;tot.venc+=f.prev.act.viejas;tot.sol+=f.sol.act.asig;tot.viejas+=f.sol.act.viejas;tot.rep+=f.bit.repAct;tot.esp+=f.bit.espAct;});
+  enGrupo.forEach(function(f){tot.prev+=f.prev.act.asig;tot.venc+=f.prev.act.viejas;tot.sol+=f.sol.act.asig;tot.viejas+=f.sol.act.viejas;tot.rep+=f.bit.repAnt;tot.esp+=f.bit.espAnt;});
   var pctBit=tot.esp?Math.round(tot.rep/tot.esp*100):null;
   var iniciales=function(n){return String(n).split(/\s+/).filter(Boolean).slice(0,2).map(function(w){return w.charAt(0).toUpperCase();}).join("");};
   var colorAv=function(n){var c=["#5b84b1","#3f8f6b","#8a7bb8","#c9973a","#c0645c","#4a9aa8","#7a8aa0"];var v=0;for(var i=0;i<n.length;i++)v=(v*31+n.charCodeAt(i))%997;return c[v%c.length];};
@@ -20373,7 +20374,7 @@ function IndResumen(p){
               h("div",{style:{fontSize:12,color:"#64748b"}},infoGrupo(grupoDe(f.n))[1]+" · semana "+semAnt+" vs. semana "+semAct)),
             h("button",{type:"button",onClick:function(){setDetalle(null);},style:{border:"none",background:"#f1f5f9",width:32,height:32,borderRadius:16,cursor:"pointer",color:"#5b6b82",fontSize:14}},"✕")),
           h("div",{style:{padding:"12px 18px 18px",display:"flex",flexDirection:"column",gap:14}},
-            seccion("🔧 Mantenimientos preventivos",[fila("Abiertos al cierre",f.prev.ant.asig,f.prev.act.asig,true),fila("Ejecutados",f.prev.ant.cerr,f.prev.act.cerr,false),fila("Vencidos",f.prev.ant.viejas,f.prev.act.viejas,true)]),
+            seccion("🔧 Mantenimientos preventivos",[fila("Abiertos del mes",f.prev.ant.asig-f.prev.ant.viejas,f.prev.act.asig-f.prev.act.viejas,true),fila("Abiertos meses anteriores",f.prev.ant.viejas,f.prev.act.viejas,true),fila("Ejecutados",f.prev.ant.cerr,f.prev.act.cerr,false)]),
             seccion("📨 Solicitudes de mantenimiento",[fila("Asignadas sin cerrar",f.sol.ant.asig,f.sol.act.asig,true),fila("Cerradas",f.sol.ant.cerr,f.sol.act.cerr,false),fila("Con más de 30 días",f.sol.ant.viejas,f.sol.act.viejas,true)]),
             seccion("📓 Bitácora",[fila("Tiempo reportado",f.bit.ant,f.bit.act,false," %"),
               h("div",{key:"h",className:"rs-dfila"},h("span",{className:"rs-dlbl"},"Horas"),h("span",{className:"rs-dval"},indHoras(f.bit.repAnt)+" / "+indHoras(f.bit.espAnt)),h("span",{className:"rs-dval act"},indHoras(f.bit.repAct)+" / "+indHoras(f.bit.espAct)))]),
@@ -20382,19 +20383,24 @@ function IndResumen(p){
     }
   }
   var tendencia=MTTO_MESES.map(function(nm,i){var r=indPrevMes(d,i+1);return {m:nm.slice(0,3),p:indPct(r.total),t:r.total.total};});
-  return h("div",null,
+  var gNom=grupo?infoGrupo(grupo)[1]:"Todos los grupos";
+  var corte="Corte: semana "+semAnt+" ("+indRangoSemana(lunAnt)+") a semana "+semAct+" ("+indRangoSemana(lunAct)+", al "+fmt(ahora)+")";
+  var imprimir=function(){indImprimir(refImp.current,"Indicadores · Resumen por persona",corte+" · "+gNom+(busca?" · búsqueda: "+busca:""));};
+  return h("div",null,h("div",{ref:refImp},
     // resumen general
     h("div",{className:"rs-tiles"},
-      [["🔧","Preventivos abiertos",tot.prev,tot.venc?tot.venc+" vencidos":"ninguno vencido","#0D2F5C","#eef3f9"],
+      [["🔧","Preventivos abiertos",tot.prev,tot.venc?tot.venc+" de meses anteriores":"ninguno de meses anteriores","#0D2F5C","#eef3f9"],
        ["📨","Solicitudes sin cerrar",tot.sol,tot.viejas?tot.viejas+" con más de 30 días":"ninguna con +30 días","#7c4a1e","#f8efdc"],
-       ["📓","Tiempo reportado",pctBit==null?"—":pctBit+" %","esta semana, hasta ahora","#2f6f53","#e6f2ec"]].map(function(k,i){
+       ["📓","Bitácora · tiempo reportado",pctBit==null?"—":pctBit+" %","semana "+semAnt+" completa ("+indRangoSemana(lunAnt)+")","#2f6f53","#e6f2ec"]].map(function(k,i){
         return h("div",{key:i,className:"rs-tile",style:{background:k[5]}},h("div",{className:"rs-tile-ic"},k[0]),
           h("div",null,h("div",{className:"rs-tile-lbl",style:{color:k[4]}},k[1]),h("div",{className:"rs-tile-val",style:{color:k[4]}},k[2]),h("div",{className:"rs-tile-sub"},k[3])));})),
-    h(IndCaja,{titulo:"¿Cómo va cada persona esta semana?",sub:"Semana "+semAct+" (desde el "+fmt(lunAct)+"), comparada con la semana "+semAnt+". Toca una tarjeta para ver la comparación completa."},
-      h("div",{style:{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center",marginBottom:14}},
+    h(IndCaja,{titulo:"¿Cómo va cada persona esta semana?",subNoPrint:true,sub:"Preventivos y solicitudes: como van en la semana "+semAct+". Bitácora: la semana "+semAnt+" completa. Toca una tarjeta para ver la comparación completa."},
+      h("div",{style:{fontSize:12,fontWeight:700,color:"#0D2F5C",background:"#eef3f9",borderRadius:10,padding:"7px 12px",marginBottom:12,display:"inline-block"}},"📅 "+corte),
+      h("div",{className:"ind-no-print",style:{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center",marginBottom:14}},
         h(IndSelect,{label:"Grupo",opciones:[{v:"",t:"Todos"}].concat(GRUPOS.filter(function(g){return todas.some(function(f){return grupoDe(f.n)===g[0];});}).map(function(g){return {v:g[0],t:g[1]};})),valor:grupo,onChange:setGrupo}),
         h("input",{value:busca,onChange:function(ev){setBusca(ev.target.value);},placeholder:"Buscar persona…",style:{flex:"1 1 160px",maxWidth:240,padding:"8px 12px",borderRadius:10,border:"1px solid #d8e0ea",fontFamily:"inherit",fontSize:13}}),
-        h(IndSelect,{label:"Ordenar",opciones:[{v:"pend",t:"Más pendientes"},{v:"venc",t:"Más vencidos / +30 días"},{v:"bit",t:"Menos tiempo reportado"},{v:"nombre",t:"Nombre"}],valor:orden,onChange:setOrden})),
+        h(IndSelect,{label:"Ordenar",opciones:[{v:"pend",t:"Más pendientes"},{v:"venc",t:"Más vencidos / +30 días"},{v:"bit",t:"Menos tiempo reportado"},{v:"nombre",t:"Nombre"}],valor:orden,onChange:setOrden}),
+        h("button",{type:"button",onClick:imprimir,style:IND_BTN_IMPRIMIR,title:"Imprime las tarjetas tal como están filtradas"},"🖨 Imprimir")),
       filas.length?GRUPOS.filter(function(g){return filas.some(function(f){return grupoDe(f.n)===g[0];});}).map(function(g){
         var deG=filas.filter(function(f){return grupoDe(f.n)===g[0];});
         return h("div",{key:g[0],style:{marginBottom:18}},
@@ -20402,18 +20408,19 @@ function IndResumen(p){
             h("span",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:13,color:"#0D2F5C"}},g[1]),
             h("span",{style:{fontSize:11,fontWeight:800,color:g[2],background:g[3],borderRadius:20,padding:"1px 9px"}},deG.length),
             h("span",{style:{flex:1,height:1,background:"#e6ebf2",marginLeft:6}})),
-          h("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(min(330px,100%),1fr))",gap:14}},deG.map(function(f){
-            var alerta=f.prev.act.viejas+f.sol.act.viejas,ver=indVeredicto(f.bit.act);
+          h("div",{className:"ind-grid-tarjetas",style:{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(min(330px,100%),1fr))",gap:14}},deG.map(function(f){
+            var alerta=f.prev.act.viejas+f.sol.act.viejas,ver=indVeredicto(f.bit.ant);
             return h("button",{key:f.n,type:"button",className:"sw-card",style:{borderTop:"3px solid "+g[2]},onClick:function(){setDetalle(f.n);}},
               h("div",{className:"sw-cab"},h("span",{className:"sw-av",style:{background:colorAv(f.n)}},iniciales(f.n)),h("span",{className:"sw-nom"},f.n),
                 alerta>0&&h("span",{className:"sw-alerta"},"⚠ "+alerta+" atrasados")),
               h("div",{className:"rs-bloques"},
-                bloque("🔧","Prevent.",f.prev.act.asig,f.prev.act.viejas?f.prev.act.viejas+" vencidos":f.prev.act.cerr+" ejecutados",f.prev.act.viejas?"#9b4a43":"#0D2F5C",f.prev.ant.asig,true),
+                bloque("🔧","Prevent.",f.prev.act.asig,f.prev.act.viejas?f.prev.act.viejas+" meses ant.":f.prev.act.cerr+" ejecutados",f.prev.act.viejas?"#9b4a43":"#0D2F5C",f.prev.ant.asig,true),
                 bloque("📨","Solicit.",f.sol.act.asig,f.sol.act.viejas?f.sol.act.viejas+" con +30 d":f.sol.act.cerr+" cerradas",f.sol.act.viejas?"#9b4a43":"#0D2F5C",f.sol.ant.asig,true),
-                h("div",{className:"rs-bloque"},h("div",{className:"rs-bl-tit"},"📓 Bitácora"),
-                  h("div",{className:"rs-bl-val",style:{color:ver.c}},f.bit.act==null?"—":f.bit.act+"%",flecha(f.bit.ant,f.bit.act,false)),
-                  h("div",{className:"rs-bl-barra"},h("i",{style:{width:(listo?Math.min(100,f.bit.act||0):0)+"%",background:indColor(f.bit.act)}})))));})));})
-      :h("div",{style:{fontSize:12.5,color:"#64748b"}},"Nadie coincide con los filtros.")),
+                h("div",{className:"rs-bloque",title:"Bitácora de la semana "+semAnt+" completa: "+indHoras(f.bit.repAnt)+" de "+indHoras(f.bit.espAnt)},h("div",{className:"rs-bl-tit"},"📓 Bitácora"),
+                  h("div",{className:"rs-bl-val",style:{color:ver.c}},f.bit.ant==null?"—":f.bit.ant+"%"),
+                  h("div",{className:"rs-bl-barra"},h("i",{style:{width:(listo?Math.min(100,f.bit.ant||0):0)+"%",background:indColor(f.bit.ant)}})),
+                  h("div",{className:"rs-bl-sub",style:{marginTop:3}},"sem. "+semAnt+" completa"))));})));})
+      :h("div",{style:{fontSize:12.5,color:"#64748b"}},"Nadie coincide con los filtros."))),
     h(IndCaja,{titulo:"Cumplimiento de preventivos durante "+p.anio,sub:"Hechos frente a programados en cada mes."},
       h("div",{className:"ind-barras",style:{display:"flex",alignItems:"flex-end",gap:8,height:150,padding:"8px 0 0",borderBottom:"1px solid #eef2f7"}},tendencia.map(function(t,i){
         return h("div",{key:i,title:t.p==null?"Sin actividades":t.p+" % de cumplimiento",style:{flex:1,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"flex-end",gap:4,height:"100%"}},
