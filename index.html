@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261209n";
+window.APP_BUILD = "20261209o";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -19936,6 +19936,24 @@ function indImprimir(nodo,titulo,detalle){
     copia.outerHTML+'<script>window.onload=function(){setTimeout(function(){window.print();},500);};<\/script></body></html>';
   w.document.open();w.document.write(html);w.document.close();
 }
+// Imprime una lista como tabla (con firma opcional al final)
+function indImprimirTabla(titulo,detalle,cab,filas,firma){
+  var w=window.open("","_blank");if(!w){alert("Permite las ventanas emergentes para poder imprimir.");return;}
+  var esc=function(t){return String(t==null?"":t).replace(/[&<>]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;"}[c];});};
+  var ahora=new Date().toLocaleString("es-CO",{day:"2-digit",month:"long",year:"numeric",hour:"2-digit",minute:"2-digit"});
+  var html='<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>'+esc(titulo)+'</title><style>'+
+    '@page{size:letter landscape;margin:10mm}body{font-family:Arial,sans-serif;color:#1e293b;margin:0;padding:8px 12px;-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
+    '.cab{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #0D2F5C;padding-bottom:8px;margin-bottom:12px}h1{font-size:18px;color:#0D2F5C;margin:0}.sub{font-size:11.5px;color:#64748b;margin-top:3px}'+
+    'table{border-collapse:collapse;width:100%;font-size:11px}th{background:#0D2F5C;color:#fff;text-align:left;padding:6px 7px;font-size:10.5px}td{border-bottom:1px solid #e2e8f0;padding:6px 7px;vertical-align:top}tr{break-inside:avoid}tr:nth-child(even) td{background:#f8fafc}'+
+    '.firma{margin-top:46px;width:280px}.firma div{border-bottom:1.2px solid #0D2F5C}.firma span{display:block;font-size:10.5px;color:#64748b;text-align:center;margin-top:3px}'+
+    '.barra{position:fixed;top:8px;right:12px}.barra button{font-weight:700;border:none;border-radius:10px;padding:9px 16px;background:#0D2F5C;color:#fff;cursor:pointer}@media print{.barra{display:none}}</style></head><body>'+
+    '<div class="barra"><button onclick="window.print()">🖨 Imprimir</button></div>'+
+    '<div class="cab"><div><h1>'+esc(titulo)+'</h1>'+(detalle?'<div class="sub">'+esc(detalle)+'</div>':'')+'</div><div class="sub" style="margin-right:120px">Bussié · '+esc(ahora)+'</div></div>'+
+    (filas.length?'<table><thead><tr>'+cab.map(function(c){return '<th>'+esc(c)+'</th>';}).join("")+'</tr></thead><tbody>'+filas.map(function(f){return '<tr>'+f.map(function(c){return '<td>'+esc(c)+'</td>';}).join("")+'</tr>';}).join("")+'</tbody></table>':'<p>No hay registros en esta lista.</p>')+
+    (firma?'<div class="firma"><div></div><span>Firma · '+esc(firma)+'</span></div>':'')+
+    '<script>window.onload=function(){setTimeout(function(){window.print();},400);};<\/script></body></html>';
+  w.document.open();w.document.write(html);w.document.close();
+}
 var IND_BTN_IMPRIMIR={display:"inline-flex",alignItems:"center",gap:6,marginLeft:"auto",padding:"8px 14px",borderRadius:10,border:"1px solid #d8e0ea",background:"#fff",color:"#0D2F5C",fontFamily:"Montserrat,sans-serif",fontWeight:700,fontSize:12.5,cursor:"pointer"};
 // "30 nov – 6 dic": de lunes a domingo
 function indRangoSemana(lun){var f=new Date(lun);f.setDate(f.getDate()+6);var m=function(d){return d.getDate()+" "+MTTO_MESES[d.getMonth()].slice(0,3).toLowerCase();};return m(lun)+" – "+m(f);}
@@ -20137,6 +20155,13 @@ function IndSolSemanal(p){
           h("span",{className:"sw-av",style:{background:colorAv(detalle)}},iniciales(detalle)),
           h("div",{style:{flex:1,minWidth:0}},h("div",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:16,color:"#0D2F5C"}},detalle),
             h("div",{style:{fontSize:12,color:"#64748b"}},infoGrupo(grupoDe(detalle))[1]+" · "+abiertas.length+" asignadas sin cerrar · "+abiertas.filter(function(s){return dias(s)>30;}).length+" con más de 30 días")),
+          h("button",{type:"button",title:"Imprimir esta lista",onClick:function(){
+              var nomL={abiertas:"Solicitudes asignadas sin cerrar",act:"Solicitudes cerradas en la semana "+semAct,ant:"Solicitudes cerradas en la semana "+semAnt}[pest];
+              var fsol=function(s){return s.enviado_en?fmt(new Date(s.enviado_en))+"/"+new Date(s.enviado_en).getFullYear():"";};
+              indImprimirTabla(nomL+" · "+detalle,infoGrupo(grupoDe(detalle))[1]+" · "+listas[pest].length+" solicitudes",
+                ["Consecutivo","Fecha solicitud","Área","Equipo","Descripción",pest==="abiertas"?"Días asignada":"Cerrada"],
+                listas[pest].map(function(s){return [s.consecutivo||"",fsol(s),[s.area_codigo,s.area_nombre].filter(Boolean).join(" "),[s.item_codigo,s.item_nombre].filter(Boolean).join(" "),s.descripcion||"",pest==="abiertas"?dias(s)+" días":(s.cerrado_en?fmt(new Date(s.cerrado_en)):"")];}),detalle);},
+            style:{border:"1px solid #d8e0ea",background:"#fff",borderRadius:16,height:32,padding:"0 12px",cursor:"pointer",color:"#0D2F5C",fontFamily:"Montserrat,sans-serif",fontWeight:700,fontSize:12}},"🖨 Imprimir"),
           h("button",{type:"button",onClick:function(){setDetalle(null);},style:{border:"none",background:"#f1f5f9",width:32,height:32,borderRadius:16,cursor:"pointer",color:"#5b6b82",fontSize:14}},"✕")),
         h("div",{style:{display:"flex",gap:6,padding:"10px 18px",borderBottom:"1px solid #eef2f7",flexWrap:"wrap"}},
           [["abiertas","Asignadas sin cerrar ("+abiertas.length+")"],["act","Cerradas semana "+semAct+" ("+cerrAct.length+")"],["ant","Cerradas semana "+semAnt+" ("+cerrAnt.length+")"]].map(function(x){
