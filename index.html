@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261209l";
+window.APP_BUILD = "20261209m";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -20742,6 +20742,453 @@ function IndicadoresV2(p){
     cuerpo);
 }
 
+// ════════════════════════════════════════════════════════════════════════════
+// MÓDULO PRESUPUESTO · presupuesto por CECO, compras (O.C.), facturación y saldo
+// ════════════════════════════════════════════════════════════════════════════
+var PRES_MESES=["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];
+var PRES_MESES_LARGO=["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
+var PRES_GRUPOS={mtto:"Mantenimiento",calidad:"Calidad"};
+function presEsAdmin(u){if(!u)return false;if(u.username==="admin")return true;if((u._rolReal||u.role)==="admin")return true;return typeof accPuedeUsuarios==="function"&&accPuedeUsuarios(u);}
+function presNum(v){if(v==null||v==="")return 0;if(typeof v==="number")return isFinite(v)?v:0;var s=String(v).replace(/[^\d,.\-]/g,"");if(/,\d{1,2}$/.test(s))s=s.replace(/\./g,"").replace(",",".");else s=s.replace(/[.,](?=\d{3}(\D|$))/g,"").replace(",",".");var n=parseFloat(s);return isFinite(n)?n:0;}
+function presCOP(n){n=Math.round(n||0);return (n<0?"−$ ":"$ ")+Math.abs(n).toLocaleString("es-CO");}
+function presM(n){n=n||0;var a=Math.abs(n);var t=a>=1e9?(a/1e9).toFixed(2).replace(".",",")+" mil M":a>=1e6?(a/1e6).toFixed(1).replace(".",",")+" M":a>=1e3?Math.round(a/1e3)+" mil":String(Math.round(a));return (n<0?"−":"")+"$ "+t;}
+function presPct(a,b){return b?Math.round(a/b*100):null;}
+function presISO(v){
+  if(!v)return null;
+  if(v instanceof Date&&!isNaN(v))return v.getFullYear()+"-"+String(v.getMonth()+1).padStart(2,"0")+"-"+String(v.getDate()).padStart(2,"0");
+  if(typeof v==="number"&&v>20000){var d=new Date(Math.round((v-25569)*86400000));return d.getUTCFullYear()+"-"+String(d.getUTCMonth()+1).padStart(2,"0")+"-"+String(d.getUTCDate()).padStart(2,"0");}
+  var m=String(v).match(/(\d{4})-(\d{2})-(\d{2})/);if(m)return m[1]+"-"+m[2]+"-"+m[3];
+  m=String(v).match(/(\d{1,2})\D(\d{1,2})\D(\d{2,4})/);if(m){var y=+m[3];if(y<100)y+=2000;return y+"-"+String(+m[2]).padStart(2,"0")+"-"+String(+m[1]).padStart(2,"0");}
+  return null;
+}
+function presFecha(iso){if(!iso)return "—";var p=String(iso).slice(0,10).split("-");return p.length===3?p[2]+"/"+p[1]+"/"+p[0].slice(2):iso;}
+function presTxt(v){if(v==null)return "";if(typeof v==="number")return String(Math.round(v)===v?v:v);return String(v).trim();}
+
+// ── Datos ──
+var PRES_CACHE={};
+async function presLeerTodo(tabla,anio,orden){
+  var filas=[],desde=0;
+  while(true){var r=await sb.from(tabla).select("*").eq("anio",anio).order(orden||"id").range(desde,desde+999);
+    if(r.error)throw r.error;filas=filas.concat(r.data||[]);if(!r.data||r.data.length<1000)break;desde+=1000;}
+  return filas;
+}
+async function presCargar(anio,forzar){
+  if(!forzar&&PRES_CACHE[anio])return PRES_CACHE[anio];
+  var res=await Promise.all([presLeerTodo("pres_presupuesto",anio,"orden"),presLeerTodo("pres_compras",anio,"id")]);
+  return (PRES_CACHE[anio]={pres:res[0],compras:res[1]});
+}
+// Totales: presupuesto, O.C. (por mes de la O.C.) y facturado (por mes de radicación), por CECO y mes
+function presCalcular(d,anio){
+  var cecos=(d.pres||[]).filter(function(p){return p.grupo!=="inicial";}).sort(function(a,b){return (a.orden||0)-(b.orden||0)||String(a.ceco).localeCompare(String(b.ceco));});
+  var inicial=(d.pres||[]).filter(function(p){return p.grupo==="inicial";})[0]||null;
+  var info={},otros={};
+  var vacio=function(){return [0,0,0,0,0,0,0,0,0,0,0,0];};
+  cecos.forEach(function(p){info[String(p.ceco)]={ceco:String(p.ceco),nombre:p.nombre||"",cuenta:p.cuenta||"",grupo:p.grupo||"mtto",pres:PRES_MESES.map(function(x,i){return presNum((p.valores||{})[i+1]);}),oc:vacio(),fac:vacio(),n:0};});
+  (d.compras||[]).forEach(function(c){
+    var k=String(c.ceco||"").trim()||"(sin CECO)",x=info[k];
+    if(!x){x=otros[k]=otros[k]||{ceco:k,nombre:"Sin presupuesto",cuenta:"",grupo:"otros",pres:vacio(),oc:vacio(),fac:vacio(),n:0};}
+    var v=presNum(c.valor);x.n++;
+    if(c.mes>=1&&c.mes<=12)x.oc[c.mes-1]+=v;
+    var fr=c.fecha_radicacion?String(c.fecha_radicacion).slice(0,10):"";
+    if(fr&&+fr.slice(0,4)===anio)x.fac[+fr.slice(5,7)-1]+=v;
+  });
+  return {cecos:cecos.map(function(p){return info[String(p.ceco)];}),otros:Object.keys(otros).map(function(k){return otros[k];}),
+    inicial:inicial?PRES_MESES.map(function(x,i){return presNum((inicial.valores||{})[i+1]);}):null};
+}
+function presSuma(lista,campo,meses){return lista.reduce(function(a,x){return a+meses.reduce(function(b,m){return b+x[campo][m];},0);},0);}
+
+// ── Cargar el Excel de control (Presupuesto AAAA + hojas Enero…Diciembre) ──
+function presLeerExcel(buf){
+  var wb=XLSX.read(buf,{type:"array",cellDates:true});
+  var hojas={};wb.SheetNames.forEach(function(n){hojas[n]=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:null,raw:true});});
+  var norm=function(s){return String(s||"").toUpperCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/\s+/g," ").trim();};
+  var hp=wb.SheetNames.filter(function(n){return /^PRESUPUESTO \d{4}$/.test(norm(n));})[0];
+  if(!hp)throw new Error("No se encontró la hoja \"Presupuesto AAAA\" (por ejemplo \"Presupuesto 2026\").");
+  var anio=parseInt(norm(hp).slice(-4),10);
+  var filas=hojas[hp],pres=[],inicial=null,orden=0;
+  filas.forEach(function(r){
+    if(!r)return;
+    var a=r[0],b=norm(r[1]||r[0]);
+    if(a!=null&&/^\d{3,}$/.test(String(a).trim())){
+      var val={};for(var i=0;i<12;i++)val[i+1]=Math.round(presNum(r[3+i])*100)/100;
+      var nombre=String(r[1]||"").trim();
+      pres.push({anio:anio,ceco:String(a).trim(),nombre:nombre,cuenta:presTxt(r[2]),grupo:/CALIDAD|LIBERACION/.test(norm(nombre))?"calidad":"mtto",orden:++orden,valores:val});
+    }else if(/PRESUPUESTO INICIAL/.test(b)){
+      var vi={};for(var j=0;j<12;j++)vi[j+1]=Math.round(presNum(r[3+j])*100)/100;inicial={anio:anio,ceco:"INICIAL",nombre:"Presupuesto inicial",cuenta:"",grupo:"inicial",orden:999,valores:vi};
+    }
+  });
+  if(!pres.length)throw new Error("La hoja "+hp+" no trae centros de costo.");
+  if(inicial)pres.push(inicial);
+  var compras=[];
+  PRES_MESES_LARGO.forEach(function(nm,mi){
+    var hn=wb.SheetNames.filter(function(n){return norm(n)===norm(nm);})[0];if(!hn)return;
+    var f=hojas[hn],enc=(f[0]||[]).map(norm);
+    var c=function(txt){return enc.findIndex(function(e){return e.indexOf(txt)===0;});};
+    var ix={req:c("N° REQUI")>=0?c("N° REQUI"):c("N REQUI"),fe:c("FECHA"),pr:c("PROVEEDOR"),co:c("COTIZACION"),ce:c("CENTRO DE COSTO"),va:c("VALOR"),lx:c("LX"),oc:c("O.C"),ca:c("CASO CAFE"),ra:c("FECHA DE RADICACION"),so:c("FECHA DE SOPORTE"),fa:c("FACTURA"),sl:c("SOLICITANTE")};
+    if(ix.req<0)ix.req=0;
+    f.slice(1).forEach(function(r){
+      if(!r||!r.slice(0,13).some(function(v){return v!=null&&String(v).trim()!=="";}))return;
+      var valor=presNum(r[ix.va]);var ceco=presTxt(r[ix.ce]);
+      if(!valor&&!ceco)return;
+      var req=presTxt(r[ix.req]),oc=presTxt(r[ix.oc]),prov=presTxt(r[ix.pr]);
+      compras.push({anio:anio,mes:mi+1,grupo_id:"x"+anio+"-"+(mi+1)+"-"+norm(req)+"-"+norm(oc)+"-"+norm(prov).slice(0,40),
+        requi:req||null,fecha:presISO(r[ix.fe]),proveedor:prov||null,cotizacion:presTxt(r[ix.co])||null,ceco:ceco||null,valor:valor,
+        lx:presTxt(r[ix.lx])||null,oc:oc||null,caso_cafe:presTxt(r[ix.ca])||null,fecha_radicacion:ix.ra>=0?presISO(r[ix.ra]):null,
+        fecha_soporte:ix.so>=0?(r[ix.so] instanceof Date?presISO(r[ix.so]):presTxt(r[ix.so]))||null:null,factura:presTxt(r[ix.fa])||null,solicitante:presTxt(r[ix.sl])||null,creado_por:"Carga Excel"});
+    });
+  });
+  return {anio:anio,pres:pres,compras:compras};
+}
+async function presGuardarCarga(c,avance){
+  var r1=await sb.from("pres_compras").delete().eq("anio",c.anio);if(r1.error)throw r1.error;
+  var r2=await sb.from("pres_presupuesto").delete().eq("anio",c.anio);if(r2.error)throw r2.error;
+  var r3=await sb.from("pres_presupuesto").insert(c.pres);if(r3.error)throw r3.error;
+  for(var i=0;i<c.compras.length;i+=200){var r=await sb.from("pres_compras").insert(c.compras.slice(i,i+200));if(r.error)throw r.error;if(avance)avance(Math.min(i+200,c.compras.length),c.compras.length);}
+  delete PRES_CACHE[c.anio];
+}
+// ── Descargar en Excel, con las mismas hojas del control ──
+function presExportar(anio,d){
+  asegurarLibs(["XLSX"]).then(function(){
+    var t=presCalcular(d,anio),wb=XLSX.utils.book_new(),todos=t.cecos;
+    var cab=["CECO","CENTRO COSTO (CECO)","CUENTA"].concat(PRES_MESES.map(function(m){return m.toUpperCase();}),["TOTAL COP"]);
+    var fila=function(x,campo){var v=x[campo].map(function(n){return Math.round(n);});return [x.ceco,x.nombre,x.cuenta].concat(v,[v.reduce(function(a,b){return a+b;},0)]);};
+    var tot=function(lbl,lista,campo){var v=PRES_MESES.map(function(m,i){return Math.round(lista.reduce(function(a,x){return a+x[campo][i];},0));});return ["",lbl,""].concat(v,[v.reduce(function(a,b){return a+b;},0)]);};
+    var mt=todos.filter(function(x){return x.grupo==="mtto";}),ca=todos.filter(function(x){return x.grupo==="calidad";});
+    var hojaTabla=function(titulo,campo){var a=[[titulo],cab].concat(todos.map(function(x){return fila(x,campo);}));a.push(tot("Total",todos,campo),tot("Mantenimiento",mt,campo),tot("Calidad",ca,campo));
+      if(t.otros.length&&campo!=="pres"){a.push([]);a.push(["Otros CECO sin presupuesto"]);t.otros.forEach(function(x){a.push(fila(x,campo));});}return a;};
+    var p=hojaTabla("PRESUPUESTO AÑO "+anio,"pres");if(t.inicial){p.push([]);p.push(["","Presupuesto Inicial",""].concat(t.inicial.map(Math.round),[Math.round(t.inicial.reduce(function(a,b){return a+b;},0))]));}
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(p),"Presupuesto "+anio);
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(hojaTabla("ORDENES DE COMPRAS GENERADAS "+anio,"oc")),"Ejecutado Presupuesto(OC)");
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(hojaTabla("FACTURAS RADICADAS "+anio,"fac")),"Facturacion "+anio);
+    var dif=[["DIFERENCIA PRESUPUESTO "+anio+" VS OC GENERADAS"],cab].concat(todos.map(function(x){var v=x.pres.map(function(n,i){return Math.round(n-x.oc[i]);});return [x.ceco,x.nombre,x.cuenta].concat(v,[v.reduce(function(a,b){return a+b;},0)]);}));
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(dif),"Diferencia Presupuesto");
+    var encM=["N° Requi","Fecha","Proveedor / Descripción","Cotizacion / Remision","Centro de costo","Valor","LX","O.C","Caso Café","Fecha de radicación","Fecha de soporte","Factura","Solicitante"];
+    PRES_MESES_LARGO.forEach(function(nm,i){
+      var l=(d.compras||[]).filter(function(c){return c.mes===i+1;}).sort(function(a,b){return a.id-b.id;});
+      XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([encM].concat(l.map(function(c){return [c.requi,c.fecha?presFecha(c.fecha):"",c.proveedor,c.cotizacion,c.ceco,presNum(c.valor),c.lx,c.oc,c.caso_cafe,c.fecha_radicacion?presFecha(c.fecha_radicacion):"",c.fecha_soporte,c.factura,c.solicitante];}))),nm);
+    });
+    XLSX.writeFile(wb,"Presupuesto_"+anio+"_control.xlsx");
+  });
+}
+
+// ── Estilos ──
+var PRES_CSS=".pr-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:12px;margin-bottom:16px}"+
+".pr-kpi{background:#fff;border:1px solid #e6ebf2;border-radius:16px;padding:14px 16px;box-shadow:0 1px 3px rgba(13,47,92,.05)}"+
+".pr-kpi-l{font-size:11.5px;font-weight:700;color:#64748b}.pr-kpi-v{font-family:Montserrat,sans-serif;font-weight:800;font-size:21px;color:#0D2F5C;margin-top:2px;white-space:nowrap}.pr-kpi-s{font-size:11.5px;color:#94a3b8;margin-top:2px}"+
+".pr-caja{background:#fff;border:1px solid #e6ebf2;border-radius:18px;padding:16px;margin-bottom:16px;box-shadow:0 1px 3px rgba(13,47,92,.05)}"+
+".pr-tit{font-family:Montserrat,sans-serif;font-weight:800;font-size:15px;color:#0D2F5C;margin-bottom:10px}"+
+".pr-tabla{border-collapse:collapse;width:100%;font-size:12.5px}.pr-tabla th{text-align:right;padding:7px 8px;font-size:10.5px;color:#64748b;text-transform:uppercase;letter-spacing:.4px;border-bottom:1px solid #e6ebf2;white-space:nowrap;background:#fbfcfe;position:sticky;top:0}"+
+".pr-tabla th:first-child,.pr-tabla td:first-child{text-align:left}.pr-tabla td{padding:7px 8px;border-bottom:1px solid #f0f3f7;text-align:right;white-space:nowrap}.pr-tabla tr.tot td{font-weight:800;background:#f6f8fb;color:#0D2F5C}"+
+".pr-tabla tr.clic{cursor:pointer}.pr-tabla tr.clic:hover td{background:#f4f8fd}.pr-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}"+
+".pr-filtros{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}.pr-sel{padding:8px 10px;border-radius:10px;border:1px solid #d8e0ea;background:#fff;font-family:inherit;font-size:13px;color:#0D2F5C;font-weight:600}"+
+".pr-btn{padding:9px 14px;border-radius:10px;border:1px solid #d8e0ea;background:#fff;color:#0D2F5C;font-family:Montserrat,sans-serif;font-weight:700;font-size:12.5px;cursor:pointer;white-space:nowrap}.pr-btn.prim{background:#0D2F5C;color:#fff;border-color:#0D2F5C}.pr-btn.rojo{color:#a4161a;border-color:#f1c9c9}.pr-btn:disabled{opacity:.55;cursor:default}"+
+".pr-seg{display:inline-flex;background:#eef2f7;border-radius:10px;padding:3px}.pr-seg button{border:none;background:transparent;padding:6px 12px;border-radius:8px;font-family:Montserrat,sans-serif;font-weight:700;font-size:12px;color:#5b6b82;cursor:pointer}.pr-seg button.on{background:#fff;color:#0D2F5C;box-shadow:0 1px 3px rgba(13,47,92,.12)}"+
+".pr-barra{height:8px;background:#eef2f7;border-radius:99px;overflow:hidden}.pr-barra i{display:block;height:100%;border-radius:99px}"+
+".pr-compra{border:1px solid #e6ebf2;border-radius:14px;padding:12px 14px;margin-bottom:10px;background:#fff}.pr-chip{display:inline-block;font-size:11px;font-weight:700;background:#eef3f9;color:#0D2F5C;border-radius:20px;padding:2px 9px;margin:2px 4px 2px 0}"+
+".pr-est{font-size:10.5px;font-weight:800;border-radius:20px;padding:2px 9px;white-space:nowrap}"+
+".pr-inp{width:100%;padding:8px 10px;border-radius:9px;border:1px solid #d8e0ea;font-family:inherit;font-size:13px;box-sizing:border-box}.pr-celda{width:104px;padding:5px 6px;border-radius:7px;border:1px solid #e2e8f0;text-align:right;font-family:inherit;font-size:12px}.pr-celda.cambio{background:#fff8e1;border-color:#f0c36d}"+
+".pr-lbl{font-size:11px;font-weight:700;color:#64748b;margin-bottom:3px;display:block}";
+(function(){try{var st=document.createElement("style");st.textContent=PRES_CSS;document.head.appendChild(st);}catch(e){}})();
+function presColor(p){return p==null?"#94a3b8":p>100?"#b03a2e":p>=90?"#c9973a":"#2f6f53";}
+
+// ── Tablero ──
+function PresTablero(p){
+  var h=React.createElement,S=React.useState;
+  var _g=S("mtto"),grupo=_g[0],setGrupo=_g[1];
+  var hoy=new Date(),mesHoy=p.anio===hoy.getFullYear()?hoy.getMonth():11;
+  var _per=S("anio"),per=_per[0],setPer=_per[1];
+  var t=presCalcular(p.d,p.anio);
+  var lista=t.cecos.filter(function(x){return grupo==="todo"||x.grupo===grupo;});
+  var meses=per==="anio"?[0,1,2,3,4,5,6,7,8,9,10,11]:per==="acum"?Array.from({length:mesHoy+1},function(x,i){return i;}):[+per];
+  var pres=presSuma(lista,"pres",meses),oc=presSuma(lista,"oc",meses),fac=presSuma(lista,"fac",meses),saldo=pres-oc,pc=presPct(oc,pres);
+  var otrosOC=grupo==="calidad"?0:presSuma(t.otros,"oc",meses);
+  var ini=t.inicial&&grupo!=="calidad"?meses.reduce(function(a,m){return a+t.inicial[m];},0):null;
+  var maxMes=Math.max.apply(null,PRES_MESES.map(function(x,i){return Math.max(lista.reduce(function(a,y){return a+y.pres[i];},0),lista.reduce(function(a,y){return a+y.oc[i];},0));}).concat([1]));
+  var perTxt=per==="anio"?"Año "+p.anio:per==="acum"?"Enero a "+PRES_MESES_LARGO[mesHoy].toLowerCase():PRES_MESES_LARGO[+per]+" "+p.anio;
+  var kpi=function(l,v,s,col){return h("div",{className:"pr-kpi"},h("div",{className:"pr-kpi-l"},l),h("div",{className:"pr-kpi-v",style:col?{color:col}:null},v),s&&h("div",{className:"pr-kpi-s"},s));};
+  return h("div",null,
+    h("div",{className:"pr-filtros"},
+      h("div",{className:"pr-seg"},[["mtto","Mantenimiento"],["calidad","Calidad"],["todo","Todo"]].map(function(o){return h("button",{key:o[0],className:grupo===o[0]?"on":"",onClick:function(){setGrupo(o[0]);}},o[1]);})),
+      h("select",{className:"pr-sel",value:per,onChange:function(e){setPer(e.target.value);}},
+        [h("option",{key:"a",value:"anio"},"Año completo"),h("option",{key:"c",value:"acum"},"Acumulado a "+PRES_MESES_LARGO[mesHoy].toLowerCase())].concat(PRES_MESES_LARGO.map(function(m,i){return h("option",{key:i,value:String(i)},m);})))),
+    h("div",{className:"pr-kpis"},
+      kpi("Presupuesto · "+perTxt,presM(pres),presCOP(pres)),
+      kpi("Órdenes de compra generadas",presM(oc),pc==null?"":pc+" % del presupuesto",presColor(pc)),
+      kpi(saldo>=0?"Saldo disponible":"Sobrepasado",presM(saldo),saldo>=0?"presupuesto − O.C.":"las O.C. superan el presupuesto",saldo>=0?"#2f6f53":"#b03a2e"),
+      kpi("Facturado (radicado)",presM(fac),presPct(fac,pres)==null?"":presPct(fac,pres)+" % del presupuesto")),
+    (ini!=null||otrosOC>0)&&h("div",{style:{fontSize:12.5,color:"#475569",background:"#f6f8fb",borderRadius:12,padding:"9px 13px",marginBottom:16,lineHeight:1.6}},
+      ini!=null&&h("div",null,"📌 Presupuesto inicial ("+perTxt.toLowerCase()+"): ",h("b",null,presM(ini))," · diferencia frente a las O.C. de Mantenimiento: ",h("b",{style:{color:ini-presSuma(t.cecos.filter(function(x){return x.grupo==="mtto";}),"oc",meses)>=0?"#2f6f53":"#b03a2e"}},presM(ini-presSuma(t.cecos.filter(function(x){return x.grupo==="mtto";}),"oc",meses)))),
+      otrosOC>0&&h("div",null,"⚠ Compras en centros de costo sin presupuesto ("+t.otros.map(function(x){return x.ceco;}).join(", ")+"): ",h("b",null,presM(otrosOC)),". No suman en el saldo.")),
+    h("div",{className:"pr-caja"},h("div",{className:"pr-tit"},"Mes a mes: presupuesto frente a órdenes de compra"),
+      h("div",{style:{display:"flex",gap:14,fontSize:11.5,color:"#64748b",marginBottom:8}},h("span",null,h("i",{style:{display:"inline-block",width:10,height:10,borderRadius:3,background:"#c9d6e8",marginRight:5}}),"Presupuesto"),h("span",null,h("i",{style:{display:"inline-block",width:10,height:10,borderRadius:3,background:"#0D2F5C",marginRight:5}}),"O.C. generadas")),
+      h("div",{className:"pr-scroll"},h("div",{style:{display:"flex",alignItems:"flex-end",gap:6,height:170,minWidth:560,borderBottom:"1px solid #eef2f7"}},PRES_MESES.map(function(m,i){
+        var a=lista.reduce(function(s,y){return s+y.pres[i];},0),b=lista.reduce(function(s,y){return s+y.oc[i];},0),pm=presPct(b,a);
+        return h("div",{key:i,title:PRES_MESES_LARGO[i]+": presupuesto "+presCOP(a)+" · O.C. "+presCOP(b),style:{flex:1,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"flex-end",height:"100%",gap:3,opacity:meses.indexOf(i)>=0?1:.35}},
+          h("div",{style:{fontSize:10,fontWeight:800,color:presColor(pm)}},pm==null?"":pm+"%"),
+          h("div",{style:{display:"flex",alignItems:"flex-end",gap:2,height:"85%",width:"100%",justifyContent:"center"}},
+            h("div",{style:{width:"38%",maxWidth:16,height:Math.max(2,a/maxMes*100)+"%",background:"#c9d6e8",borderRadius:"4px 4px 0 0"}}),
+            h("div",{style:{width:"38%",maxWidth:16,height:Math.max(2,b/maxMes*100)+"%",background:b>a?"#b03a2e":"#0D2F5C",borderRadius:"4px 4px 0 0"}})));})),
+      h("div",{style:{display:"flex",gap:6,minWidth:560,marginTop:5}},PRES_MESES.map(function(m,i){return h("div",{key:i,style:{flex:1,textAlign:"center",fontSize:11,fontWeight:700,color:"#94a3b8"}},m);})))),
+    h("div",{className:"pr-caja"},h("div",{className:"pr-tit"},"Por centro de costo · "+perTxt.toLowerCase()),
+      h("div",{className:"pr-scroll"},h("table",{className:"pr-tabla"},
+        h("thead",null,h("tr",null,["Centro de costo","Presupuesto","O.C.","% usado","","Saldo","Facturado"].map(function(c,i){return h("th",{key:i},c);}))),
+        h("tbody",null,lista.map(function(x){
+          var a=meses.reduce(function(s,m){return s+x.pres[m];},0),b=meses.reduce(function(s,m){return s+x.oc[m];},0),f=meses.reduce(function(s,m){return s+x.fac[m];},0),q=presPct(b,a);
+          return h("tr",{key:x.ceco,className:"clic",onClick:function(){p.verCeco(x.ceco);}},
+            h("td",{style:{maxWidth:300,overflow:"hidden",textOverflow:"ellipsis"},title:x.nombre},h("b",null,x.ceco)," ",h("span",{style:{color:"#64748b"}},x.nombre)),
+            h("td",null,presCOP(a)),h("td",null,presCOP(b)),h("td",{style:{fontWeight:800,color:presColor(q)}},q==null?"—":q+" %"),
+            h("td",{style:{width:80}},h("div",{className:"pr-barra"},h("i",{style:{width:Math.min(100,q||0)+"%",background:presColor(q)}}))),
+            h("td",{style:{color:a-b>=0?"#2f6f53":"#b03a2e",fontWeight:700}},presCOP(a-b)),h("td",null,presCOP(f)));
+        }),
+        h("tr",{className:"tot"},h("td",null,"Total"),h("td",null,presCOP(pres)),h("td",null,presCOP(oc)),h("td",null,pc==null?"—":pc+" %"),h("td",null),h("td",null,presCOP(saldo)),h("td",null,presCOP(fac))),
+        grupo!=="calidad"&&t.otros.map(function(x){var b=meses.reduce(function(s,m){return s+x.oc[m];},0);if(!b)return null;
+          return h("tr",{key:"o"+x.ceco,className:"clic",onClick:function(){p.verCeco(x.ceco);},style:{color:"#8a5a00"}},h("td",null,h("b",null,x.ceco)," ",h("span",null,"sin presupuesto")),h("td",null,"—"),h("td",null,presCOP(b)),h("td",null,"—"),h("td",null),h("td",null,"—"),h("td",null,presCOP(meses.reduce(function(s,m){return s+x.fac[m];},0))));}))))));
+}
+
+// ── Presupuesto (tabla editable por CECO y mes) ──
+function PresTablaPresupuesto(p){
+  var h=React.createElement,S=React.useState;
+  var filas=(p.d.pres||[]).slice().sort(function(a,b){return (a.orden||0)-(b.orden||0);});
+  var _b=S({}),bor=_b[0],setBor=_b[1];   // borrador: "ceco|mes" → valor
+  var _o=S(false),ocup=_o[0],setOcup=_o[1];
+  var val=function(f,m){var k=f.ceco+"|"+m;return bor[k]!==undefined?bor[k]:presNum((f.valores||{})[m]);};
+  var cambios=Object.keys(bor).length;
+  React.useEffect(function(){CAMBIOS_SIN_GUARDAR=cambios?"Tienes cambios sin guardar en el presupuesto.":null;return function(){CAMBIOS_SIN_GUARDAR=null;};},[cambios]);
+  async function guardar(){
+    setOcup(true);
+    try{
+      var porCeco={};Object.keys(bor).forEach(function(k){var c=k.split("|");(porCeco[c[0]]=porCeco[c[0]]||{})[c[1]]=bor[k];});
+      for(var ceco in porCeco){var f=filas.filter(function(x){return x.ceco===ceco;})[0];if(!f)continue;
+        var v=Object.assign({},f.valores||{},porCeco[ceco]);
+        var r=await sb.from("pres_presupuesto").update({valores:v}).eq("id",f.id);if(r.error)throw r.error;}
+      setBor({});CAMBIOS_SIN_GUARDAR=null;p.recargar();
+    }catch(e){alert("No se pudo guardar: "+((e&&e.message)||e));}
+    setOcup(false);
+  }
+  async function agregar(){
+    var ceco=(prompt("Código del centro de costo (CECO):")||"").trim();if(!ceco)return;
+    if(filas.some(function(f){return String(f.ceco)===ceco;})){alert("Ese CECO ya está en el presupuesto.");return;}
+    var nombre=(prompt("Nombre del centro de costo:")||"").trim();
+    var grupo=confirm("¿Es de Calidad?\n\nAceptar = Calidad · Cancelar = Mantenimiento")?"calidad":"mtto";
+    var r=await sb.from("pres_presupuesto").insert({anio:p.anio,ceco:ceco,nombre:nombre,cuenta:(filas[0]&&filas[0].cuenta)||"",grupo:grupo,orden:filas.filter(function(f){return f.grupo!=="inicial";}).length+1,valores:{}});
+    if(r.error){alert("No se pudo agregar: "+r.error.message);return;}p.recargar();
+  }
+  async function quitar(f){
+    if(!confirm("¿Quitar "+f.ceco+" "+(f.nombre||"")+" del presupuesto "+p.anio+"?\n\nLas compras de ese CECO no se borran: quedan como \"sin presupuesto\"."))return;
+    var r=await sb.from("pres_presupuesto").delete().eq("id",f.id);if(r.error){alert(r.error.message);return;}p.recargar();
+  }
+  async function cambiarGrupo(f,g){var r=await sb.from("pres_presupuesto").update({grupo:g}).eq("id",f.id);if(r.error){alert(r.error.message);return;}p.recargar();}
+  var celda=function(f,m){var k=f.ceco+"|"+m,v=val(f,m);
+    return h("input",{key:m,className:"pr-celda"+(bor[k]!==undefined?" cambio":""),inputMode:"numeric",value:Math.round(v).toLocaleString("es-CO"),disabled:!p.admin||ocup,
+      onChange:function(e){var n=presNum(e.target.value);setBor(function(b){var o=Object.assign({},b);if(Math.round(n)===Math.round(presNum((f.valores||{})[m])))delete o[k];else o[k]=n;return o;});}});};
+  var normales=filas.filter(function(f){return f.grupo!=="inicial";}),inicial=filas.filter(function(f){return f.grupo==="inicial";})[0];
+  var totalMes=function(lista,m){return lista.reduce(function(a,f){return a+val(f,m);},0);};
+  var filaTot=function(lbl,lista){var v=PRES_MESES.map(function(x,i){return totalMes(lista,i+1);});return h("tr",{className:"tot",key:lbl},h("td",null,lbl),h("td",null),v.map(function(n,i){return h("td",{key:i},presM(n));}),h("td",null,presM(v.reduce(function(a,b){return a+b;},0))),h("td",null));};
+  return h("div",{className:"pr-caja"},
+    h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap",marginBottom:10}},
+      h("div",{className:"pr-tit",style:{margin:0}},"Presupuesto "+p.anio+" por centro de costo"),
+      p.admin&&h("div",{style:{display:"flex",gap:8}},h("button",{className:"pr-btn",onClick:agregar},"＋ Centro de costo"),
+        cambios>0&&h("button",{className:"pr-btn",onClick:function(){setBor({});}},"Descartar"),
+        h("button",{className:"pr-btn prim",disabled:!cambios||ocup,onClick:guardar},ocup?"Guardando…":"💾 Guardar"+(cambios?" ("+cambios+")":"")))),
+    !normales.length?h("div",{style:{color:"#64748b",fontSize:13}},"Aún no hay presupuesto para "+p.anio+". Cárgalo desde el Excel con el botón de arriba."):
+    h("div",{className:"pr-scroll"},h("table",{className:"pr-tabla"},
+      h("thead",null,h("tr",null,["Centro de costo","Grupo"].concat(PRES_MESES,["Total",""]).map(function(c,i){return h("th",{key:i},c);}))),
+      h("tbody",null,normales.map(function(f){var tot=PRES_MESES.reduce(function(a,x,i){return a+val(f,i+1);},0);
+          return h("tr",{key:f.id},h("td",null,h("b",null,f.ceco)," ",h("span",{style:{color:"#64748b",fontSize:11.5}},f.nombre)),
+            h("td",null,p.admin?h("select",{className:"pr-sel",style:{padding:"4px 6px",fontSize:11.5},value:f.grupo,onChange:function(e){cambiarGrupo(f,e.target.value);}},h("option",{value:"mtto"},"Mtto"),h("option",{value:"calidad"},"Calidad")):PRES_GRUPOS[f.grupo]),
+            PRES_MESES.map(function(x,i){return h("td",{key:i},celda(f,i+1));}),h("td",{style:{fontWeight:800}},presM(tot)),
+            h("td",null,p.admin&&h("button",{className:"pr-btn rojo",style:{padding:"4px 8px"},title:"Quitar del presupuesto",onClick:function(){quitar(f);}},"✕")));}),
+        filaTot("Total presupuesto",normales),filaTot("Mantenimiento",normales.filter(function(f){return f.grupo==="mtto";})),filaTot("Calidad",normales.filter(function(f){return f.grupo==="calidad";})),
+        inicial&&h("tr",{key:"ini"},h("td",null,h("b",null,"Presupuesto inicial")),h("td",null,"Referencia"),PRES_MESES.map(function(x,i){return h("td",{key:i},celda(inicial,i+1));}),
+          h("td",{style:{fontWeight:800}},presM(PRES_MESES.reduce(function(a,x,i){return a+val(inicial,i+1);},0))),h("td",null))))),
+    h("div",{style:{fontSize:11.5,color:"#94a3b8",marginTop:8}},"Los valores en amarillo aún no se han guardado. El presupuesto inicial es solo de referencia: el saldo se calcula con el presupuesto por centro de costo."));
+}
+
+// ── Formulario de compra (una requisición repartida entre varios CECO) ──
+function PresCompraForm(p){
+  var h=React.createElement,S=React.useState;
+  var base=p.lineas&&p.lineas[0]||{};
+  var _f=S({mes:base.mes||((new Date().getFullYear()===p.anio)?new Date().getMonth()+1:1),requi:base.requi||"",fecha:base.fecha||presISO(new Date()),proveedor:base.proveedor||"",cotizacion:base.cotizacion||"",
+    oc:base.oc||"",caso_cafe:base.caso_cafe||"",lx:base.lx||"",solicitante:base.solicitante||"",fecha_radicacion:base.fecha_radicacion||"",fecha_soporte:base.fecha_soporte||"",factura:base.factura||""}),f=_f[0],setF=_f[1];
+  var _l=S((p.lineas&&p.lineas.length?p.lineas:[{ceco:"",valor:""}]).map(function(x){return {ceco:x.ceco||"",valor:x.valor?Math.round(presNum(x.valor)).toLocaleString("es-CO"):""};})),lin=_l[0],setLin=_l[1];
+  var _o=S(false),ocup=_o[0],setOcup=_o[1];
+  var set=function(k){return function(e){var v=e.target.value;setF(function(o){var n=Object.assign({},o);n[k]=v;return n;});};};
+  var total=lin.reduce(function(a,x){return a+presNum(x.valor);},0);
+  var cecos=p.cecos;
+  async function guardar(){
+    if(!f.proveedor.trim()){alert("Escribe el proveedor o la descripción.");return;}
+    var buenas=lin.filter(function(x){return x.ceco&&presNum(x.valor);});
+    if(!buenas.length){alert("Agrega al menos un centro de costo con su valor.");return;}
+    setOcup(true);
+    try{
+      var gid=base.grupo_id||("g"+Date.now().toString(36)+Math.random().toString(36).slice(2,6));
+      var filas=buenas.map(function(x){return {anio:p.anio,mes:+f.mes,grupo_id:gid,requi:f.requi.trim()||null,fecha:f.fecha||null,proveedor:f.proveedor.trim(),cotizacion:f.cotizacion.trim()||null,
+        ceco:String(x.ceco).trim(),valor:presNum(x.valor),lx:f.lx.trim()||null,oc:f.oc.trim()||null,caso_cafe:f.caso_cafe.trim()||null,fecha_radicacion:f.fecha_radicacion||null,
+        fecha_soporte:f.fecha_soporte.trim()||null,factura:f.factura.trim()||null,solicitante:f.solicitante.trim()||null,creado_por:p.quien};});
+      if(base.grupo_id){var d=await sb.from("pres_compras").delete().eq("grupo_id",base.grupo_id).eq("anio",p.anio);if(d.error)throw d.error;}
+      var r=await sb.from("pres_compras").insert(filas);if(r.error)throw r.error;
+      p.listo();
+    }catch(e){alert("No se pudo guardar: "+((e&&e.message)||e));setOcup(false);}
+  }
+  var campo=function(lbl,k,tipo,extra){return h("label",{style:{display:"block",flex:"1 1 180px"}},h("span",{className:"pr-lbl"},lbl),h("input",Object.assign({className:"pr-inp",type:tipo||"text",value:f[k]||"",onChange:set(k)},extra||{})));};
+  return ReactDOM.createPortal(h("div",{className:"modal-fondo",onClick:function(){if(!ocup)p.cerrar();},style:{position:"fixed",inset:0,zIndex:1000,background:"rgba(9,31,62,.45)",display:"flex",alignItems:"center",justifyContent:"center",padding:12}},
+    h("div",{onClick:function(e){e.stopPropagation();},style:{width:640,maxWidth:"100%",maxHeight:"92vh",overflowY:"auto",background:"#fff",borderRadius:20,boxShadow:"0 20px 50px rgba(13,47,92,.25)",padding:"18px 18px 16px"}},
+      h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}},h("div",{className:"pr-tit",style:{margin:0}},base.grupo_id?"Editar compra":"Nueva compra"),
+        h("button",{onClick:p.cerrar,style:{border:"none",background:"#f1f5f9",width:32,height:32,borderRadius:16,cursor:"pointer",fontSize:14,color:"#5b6b82"}},"✕")),
+      h("div",{style:{display:"flex",gap:10,flexWrap:"wrap"}},
+        h("label",{style:{display:"block",flex:"1 1 140px"}},h("span",{className:"pr-lbl"},"Mes de la O.C."),h("select",{className:"pr-inp",value:f.mes,onChange:set("mes")},PRES_MESES_LARGO.map(function(m,i){return h("option",{key:i,value:i+1},m);}))),
+        campo("N° Requisición","requi"),campo("Fecha","fecha","date")),
+      h("div",{style:{display:"flex",gap:10,flexWrap:"wrap",marginTop:10}},campo("Proveedor / descripción","proveedor"),campo("Cotización / remisión","cotizacion")),
+      h("div",{style:{display:"flex",gap:10,flexWrap:"wrap",marginTop:10}},campo("O.C.","oc"),campo("Caso Café","caso_cafe"),campo("LX","lx",null,{list:"pres-lx",placeholder:"OK"}),campo("Solicitante","solicitante",null,{list:"pres-sol"})),
+      h("div",{style:{display:"flex",gap:10,flexWrap:"wrap",marginTop:10}},campo("Factura","factura"),campo("Fecha de radicación","fecha_radicacion","date"),campo("Fecha de soporte","fecha_soporte")),
+      h("datalist",{id:"pres-lx"},["OK","N/A","Pendiente"].map(function(x){return h("option",{key:x,value:x});})),
+      h("datalist",{id:"pres-sol"},p.solicitantes.map(function(x){return h("option",{key:x,value:x});})),
+      h("div",{style:{marginTop:14,background:"#f6f8fb",borderRadius:14,padding:"12px 12px 8px"}},
+        h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}},h("b",{style:{fontSize:13,color:"#0D2F5C"}},"Reparto por centro de costo"),h("b",{style:{fontSize:13,color:"#0D2F5C"}},presCOP(total))),
+        lin.map(function(x,i){return h("div",{key:i,style:{display:"flex",gap:8,marginBottom:8,alignItems:"center"}},
+          h("input",{className:"pr-inp",style:{flex:"1 1 60%"},list:"pres-cecos",placeholder:"CECO",value:x.ceco,onChange:function(e){var v=e.target.value;setLin(function(l){var n=l.slice();n[i]=Object.assign({},n[i],{ceco:v.split(" ")[0]});return n;});}}),
+          h("input",{className:"pr-inp",style:{flex:"1 1 40%",textAlign:"right"},inputMode:"numeric",placeholder:"Valor",value:x.valor,onChange:function(e){var v=e.target.value;setLin(function(l){var n=l.slice();n[i]=Object.assign({},n[i],{valor:v});return n;});},
+            onBlur:function(){setLin(function(l){var n=l.slice();var v=presNum(n[i].valor);n[i]=Object.assign({},n[i],{valor:v?Math.round(v).toLocaleString("es-CO"):""});return n;});}}),
+          lin.length>1&&h("button",{className:"pr-btn rojo",style:{padding:"6px 9px"},onClick:function(){setLin(function(l){return l.filter(function(y,j){return j!==i;});});}},"✕"));}),
+        h("datalist",{id:"pres-cecos"},cecos.map(function(c){return h("option",{key:c.ceco,value:c.ceco+" "+c.nombre});})),
+        h("button",{className:"pr-btn",onClick:function(){setLin(function(l){return l.concat([{ceco:"",valor:""}]);});}},"＋ Otro centro de costo")),
+      h("div",{style:{display:"flex",gap:8,justifyContent:"flex-end",marginTop:14}},h("button",{className:"pr-btn",onClick:p.cerrar,disabled:ocup},"Cancelar"),h("button",{className:"pr-btn prim",onClick:guardar,disabled:ocup},ocup?"Guardando…":"💾 Guardar compra")))),document.body);
+}
+
+// ── Compras ──
+function presEstado(g){return !g.oc?{t:"Sin O.C.",c:"#8a5a00",b:"#fdf1dc"}:!g.fecha_radicacion?{t:"Sin radicar",c:"#0a5aa8",b:"#e3eefb"}:{t:"Radicada",c:"#2f6f53",b:"#e6f2ec"};}
+function PresCompras(p){
+  var h=React.createElement,S=React.useState;
+  var _m=S(p.filtroCeco?"":String(p.anio===new Date().getFullYear()?new Date().getMonth()+1:"")),mes=_m[0],setMes=_m[1];
+  var _c=S(p.filtroCeco||""),ceco=_c[0],setCeco=_c[1];
+  var _e=S(""),est=_e[0],setEst=_e[1];
+  var _q=S(""),q=_q[0],setQ=_q[1];
+  var _f=S(null),form=_f[0],setForm=_f[1];
+  var t=presCalcular(p.d,p.anio),todosCecos=t.cecos.concat(t.otros);
+  var nombreCeco={};todosCecos.forEach(function(c){nombreCeco[c.ceco]=c.nombre;});
+  var grupos={},orden=[];
+  (p.d.compras||[]).forEach(function(c){var g=grupos[c.grupo_id];if(!g){g=grupos[c.grupo_id]={grupo_id:c.grupo_id,lineas:[],total:0};orden.push(g);}g.lineas.push(c);g.total+=presNum(c.valor);});
+  orden.forEach(function(g){var b=g.lineas[0];["mes","requi","fecha","proveedor","cotizacion","oc","caso_cafe","lx","fecha_radicacion","fecha_soporte","factura","solicitante"].forEach(function(k){g[k]=b[k];});});
+  var solicitantes={};orden.forEach(function(g){if(g.solicitante)solicitantes[String(g.solicitante).toUpperCase()]=1;});
+  var nq=String(q).toLowerCase().trim();
+  var lista=orden.filter(function(g){
+    if(mes&&g.mes!==+mes)return false;
+    if(ceco&&!g.lineas.some(function(l){return String(l.ceco)===ceco;}))return false;
+    if(est&&presEstado(g).t!==est)return false;
+    if(nq&&![g.requi,g.proveedor,g.oc,g.factura,g.cotizacion,g.caso_cafe,g.solicitante].some(function(v){return String(v||"").toLowerCase().indexOf(nq)>=0;}))return false;
+    return true;
+  }).sort(function(a,b){return (b.mes-a.mes)||String(b.fecha||"").localeCompare(String(a.fecha||""))||(b.lineas[0].id-a.lineas[0].id);});
+  var totalLista=lista.reduce(function(a,g){return a+(ceco?g.lineas.filter(function(l){return String(l.ceco)===ceco;}).reduce(function(s,l){return s+presNum(l.valor);},0):g.total);},0);
+  async function borrar(g){
+    if(!confirm("¿Borrar la compra "+(g.requi?"requisición "+g.requi+" · ":"")+(g.proveedor||"")+" por "+presCOP(g.total)+"?"))return;
+    var r=await sb.from("pres_compras").delete().eq("grupo_id",g.grupo_id).eq("anio",p.anio);if(r.error){alert(r.error.message);return;}p.recargar();
+  }
+  return h("div",null,
+    h("div",{className:"pr-filtros"},
+      h("select",{className:"pr-sel",value:mes,onChange:function(e){setMes(e.target.value);}},[h("option",{key:"",value:""},"Todos los meses")].concat(PRES_MESES_LARGO.map(function(m,i){return h("option",{key:i,value:String(i+1)},m);}))),
+      h("select",{className:"pr-sel",value:ceco,onChange:function(e){setCeco(e.target.value);},style:{maxWidth:230}},[h("option",{key:"",value:""},"Todos los CECO")].concat(todosCecos.map(function(c){return h("option",{key:c.ceco,value:c.ceco},c.ceco+" · "+c.nombre);}))),
+      h("select",{className:"pr-sel",value:est,onChange:function(e){setEst(e.target.value);}},[["","Todos los estados"],["Sin O.C.","Sin O.C."],["Sin radicar","Sin radicar"],["Radicada","Radicadas"]].map(function(o){return h("option",{key:o[0],value:o[0]},o[1]);})),
+      h("input",{className:"pr-sel",style:{flex:"1 1 160px",fontWeight:500},placeholder:"Buscar proveedor, requisición, O.C., factura…",value:q,onChange:function(e){setQ(e.target.value);}}),
+      p.admin&&h("button",{className:"pr-btn prim",onClick:function(){setForm({lineas:null});}},"＋ Nueva compra")),
+    h("div",{style:{fontSize:12.5,color:"#475569",marginBottom:10}},h("b",null,lista.length)," compras · ",h("b",null,presCOP(totalLista)),ceco?" en "+ceco:""),
+    lista.slice(0,300).map(function(g){var e=presEstado(g);
+      return h("div",{key:g.grupo_id,className:"pr-compra"},
+        h("div",{style:{display:"flex",justifyContent:"space-between",gap:10,alignItems:"flex-start"}},
+          h("div",{style:{minWidth:0}},
+            h("div",{style:{fontWeight:800,color:"#0D2F5C",fontSize:13.5}},g.proveedor||"—"),
+            h("div",{style:{fontSize:11.5,color:"#64748b",marginTop:2,lineHeight:1.5}},
+              [PRES_MESES_LARGO[g.mes-1],g.requi&&"Req. "+g.requi,g.fecha&&presFecha(g.fecha),g.oc&&"O.C. "+g.oc,g.factura&&"Fact. "+g.factura,g.fecha_radicacion&&"radicada "+presFecha(g.fecha_radicacion),g.solicitante].filter(Boolean).join(" · "))),
+          h("div",{style:{textAlign:"right",flexShrink:0}},h("div",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,color:"#0D2F5C"}},presCOP(g.total)),h("span",{className:"pr-est",style:{color:e.c,background:e.b}},e.t))),
+        h("div",{style:{marginTop:6}},g.lineas.map(function(l){return h("span",{key:l.id,className:"pr-chip",title:nombreCeco[l.ceco]||"",style:String(l.ceco)===ceco?{background:"#0D2F5C",color:"#fff"}:null},l.ceco+" · "+presM(presNum(l.valor)));})),
+        p.admin&&h("div",{style:{display:"flex",gap:8,marginTop:8}},h("button",{className:"pr-btn",style:{padding:"5px 10px"},onClick:function(){setForm({lineas:g.lineas});}},"✎ Editar"),h("button",{className:"pr-btn rojo",style:{padding:"5px 10px"},onClick:function(){borrar(g);}},"Borrar")));
+    }),
+    lista.length>300&&h("div",{style:{fontSize:12,color:"#64748b"}},"Se muestran las primeras 300. Usa los filtros para ver las demás."),
+    !lista.length&&h("div",{style:{fontSize:13,color:"#64748b",padding:"10px 2px"}},"No hay compras con esos filtros."),
+    form&&h(PresCompraForm,{anio:p.anio,lineas:form.lineas,cecos:t.cecos,solicitantes:Object.keys(solicitantes).sort(),quien:p.quien,cerrar:function(){setForm(null);},listo:function(){setForm(null);p.recargar();}}));
+}
+
+// ── Por centro de costo ──
+function PresPorCeco(p){
+  var h=React.createElement;
+  var t=presCalcular(p.d,p.anio),todos=t.cecos.concat(t.otros);
+  var x=todos.filter(function(c){return c.ceco===p.ceco;})[0]||todos[0];
+  if(!x)return h("div",{className:"pr-caja"},"Aún no hay datos.");
+  var sum=function(a){return a.reduce(function(s,n){return s+n;},0);};
+  var lineas=(p.d.compras||[]).filter(function(c){return String(c.ceco)===x.ceco;}).sort(function(a,b){return (a.mes-b.mes)||String(a.fecha||"").localeCompare(String(b.fecha||""));});
+  return h("div",null,
+    h("div",{className:"pr-filtros"},h("select",{className:"pr-sel",value:x.ceco,onChange:function(e){p.setCeco(e.target.value);},style:{maxWidth:"100%"}},todos.map(function(c){return h("option",{key:c.ceco,value:c.ceco},c.ceco+" · "+c.nombre+(c.grupo==="calidad"?" (Calidad)":""));}))),
+    h("div",{className:"pr-kpis"},
+      h("div",{className:"pr-kpi"},h("div",{className:"pr-kpi-l"},"Presupuesto del año"),h("div",{className:"pr-kpi-v"},presM(sum(x.pres)))),
+      h("div",{className:"pr-kpi"},h("div",{className:"pr-kpi-l"},"O.C. generadas"),h("div",{className:"pr-kpi-v",style:{color:presColor(presPct(sum(x.oc),sum(x.pres)))}},presM(sum(x.oc))),h("div",{className:"pr-kpi-s"},(presPct(sum(x.oc),sum(x.pres))==null?"—":presPct(sum(x.oc),sum(x.pres))+" %")+" · "+x.n+" líneas")),
+      h("div",{className:"pr-kpi"},h("div",{className:"pr-kpi-l"},"Saldo"),h("div",{className:"pr-kpi-v",style:{color:sum(x.pres)-sum(x.oc)>=0?"#2f6f53":"#b03a2e"}},presM(sum(x.pres)-sum(x.oc)))),
+      h("div",{className:"pr-kpi"},h("div",{className:"pr-kpi-l"},"Facturado (radicado)"),h("div",{className:"pr-kpi-v"},presM(sum(x.fac))))),
+    h("div",{className:"pr-caja"},h("div",{className:"pr-tit"},"Mes a mes"),h("div",{className:"pr-scroll"},h("table",{className:"pr-tabla"},
+      h("thead",null,h("tr",null,["Mes","Presupuesto","O.C.","Saldo del mes","Saldo acumulado","Facturado"].map(function(c,i){return h("th",{key:i},c);}))),
+      h("tbody",null,PRES_MESES_LARGO.map(function(m,i){var acum=sum(x.pres.slice(0,i+1))-sum(x.oc.slice(0,i+1));
+        return h("tr",{key:i},h("td",null,m),h("td",null,presCOP(x.pres[i])),h("td",null,presCOP(x.oc[i])),h("td",{style:{color:x.pres[i]-x.oc[i]>=0?"#2f6f53":"#b03a2e"}},presCOP(x.pres[i]-x.oc[i])),h("td",{style:{color:acum>=0?"#2f6f53":"#b03a2e",fontWeight:700}},presCOP(acum)),h("td",null,presCOP(x.fac[i])));}),
+        h("tr",{className:"tot"},h("td",null,"Total"),h("td",null,presCOP(sum(x.pres))),h("td",null,presCOP(sum(x.oc))),h("td",null,presCOP(sum(x.pres)-sum(x.oc))),h("td",null),h("td",null,presCOP(sum(x.fac)))))))),
+    h("div",{className:"pr-caja"},h("div",{className:"pr-tit"},"Compras de este centro de costo ("+lineas.length+")"),h("div",{className:"pr-scroll"},h("table",{className:"pr-tabla"},
+      h("thead",null,h("tr",null,["Proveedor / descripción","Mes","Req.","O.C.","Valor","Factura","Radicación"].map(function(c,i){return h("th",{key:i},c);}))),
+      h("tbody",null,lineas.map(function(l){return h("tr",{key:l.id},h("td",{style:{maxWidth:280,overflow:"hidden",textOverflow:"ellipsis"}},l.proveedor||"—"),h("td",null,PRES_MESES[l.mes-1]),h("td",null,l.requi||"—"),h("td",null,l.oc||"—"),h("td",null,presCOP(presNum(l.valor))),h("td",null,l.factura||"—"),h("td",null,presFecha(l.fecha_radicacion)));}))))));
+}
+
+// ── Módulo ──
+function PresupuestoApp(props){
+  var h=React.createElement,S=React.useState;
+  var me=props.initialUser,admin=presEsAdmin(me),quien=me&&(me.nombre||me.username)||"";
+  var _s=S("tablero"),sub=_s[0],setSub=_s[1];
+  var _a=S(new Date().getFullYear()),anio=_a[0],setAnio=_a[1];
+  var _d=S(null),d=_d[0],setD=_d[1];
+  var _e=S(null),err=_e[0],setErr=_e[1];
+  var _c=S(""),ceco=_c[0],setCeco=_c[1];
+  var _cg=S(""),msg=_cg[0],setMsg=_cg[1];
+  var ref=React.useRef(null);
+  function recargar(forzar){setErr(null);presCargar(anio,forzar!==false).then(setD,function(e){setErr(String((e&&e.message)||e));});}
+  React.useEffect(function(){setD(null);presCargar(anio,false).then(setD,function(e){setErr(String((e&&e.message)||e));});},[anio]);
+  async function cargarExcel(ev){
+    var file=ev.target.files&&ev.target.files[0];ev.target.value="";if(!file)return;
+    try{
+      setMsg("Leyendo el Excel…");await asegurarLibs(["XLSX"]);
+      var c=presLeerExcel(await file.arrayBuffer());
+      var totalC=c.compras.reduce(function(a,x){return a+x.valor;},0);
+      setMsg("");
+      if(!confirm("Excel de "+c.anio+": "+c.pres.filter(function(x){return x.grupo!=="inicial";}).length+" centros de costo y "+c.compras.length+" líneas de compra ("+presM(totalC)+").\n\nSe reemplaza TODO lo que haya de "+c.anio+" en la app (presupuesto y compras). ¿Continuar?"))return;
+      await presGuardarCarga(c,function(a,b){setMsg("Guardando compras… "+a+" de "+b);});
+      setMsg("✓ Listo: se cargó el presupuesto "+c.anio+" con "+c.compras.length+" líneas de compra.");
+      if(c.anio!==anio)setAnio(c.anio);else recargar(true);
+    }catch(e){setMsg("⚠️ "+((e&&e.message)||e));}
+  }
+  var subs=[{id:"tablero",icon:"📊",label:"Tablero"},{id:"compras",icon:"🧾",label:"Compras"},{id:"ceco",icon:"🏷️",label:"Por centro de costo"},{id:"presupuesto",icon:"💰",label:"Presupuesto"}];
+  var verCeco=function(c){setCeco(c);setSub("ceco");};
+  var cuerpo=err?h("div",{className:"pr-caja",style:{color:"#a4161a"}},/relation|does not exist|schema cache/i.test(err)?"Falta crear las tablas del módulo en Supabase (archivo supabase/presupuesto.sql).":"No se pudo cargar: "+err):
+    !d?h("div",{style:{padding:30,textAlign:"center",color:"#64748b"}},"Cargando…"):
+    sub==="tablero"?h(PresTablero,{d:d,anio:anio,verCeco:verCeco}):
+    sub==="compras"?h(PresCompras,{d:d,anio:anio,admin:admin,quien:quien,recargar:recargar,key:"c"+anio}):
+    sub==="ceco"?h(PresPorCeco,{d:d,anio:anio,ceco:ceco,setCeco:setCeco}):
+    h(PresTablaPresupuesto,{d:d,anio:anio,admin:admin,recargar:recargar,key:"p"+anio});
+  var hoy=new Date().getFullYear();
+  var barra=h("div",{style:{display:"flex",gap:8,alignItems:"center",justifyContent:"flex-end",flexWrap:"wrap",marginBottom:12}},
+    h("select",{className:"pr-sel",value:anio,onChange:function(e){if(typeof confirmarSalida==="function"&&!confirmarSalida())return;setAnio(+e.target.value);}},[hoy-1,hoy,hoy+1].map(function(y){return h("option",{key:y,value:y},y);})),
+    d&&h("button",{className:"pr-btn",onClick:function(){presExportar(anio,d);}},"⬇ Descargar Excel"),
+    admin&&h("button",{className:"pr-btn",onClick:function(){ref.current&&ref.current.click();}},"⬆ Cargar Excel"),
+    h("input",{ref:ref,type:"file",accept:".xlsx,.xls",style:{display:"none"},onChange:cargarExcel}));
+  var cambiarSub=function(id){if(typeof confirmarSalida==="function"&&!confirmarSalida())return;setSub(id);};
+  return h("div",{className:"app-root",style:{minHeight:"100vh",background:"var(--lighter)"}},
+    h("div",{className:"app-topbar",style:{position:"sticky",top:0,zIndex:50}},
+      h("div",{className:"brand-bar"},props.onBack&&h("button",{onClick:props.onBack,style:{background:"rgba(255,255,255,0.12)",border:"none",borderRadius:8,color:"#fff",cursor:"pointer",padding:"6px 10px",display:"flex",alignItems:"center",gap:5,fontFamily:"Montserrat",fontWeight:700,fontSize:11,marginRight:8,flexShrink:0}},"← Suite"),
+        h("img",{src:LOGO_SRC,alt:"Bussié",className:"brand-bar-logo",style:{height:56,width:"auto",display:"block",mixBlendMode:"screen",background:"transparent",borderRadius:14}}),
+        h("div",{style:{display:"flex",flexDirection:"column",alignItems:"flex-end",gap:1}},h("span",{style:{fontFamily:'"Montserrat",sans-serif',fontSize:10,fontWeight:700,color:"rgba(255,255,255,0.75)",textTransform:"uppercase",letterSpacing:2,lineHeight:1.4}},"Presupuesto"))),
+      h("div",{className:"nav-bar"},
+        h("div",{className:"nav-toprow",style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:14}},h("span",{className:"nav-title nav-title-text",style:{fontFamily:'"Montserrat",sans-serif',fontSize:18,fontWeight:800,color:"var(--navy)",letterSpacing:1,textTransform:"uppercase"}},"Presupuesto")),
+        h("div",{className:"seg-ctrl"},subs.map(function(s){return h("button",{key:s.id,className:"seg-btn "+(sub===s.id?"active":""),onClick:function(){cambiarSub(s.id);}},
+          h("span",{style:{width:28,height:28,borderRadius:8,flexShrink:0,background:sub===s.id?"rgba(255,255,255,0.18)":"rgba(255,255,255,0.09)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:15}},s.icon),s.label);}))),
+      props.onBack&&h("div",{className:"sidebar-footer"},h("button",{className:"ios-btn ios-btn-red ios-btn-sm",onClick:props.onBack},"← Cerrar módulo"))),
+    h("div",{className:"app-content",style:{padding:"16px 16px 40px",maxWidth:1200}},barra,
+      msg&&h("div",{style:{marginBottom:12,padding:"10px 14px",borderRadius:10,fontWeight:600,fontSize:13,background:/^⚠️/.test(msg)?"#FDECEC":/^✓/.test(msg)?"#E9F7EF":"#EEF3FA",color:/^⚠️/.test(msg)?"#A4161A":/^✓/.test(msg)?"#1D7A3E":"var(--navy)"}},msg),
+      cuerpo),
+    h("div",{className:"bottom-tab-bar"},subs.map(function(s){return h("button",{key:s.id,className:"btab-btn "+(sub===s.id?"btab-active":""),onClick:function(){cambiarSub(s.id);}},h("span",{className:"btab-icon"},s.icon),h("span",{className:"btab-label"},s.label.replace("Por centro de costo","Por CECO")));})));
+}
+
 function IndicadoresApp(_ref38){var onBack=_ref38.onBack,initialUser=_ref38.initialUser;var _useStateInd0=useState("resumen"),sub=_useStateInd0[0],setSub=_useStateInd0[1];var subs=[{id:"resumen",icon:"\uD83D\uDCCA",label:"Resumen"},{id:"preventivos",icon:"\uD83D\uDD27",label:"Mantenimientos Preventivos"},{id:"solicitudes_mtto",icon:"\uD83D\uDCE8",label:"Solicitudes de Mantenimiento"},{id:"bitacora",icon:"\uD83D\uDCD3",label:"Bitácora"},{id:"desviaciones",icon:"\uD83D\uDCCB",label:"Actividades de Desviaciones y Controles de Cambios"}];var infos={preventivos:"",solicitudes_mtto:"Pr\xF3ximamente aqu\xED se mostrar\xE1n los indicadores de solicitudes de mantenimiento.",desviaciones:"Pr\xF3ximamente aqu\xED se mostrar\xE1n los indicadores de actividades de desviaciones y controles de cambios."};var screen=sub!=="desviaciones"?React.createElement(IndicadoresV2,{sub:sub,currentUser:initialUser}):/*#__PURE__*/React.createElement("div",{style:{textAlign:"center",padding:"70px 24px"}},/*#__PURE__*/React.createElement("div",{style:{fontSize:42,marginBottom:12}},"\uD83D\uDCC8"),/*#__PURE__*/React.createElement("div",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:15,color:"var(--navy)"}},"Pr\xF3ximamente"),/*#__PURE__*/React.createElement("div",{style:{fontSize:13,color:"var(--gray)",marginTop:6,maxWidth:320,margin:"6px auto 0"}},infos[sub]));return/*#__PURE__*/React.createElement("div",{className:"app-root",style:{minHeight:"100vh",background:"var(--lighter)"}},/*#__PURE__*/React.createElement("div",{className:"app-topbar",style:{position:"sticky",top:0,zIndex:50}},/*#__PURE__*/React.createElement("div",{className:"brand-bar"},onBack&&/*#__PURE__*/React.createElement("button",{onClick:onBack,style:{background:"rgba(255,255,255,0.12)",border:"none",borderRadius:8,color:"#fff",cursor:"pointer",padding:"6px 10px",display:"flex",alignItems:"center",gap:5,fontFamily:"Montserrat",fontWeight:700,fontSize:11,marginRight:8,flexShrink:0}},"\u2190 Suite"),/*#__PURE__*/React.createElement("img",{src:LOGO_SRC,alt:"Bussi\xE9",className:"brand-bar-logo",style:{height:56,width:"auto",display:"block",mixBlendMode:"screen",background:"transparent",borderRadius:14}}),/*#__PURE__*/React.createElement("div",{style:{display:"flex",flexDirection:"column",alignItems:"flex-end",gap:1}},/*#__PURE__*/React.createElement("span",{style:{fontFamily:'"Montserrat",sans-serif',fontSize:10,fontWeight:700,color:"rgba(255,255,255,0.75)",textTransform:"uppercase",letterSpacing:2,lineHeight:1.4}},"Indicadores"))),/*#__PURE__*/React.createElement("div",{className:"nav-bar"},/*#__PURE__*/React.createElement("div",{className:"nav-toprow",style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:14}},/*#__PURE__*/React.createElement("span",{className:"nav-title nav-title-text",style:{fontFamily:'"Montserrat",sans-serif',fontSize:18,fontWeight:800,color:"var(--navy)",letterSpacing:1,textTransform:"uppercase"}},"Indicadores")),/*#__PURE__*/React.createElement("div",{className:"seg-ctrl"},subs.map(function(s){return/*#__PURE__*/React.createElement("button",{key:s.id,className:"seg-btn "+(sub===s.id?"active":""),onClick:function(){setSub(s.id);}},/*#__PURE__*/React.createElement("span",{style:{width:28,height:28,borderRadius:8,flexShrink:0,background:sub===s.id?"rgba(255,255,255,0.18)":"rgba(255,255,255,0.09)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:15,transition:"background 0.2s"}},s.icon),s.label);}))),onBack&&/*#__PURE__*/React.createElement("div",{className:"sidebar-footer"},/*#__PURE__*/React.createElement("button",{className:"ios-btn ios-btn-red ios-btn-sm",onClick:onBack},"\u2190 Cerrar m\xF3dulo"))),/*#__PURE__*/React.createElement("div",{className:"app-content",style:{padding:"16px 16px 40px",maxWidth:900}},screen),/*#__PURE__*/React.createElement("div",{className:"bottom-tab-bar"},subs.map(function(s){return/*#__PURE__*/React.createElement("button",{key:s.id,className:"btab-btn "+(sub===s.id?"btab-active":""),onClick:function(){setSub(s.id);}},/*#__PURE__*/React.createElement("span",{className:"btab-icon"},s.icon),/*#__PURE__*/React.createElement("span",{className:"btab-label"},s.label.replace("Mantenimientos Preventivos","Preventivos").replace("Solicitudes de Mantenimiento","Solicitudes").replace("Actividades de Desviaciones y Controles de Cambios","Desviaciones"))); })));}function SuiteSelector(_ref37){var onSelect=_ref37.onSelect,currentUser=_ref37.currentUser,onLogout=_ref37.onLogout;var LOGO="data:image/jpeg;base64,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";// ── Conteo pendientes Req. Planta ──────────────────────────────────────────
 var _React$useState=React.useState(0),_React$useState2=_slicedToArray(_React$useState,2),pendCount=_React$useState2[0],setPendCount=_React$useState2[1];
 var _pageState=React.useState(0),activePage=_pageState[0],setActivePage=_pageState[1];
@@ -20795,7 +21242,8 @@ grad:"linear-gradient(148deg, #36D068 0%, #1A9647 100%)",glow:"rgba(36,184,80,0.
 grad:"linear-gradient(148deg, #FF9F0A 0%, #E06400 100%)",glow:"rgba(255,155,10,0.38)"},{id:"mantenimientos",icon:IconMtto,label:"Mantenimientos",tags:["Cronograma","Órdenes","Cumplimiento"],// Bussié blue accent
 grad:"linear-gradient(148deg, #3D8BE8 0%, #1a4a82 100%)",glow:"rgba(45,125,210,0.42)"},{id:"solicitudes_metrologia",icon:IconSolicitudes,label:"Solicitudes de Mantenimiento",tags:["Áreas","Equipos","Metrología"],// Bussié purple accent (distinto del verde/ámbar/azul ya usados)
 grad:"linear-gradient(148deg, #9B5DE5 0%, #5E2B9E 100%)",glow:"rgba(155,93,229,0.40)"},{id:"indicadores",icon:IconIndicadores,label:"Indicadores",tags:["Preventivos","Solicitudes","Bitácora"],// Rojo/coral Bussié, distinto de los demás
-grad:"linear-gradient(148deg, #FF6B5B 0%, #C4362A 100%)",glow:"rgba(255,107,91,0.40)"}]
+grad:"linear-gradient(148deg, #FF6B5B 0%, #C4362A 100%)",glow:"rgba(255,107,91,0.40)"},{id:"presupuesto",icon:React.createElement("span",{style:{fontSize:28,lineHeight:1}},"💰"),label:"Presupuesto",tags:["Centros de costo","Compras","Saldo"],
+grad:"linear-gradient(148deg, #2BB3A3 0%, #136E64 100%)",glow:"rgba(43,179,163,0.40)"}]
 modules=modules.filter(function(m){return accModuloPermitido(currentUser,m.id);});
 if(accPuedeUsuarios(currentUser))modules.push({id:"usuarios_accesos",icon:React.createElement("span",{style:{fontSize:28,lineHeight:1}},"🛡️"),label:"Usuarios y accesos",tags:["Cargos","Accesos","Técnicos"],grad:"linear-gradient(148deg, #5B6B82 0%, #2E3A4D 100%)",glow:"rgba(91,107,130,0.40)"});
 ;
@@ -20860,6 +21308,7 @@ function accModuloPermitido(u,mod){
   if(!u)return false;
   var mapa={almacen:"almacen",bitacora:"bitacora",mantenimientos:"mantenimientos",solicitudes_metrologia:"solicitudes"};
   if(mod==="usuarios_accesos")return accPuedeUsuarios(u);
+  if(mod==="presupuesto")return presEsAdmin(u);   // solo administradores
   if(mapa[mod])return accNivel(u,mapa[mod])!=="ninguno";
   return true;   // Indicadores y lo demás
 }
@@ -21960,7 +22409,7 @@ React.useEffect(function(){if(mod&&rootUser&&!modOk)setMod(null);},[mod,modOk,ro
 var userMod=React.useMemo(function(){if(!rootUser)return rootUser;var mapa={almacen:"almacen",bitacora:"bitacora",mantenimientos:"mantenimientos",solicitudes_metrologia:"solicitudes"};return mapa[mod]?accUsuarioParaModulo(rootUser,mapa[mod]):rootUser;},[rootUser,mod]);
 var lk=React.useRef(0);
 if(!rootUser&&restaurando)return React.createElement("div",{style:{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",background:"linear-gradient(135deg,#0D2F5C 0%,#1a4a82 55%,#2d7dd2 100%)",color:"#fff",fontFamily:"Montserrat,sans-serif",fontWeight:700,fontSize:14}},"Entrando…");
-if(!rootUser)return/*#__PURE__*/React.createElement(LoginScreen,{key:lk.current,onLogin:function onLogin(user){sesionGuardar(user);setMod(null);setRootUser(user);}});if(!modOk)return/*#__PURE__*/React.createElement(SuiteSelector,{onSelect:setMod,currentUser:rootUser,onLogout:function onLogout(){sesionBorrar();lk.current++;setRootUser(null);setMod(null);}});function handleLogout(){sesionBorrar();lk.current++;setRootUser(null);setMod(null);}if(mod==="almacen")return/*#__PURE__*/React.createElement(AlmacenApp,{onBack:function onBack(){if(typeof confirmarSalida==="function"&&!confirmarSalida())return;setMod(null);},initialUser:userMod});if(mod==="bitacora")return/*#__PURE__*/React.createElement(BitacoraApp,{onBack:function onBack(){if(typeof confirmarSalida==="function"&&!confirmarSalida())return;setMod(null);},initialUser:userMod});if(mod==="mantenimientos")return/*#__PURE__*/React.createElement(MantenimientosApp,{onBack:function onBack(){if(typeof confirmarSalida==="function"&&!confirmarSalida())return;setMod(null);},initialUser:userMod});if(mod==="solicitudes_metrologia")return/*#__PURE__*/React.createElement(SolicitudesMetrologiaApp,{onBack:function onBack(){if(typeof confirmarSalida==="function"&&!confirmarSalida())return;setMod(null);},initialUser:userMod});if(mod==="usuarios_accesos")return/*#__PURE__*/React.createElement(UsuariosModuloApp,{onBack:function onBack(){if(typeof confirmarSalida==="function"&&!confirmarSalida())return;setMod(null);},initialUser:rootUser});if(mod==="indicadores")return/*#__PURE__*/React.createElement(IndicadoresApp,{onBack:function onBack(){if(typeof confirmarSalida==="function"&&!confirmarSalida())return;setMod(null);},initialUser:rootUser});return null;}ReactDOM.render(React.createElement(RootApp),document.getElementById("root"));// ── Swipe-down global para cerrar cualquier .sheet ───────────────────────────
+if(!rootUser)return/*#__PURE__*/React.createElement(LoginScreen,{key:lk.current,onLogin:function onLogin(user){sesionGuardar(user);setMod(null);setRootUser(user);}});if(!modOk)return/*#__PURE__*/React.createElement(SuiteSelector,{onSelect:setMod,currentUser:rootUser,onLogout:function onLogout(){sesionBorrar();lk.current++;setRootUser(null);setMod(null);}});function handleLogout(){sesionBorrar();lk.current++;setRootUser(null);setMod(null);}if(mod==="almacen")return/*#__PURE__*/React.createElement(AlmacenApp,{onBack:function onBack(){if(typeof confirmarSalida==="function"&&!confirmarSalida())return;setMod(null);},initialUser:userMod});if(mod==="bitacora")return/*#__PURE__*/React.createElement(BitacoraApp,{onBack:function onBack(){if(typeof confirmarSalida==="function"&&!confirmarSalida())return;setMod(null);},initialUser:userMod});if(mod==="mantenimientos")return/*#__PURE__*/React.createElement(MantenimientosApp,{onBack:function onBack(){if(typeof confirmarSalida==="function"&&!confirmarSalida())return;setMod(null);},initialUser:userMod});if(mod==="solicitudes_metrologia")return/*#__PURE__*/React.createElement(SolicitudesMetrologiaApp,{onBack:function onBack(){if(typeof confirmarSalida==="function"&&!confirmarSalida())return;setMod(null);},initialUser:userMod});if(mod==="usuarios_accesos")return/*#__PURE__*/React.createElement(UsuariosModuloApp,{onBack:function onBack(){if(typeof confirmarSalida==="function"&&!confirmarSalida())return;setMod(null);},initialUser:rootUser});if(mod==="presupuesto")return React.createElement(PresupuestoApp,{onBack:function onBack(){if(typeof confirmarSalida==="function"&&!confirmarSalida())return;setMod(null);},initialUser:rootUser});if(mod==="indicadores")return/*#__PURE__*/React.createElement(IndicadoresApp,{onBack:function onBack(){if(typeof confirmarSalida==="function"&&!confirmarSalida())return;setMod(null);},initialUser:rootUser});return null;}ReactDOM.render(React.createElement(RootApp),document.getElementById("root"));// ── Swipe-down global para cerrar cualquier .sheet ───────────────────────────
 (function(){var sheet=null,startY=0,startScrollTop=0;document.addEventListener("touchstart",function(e){var el=e.target.closest(".sheet");if(!el)return;sheet=el;startY=e.touches[0].clientY;startScrollTop=el.scrollTop;},{passive:true});document.addEventListener("touchmove",function(e){if(!sheet||startScrollTop>0)return;var dy=e.touches[0].clientY-startY;if(dy>0){sheet.style.transform="translateY("+Math.min(dy*0.5,120)+"px)";sheet.style.transition="none";}},{passive:true});document.addEventListener("touchend",function(e){if(!sheet)return;var dy=e.changedTouches[0].clientY-startY;if(dy>80&&startScrollTop===0){sheet.style.transform="translateY(110%)";sheet.style.transition="transform 0.28s cubic-bezier(0.32,0.72,0,1)";var overlay=sheet.closest(".overlay")||sheet.parentElement;setTimeout(function(){if(overlay)overlay.click();sheet.style.transform="";sheet.style.transition="";sheet=null;},260);}else{sheet.style.transform="";sheet.style.transition="transform 0.2s ease";sheet=null;}},{passive:true});})();</script>
 <div id="bussie-chat-root"></div>
 <style>
