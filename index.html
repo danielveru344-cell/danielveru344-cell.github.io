@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261209m";
+window.APP_BUILD = "20261209n";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -20748,6 +20748,9 @@ function IndicadoresV2(p){
 var PRES_MESES=["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];
 var PRES_MESES_LARGO=["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
 var PRES_GRUPOS={mtto:"Mantenimiento",calidad:"Calidad"};
+// Módulo en construcción: mientras PRES_ACTIVO sea false, solo lo ve la cuenta "admin"; para mostrarlo a los administradores, poner true
+var PRES_ACTIVO=false;
+function presVisible(u){if(!u)return false;if(!PRES_ACTIVO)return u.username==="admin";return presEsAdmin(u);}
 function presEsAdmin(u){if(!u)return false;if(u.username==="admin")return true;if((u._rolReal||u.role)==="admin")return true;return typeof accPuedeUsuarios==="function"&&accPuedeUsuarios(u);}
 function presNum(v){if(v==null||v==="")return 0;if(typeof v==="number")return isFinite(v)?v:0;var s=String(v).replace(/[^\d,.\-]/g,"");if(/,\d{1,2}$/.test(s))s=s.replace(/\./g,"").replace(",",".");else s=s.replace(/[.,](?=\d{3}(\D|$))/g,"").replace(",",".");var n=parseFloat(s);return isFinite(n)?n:0;}
 function presCOP(n){n=Math.round(n||0);return (n<0?"−$ ":"$ ")+Math.abs(n).toLocaleString("es-CO");}
@@ -21242,7 +21245,7 @@ grad:"linear-gradient(148deg, #36D068 0%, #1A9647 100%)",glow:"rgba(36,184,80,0.
 grad:"linear-gradient(148deg, #FF9F0A 0%, #E06400 100%)",glow:"rgba(255,155,10,0.38)"},{id:"mantenimientos",icon:IconMtto,label:"Mantenimientos",tags:["Cronograma","Órdenes","Cumplimiento"],// Bussié blue accent
 grad:"linear-gradient(148deg, #3D8BE8 0%, #1a4a82 100%)",glow:"rgba(45,125,210,0.42)"},{id:"solicitudes_metrologia",icon:IconSolicitudes,label:"Solicitudes de Mantenimiento",tags:["Áreas","Equipos","Metrología"],// Bussié purple accent (distinto del verde/ámbar/azul ya usados)
 grad:"linear-gradient(148deg, #9B5DE5 0%, #5E2B9E 100%)",glow:"rgba(155,93,229,0.40)"},{id:"indicadores",icon:IconIndicadores,label:"Indicadores",tags:["Preventivos","Solicitudes","Bitácora"],// Rojo/coral Bussié, distinto de los demás
-grad:"linear-gradient(148deg, #FF6B5B 0%, #C4362A 100%)",glow:"rgba(255,107,91,0.40)"},{id:"presupuesto",icon:React.createElement("span",{style:{fontSize:28,lineHeight:1}},"💰"),label:"Presupuesto",tags:["Centros de costo","Compras","Saldo"],
+grad:"linear-gradient(148deg, #FF6B5B 0%, #C4362A 100%)",glow:"rgba(255,107,91,0.40)"},{id:"presupuesto",icon:React.createElement("span",{style:{fontSize:28,lineHeight:1}},"💰"),label:"Presupuesto",tags:PRES_ACTIVO?["Centros de costo","Compras","Saldo"]:["🚧 En construcción"],
 grad:"linear-gradient(148deg, #2BB3A3 0%, #136E64 100%)",glow:"rgba(43,179,163,0.40)"}]
 modules=modules.filter(function(m){return accModuloPermitido(currentUser,m.id);});
 if(accPuedeUsuarios(currentUser))modules.push({id:"usuarios_accesos",icon:React.createElement("span",{style:{fontSize:28,lineHeight:1}},"🛡️"),label:"Usuarios y accesos",tags:["Cargos","Accesos","Técnicos"],grad:"linear-gradient(148deg, #5B6B82 0%, #2E3A4D 100%)",glow:"rgba(91,107,130,0.40)"});
@@ -21308,7 +21311,7 @@ function accModuloPermitido(u,mod){
   if(!u)return false;
   var mapa={almacen:"almacen",bitacora:"bitacora",mantenimientos:"mantenimientos",solicitudes_metrologia:"solicitudes"};
   if(mod==="usuarios_accesos")return accPuedeUsuarios(u);
-  if(mod==="presupuesto")return presEsAdmin(u);   // solo administradores
+  if(mod==="presupuesto")return presVisible(u);   // en construcción: solo la cuenta admin; luego, solo administradores
   if(mapa[mod])return accNivel(u,mapa[mod])!=="ninguno";
   return true;   // Indicadores y lo demás
 }
