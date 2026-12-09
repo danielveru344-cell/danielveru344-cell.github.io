@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261209i";
+window.APP_BUILD = "20261209j";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -20593,30 +20593,54 @@ function indHorarioEquipo(entries){
   (entries||[]).forEach(function(e){var hh=indHorario(e.turno);if(!hh)return;var k=hh.ini+"-"+hh.fin;cuenta[k]=(cuenta[k]||0)+1;if(!mejor||cuenta[k]>cuenta[mejor.k])mejor={k:k,h:hh};});
   return mejor?mejor.h:{ini:420,fin:1020,dur:600,txt:"7:00-17:00"};
 }
+var IND_REFRIGERIO=30;   // minutos de refrigerio por turno: no se reportan, así que no se exigen
+function indEsNoche(hh){return !!hh&&hh.fin<=hh.ini;}   // turno que pasa la medianoche (22:00-6:00)
+function indMasDias(iso,n){var d=new Date(iso+"T12:00:00");d.setDate(d.getDate()+n);return indISO(d);}
 function indPersonaDias(entries,persona,desde,hasta,defecto){
-  var ahora=new Date(),hoyISO=indISO(ahora),minAhora=ahora.getHours()*60+ahora.getMinutes();
+  var ahora=new Date(),hoyISO=indISO(ahora),ayerISO=indMasDias(hoyISO,-1),minAhora=ahora.getHours()*60+ahora.getMinutes();
   var np=indNormPersona(persona);
   var suyos=(entries||[]).filter(function(e){return indNormPersona(indNombreTec(e.tecnico))===np;});
-  var porDia={};suyos.forEach(function(e){var f=String(e.fecha||e.createdAt||"").slice(0,10);if(!f)return;(porDia[f]=porDia[f]||[]).push(e);});
+  // Cada actividad cuenta en el turno al que pertenece. En el turno de noche, lo hecho de madrugada
+  // (antes del mediodía) es del turno que empezó la noche anterior, aunque se haya reportado con la fecha del día siguiente.
+  var porDia={};
+  suyos.forEach(function(e){
+    var f=String(e.fecha||e.createdAt||"").slice(0,10);if(!f)return;
+    var hh=indHorario(e.turno);
+    if(indEsNoche(hh)){
+      // si la persona escogió como fecha el día en que entró (fecha anterior al día en que reportó), todo queda en esa fecha;
+      // si no, cada actividad se ubica en su noche: lo posterior a la hora del reporte fue el día anterior, y lo de madrugada es del turno que empezó la noche antes
+      var cD=e.createdAt?new Date(e.createdAt):null,creado=cD?indISO(cD):f,eligioInicio=f<creado,cMin=creado===f&&cD?cD.getHours()*60+cD.getMinutes():1440;
+      var turnoDeAct=function(r){var a=indMin(r.hi);if(eligioInicio||a==null)return f;var dAct=a>cMin?indMasDias(f,-1):f;return a<720?indMasDias(dAct,-1):dAct;};
+      var primera=null;
+      (e.realizadas||[]).forEach(function(r){var fd=turnoDeAct(r);if(!primera)primera=fd;
+        var x=porDia[fd]=porDia[fd]||{reps:0,real:[],hor:null};x.real.push(r);x.hor=x.hor||hh;});
+      var fr=primera||f,x0=porDia[fr]=porDia[fr]||{reps:0,real:[],hor:null};x0.reps++;x0.hor=x0.hor||hh;
+    }else{
+      var x=porDia[f]=porDia[f]||{reps:0,real:[],hor:null};x.reps++;x.real=x.real.concat(e.realizadas||[]);if(hh)x.hor=hh;
+    }
+  });
   // horario habitual: el último turno con horario que reportó (hasta el fin del periodo)
   var habitual=null;suyos.filter(function(e){return String(e.fecha||e.createdAt||"").slice(0,10)<=hasta;}).sort(function(a,b){return String(b.fecha||b.createdAt).localeCompare(String(a.fecha||a.createdAt));})
     .some(function(e){var hh=indHorario(e.turno);if(hh){habitual=hh;return true;}return false;});
   var asumido=false;if(!habitual&&defecto){habitual=defecto;asumido=true;}   // nunca reportó turno: se asume el horario del equipo
   var dias=[];
   for(var f=new Date(desde+"T12:00:00");indISO(f)<=hasta&&indISO(f)<=hoyISO;f.setDate(f.getDate()+1)){
-    var fe=indISO(f),reps=porDia[fe]||[],dow=f.getDay();
-    var hor=null;reps.some(function(e){var hh=indHorario(e.turno);if(hh){hor=hh;return true;}return false;});
-    var habil=dow>=1&&dow<=5;
-    if(!reps.length&&!habil)continue;          // fin de semana sin reporte: no se espera trabajo
-    hor=hor||habitual;if(!hor)continue;
-    var esperado=hor.dur;
-    if(fe===hoyISO){   // hoy: solo lo que va corrido del turno
-      var trans=minAhora-hor.ini;if(hor.fin<=hor.ini&&minAhora<hor.ini)trans=0;
-      esperado=Math.max(0,Math.min(hor.dur,trans));
+    var fe=indISO(f),x=porDia[fe]||{reps:0,real:[],hor:null},dow=f.getDay();
+    var hor=x.hor||habitual;if(!hor)continue;
+    var noche=indEsNoche(hor);
+    // día: se trabaja de lunes a viernes · noche: entran de domingo a jueves a las 22:00
+    var habil=noche?(dow>=0&&dow<=4):(dow>=1&&dow<=5);
+    var conReporte=x.reps>0||x.real.length>0;
+    if(!conReporte&&!habil)continue;          // día que no le toca y sin reporte: no se espera trabajo
+    var turno=Math.max(0,hor.dur-IND_REFRIGERIO),esperado=turno;
+    if(fe===hoyISO){   // turno de hoy: solo lo que va corrido
+      var trans=minAhora-hor.ini;if(trans<0)trans=0;
+      esperado=Math.max(0,Math.min(turno,trans));
+    }else if(noche&&fe===ayerISO&&minAhora<hor.fin){   // turno de noche que empezó anoche y sigue en curso
+      esperado=Math.max(0,Math.min(turno,1440-hor.ini+minAhora));
     }
-    var real=[];reps.forEach(function(e){real=real.concat(e.realizadas||[]);});
-    var rep=Math.min(indMinReportados(real),hor.dur);
-    dias.push({fecha:fe,hor:hor,esp:esperado,rep:rep,n:real.length,conReporte:reps.length>0,hoy:fe===hoyISO});
+    var rep=Math.min(indMinReportados(x.real),turno);
+    dias.push({fecha:fe,hor:hor,esp:esperado,rep:rep,n:x.real.length,conReporte:conReporte,hoy:fe===hoyISO});
   }
   return {dias:dias,esp:dias.reduce(function(a,d){return a+d.esp;},0),rep:dias.reduce(function(a,d){return a+d.rep;},0),habitual:habitual,asumido:asumido};
 }
@@ -20646,7 +20670,7 @@ function IndBitacora(p){
   var filtros=h(IndFiltros,null,
     h(IndSelect,{label:"Persona",opciones:[{v:"",t:"Todas las personas"}].concat(personas.map(function(n){return {v:n,t:n+(n===yo?" (yo)":"")};})),valor:persona,onChange:setPersona}),
     h(IndSelect,{label:"Periodo",opciones:IND_RANGOS,valor:rango,onChange:setRango}));
-  var nota=h("div",{style:{fontSize:11.5,color:"#64748b",lineHeight:1.5}},"Cómo se calcula: aparecen todos los técnicos y auxiliares activos de Usuarios, reporten o no. Se toma el horario del turno de cada persona (el del día, o el último que reportó) y se asume que lo trabaja de lunes a viernes, más los sábados o domingos en que reportó. Hoy cuenta solo lo que va corrido del turno. Lo reportado es la suma de las actividades con hora de inicio y fin, sin contar dos veces las que se cruzan.");
+  var nota=h("div",{style:{fontSize:11.5,color:"#64748b",lineHeight:1.5}},"Cómo se calcula: aparecen todos los técnicos y auxiliares activos de Usuarios, reporten o no. Se toma el horario del turno de cada persona (el del día, o el último que reportó) y se asume que lo trabaja de lunes a viernes (el turno de noche, de 22:00 a 6:00, entra de domingo a jueves y cada noche cuenta en el día en que empieza), más los otros días en que reportó. A cada turno se le descuentan 30 minutos de refrigerio. Hoy cuenta solo lo que va corrido del turno. Lo reportado es la suma de las actividades con hora de inicio y fin, sin contar dos veces las que se cruzan.");
   if(!persona){
     var filas=personas.map(function(n){var r=indPersonaDias(d.bit,n,rg.desde,rg.hasta,defecto);return {n:n,r:r};}).filter(function(f){return f.r.esp>0||f.r.rep>0;});
     filas.sort(function(a,b){return (a.r.esp?a.r.rep/a.r.esp:1)-(b.r.esp?b.r.rep/b.r.esp:1);});
