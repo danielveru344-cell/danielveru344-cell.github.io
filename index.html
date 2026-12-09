@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261209b";
+window.APP_BUILD = "20261209c";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -19912,6 +19912,13 @@ function indImprimir(nodo,titulo,detalle){
   var estilos=[].slice.call(document.querySelectorAll('style,link[rel="stylesheet"]')).map(function(e){return e.outerHTML;}).join("\n");
   var copia=nodo.cloneNode(true);
   [].slice.call(copia.querySelectorAll(".ind-no-print")).forEach(function(e){e.parentNode.removeChild(e);});
+  // solo en la hoja impresa: espacio para que cada persona firme debajo de su tarjeta
+  [].slice.call(copia.querySelectorAll(".sw-card")).forEach(function(c){
+    var nom=c.querySelector(".sw-nom"),n=nom?nom.textContent.trim():"";if(!n||/^sin asignar$/i.test(n))return;
+    var f=document.createElement("div");f.className="ind-firma";
+    f.innerHTML='<div class="ind-firma-linea"></div><div class="ind-firma-txt">Firma · '+n.replace(/[&<>]/g,"")+'</div>';
+    c.appendChild(f);
+  });
   var esc=function(t){return String(t||"").replace(/[&<>]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;"}[c];});};
   var ahora=new Date().toLocaleString("es-CO",{day:"2-digit",month:"long",year:"numeric",hour:"2-digit",minute:"2-digit"});
   var html='<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>'+esc(titulo)+'</title>'+estilos+
@@ -19920,6 +19927,7 @@ function indImprimir(nodo,titulo,detalle){
     '.ind-imp-cab{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #0D2F5C;padding-bottom:8px;margin-bottom:12px;font-family:Montserrat,sans-serif}'+
     '.ind-imp-cab h1{font-size:18px;color:#0D2F5C;margin:0}.ind-imp-cab div{font-size:11px;color:#64748b}'+
     '.ind-grid-tarjetas{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:10px!important}.sw-card{break-inside:avoid;page-break-inside:avoid;box-shadow:none!important;transform:none!important;animation:none!important}'+
+    '.sw-card{display:flex!important;flex-direction:column}.ind-firma{margin-top:auto;padding-top:26px}.ind-firma-linea{border-bottom:1.2px solid #0D2F5C;margin:0 6px}.ind-firma-txt{font-size:10px;color:#64748b;text-align:center;margin-top:3px;font-weight:600}'+
     'button{cursor:default!important}*{animation:none!important;transition:none!important}.sw-nom{white-space:normal!important;overflow:visible!important;line-height:1.2}.sw-cab{flex-wrap:wrap;row-gap:4px}.ind-imp-cab>div:last-child{margin-right:120px}@media print{.ind-imp-cab>div:last-child{margin-right:0}}'+
     '@media print{.ind-imp-barra{display:none!important}}.ind-imp-barra{position:fixed;top:8px;right:10px;z-index:9}'+
     '.ind-imp-barra button{font-family:Montserrat,sans-serif;font-weight:700;border:none;border-radius:10px;padding:9px 16px;background:#0D2F5C;color:#fff;cursor:pointer!important}</style></head><body>'+
