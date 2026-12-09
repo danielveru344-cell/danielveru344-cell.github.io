@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261207l";
+window.APP_BUILD = "20261209a";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -19905,6 +19905,30 @@ function IndAnillo(p){var h=React.createElement,r=30,c=2*Math.PI*r,v=Math.max(0,
     h("circle",{cx:39,cy:39,r:r,fill:"none",stroke:"#eef2f7",strokeWidth:9}),
     p.pct!=null&&h("circle",{cx:39,cy:39,r:r,fill:"none",stroke:indColor(p.pct),strokeWidth:9,strokeLinecap:"round",strokeDasharray:(c*v/100)+" "+c,transform:"rotate(-90 39 39)"}),
     h("text",{x:39,y:44,textAnchor:"middle",style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:16,fill:"#0D2F5C"}},p.pct==null?"—":p.pct+"%"));}
+// Imprime una sección de Indicadores tal como se ve (tarjetas con sus cuadritos y circulitos), en otra ventana
+function indImprimir(nodo,titulo,detalle){
+  if(!nodo)return;
+  var w=window.open("","_blank");if(!w){alert("Permite las ventanas emergentes para poder imprimir.");return;}
+  var estilos=[].slice.call(document.querySelectorAll('style,link[rel="stylesheet"]')).map(function(e){return e.outerHTML;}).join("\n");
+  var copia=nodo.cloneNode(true);
+  [].slice.call(copia.querySelectorAll(".ind-no-print")).forEach(function(e){e.parentNode.removeChild(e);});
+  var esc=function(t){return String(t||"").replace(/[&<>]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;"}[c];});};
+  var ahora=new Date().toLocaleString("es-CO",{day:"2-digit",month:"long",year:"numeric",hour:"2-digit",minute:"2-digit"});
+  var html='<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>'+esc(titulo)+'</title>'+estilos+
+    '<style>@page{size:letter landscape;margin:9mm}html,body{background:#fff!important;margin:0!important;padding:0!important;overflow:visible!important;height:auto!important;min-height:0!important}'+
+    'body{padding:6px 10px!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
+    '.ind-imp-cab{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #0D2F5C;padding-bottom:8px;margin-bottom:12px;font-family:Montserrat,sans-serif}'+
+    '.ind-imp-cab h1{font-size:18px;color:#0D2F5C;margin:0}.ind-imp-cab div{font-size:11px;color:#64748b}'+
+    '.ind-grid-tarjetas{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:10px!important}.sw-card{break-inside:avoid;page-break-inside:avoid;box-shadow:none!important;transform:none!important;animation:none!important}'+
+    'button{cursor:default!important}*{animation:none!important;transition:none!important}.sw-nom{white-space:normal!important;overflow:visible!important;line-height:1.2}.sw-cab{flex-wrap:wrap;row-gap:4px}.ind-imp-cab>div:last-child{margin-right:120px}@media print{.ind-imp-cab>div:last-child{margin-right:0}}'+
+    '@media print{.ind-imp-barra{display:none!important}}.ind-imp-barra{position:fixed;top:8px;right:10px;z-index:9}'+
+    '.ind-imp-barra button{font-family:Montserrat,sans-serif;font-weight:700;border:none;border-radius:10px;padding:9px 16px;background:#0D2F5C;color:#fff;cursor:pointer!important}</style></head><body>'+
+    '<div class="ind-imp-barra"><button onclick="window.print()">🖨 Imprimir</button></div>'+
+    '<div class="ind-imp-cab"><div><h1>'+esc(titulo)+'</h1>'+(detalle?'<div>'+esc(detalle)+'</div>':'')+'</div><div>Bussié · '+esc(ahora)+'</div></div>'+
+    copia.outerHTML+'<script>window.onload=function(){setTimeout(function(){window.print();},500);};<\/script></body></html>';
+  w.document.open();w.document.write(html);w.document.close();
+}
+var IND_BTN_IMPRIMIR={display:"inline-flex",alignItems:"center",gap:6,marginLeft:"auto",padding:"8px 14px",borderRadius:10,border:"1px solid #d8e0ea",background:"#fff",color:"#0D2F5C",fontFamily:"Montserrat,sans-serif",fontWeight:700,fontSize:12.5,cursor:"pointer"};
 function IndCaja(p){var h=React.createElement;return h("div",{style:Object.assign({background:"#fff",border:"1px solid #e6ebf2",borderRadius:18,padding:"18px 20px",marginBottom:16,boxShadow:"0 1px 3px rgba(13,47,92,0.04)"},p.style||{})},
   p.titulo&&h("div",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:14,color:"#0D2F5C"}},p.titulo),
   p.sub&&h("div",{style:{fontSize:12.5,color:"#64748b",marginTop:3}},p.sub),
@@ -20031,6 +20055,7 @@ function IndSolSemanal(p){
   var _d=S(null),detalle=_d[0],setDetalle=_d[1];
   var _t=S("abiertas"),pest=_t[0],setPest=_t[1];
   var _g=S(""),grupo=_g[0],setGrupo=_g[1];
+  var refImp=React.useRef(null);
   var _us=S([]),usuarios=_us[0],setUsuarios=_us[1];
   React.useEffect(function(){(typeof accCargarUsuarios==="function"?accCargarUsuarios():Promise.resolve([])).then(function(l){setUsuarios(l||[]);},function(){});},[]);
   // Grupo de cada persona según su cargo en Usuarios: técnicos de equipos, apoyo crítico o auxiliares locativos
@@ -20095,16 +20120,19 @@ function IndSolSemanal(p){
         h("div",{style:{overflowY:"auto",padding:"12px 18px 18px",display:"flex",flexDirection:"column",gap:8}},
           listas[pest].length?listas[pest].map(item):h("div",{style:{fontSize:12.5,color:"#94a3b8",padding:"20px 0",textAlign:"center"}},"No hay solicitudes en esta lista.")))),document.body);
   }
-  return h(IndCaja,{titulo:"Semana anterior vs. semana actual",sub:"Por técnico: cómo cerró la semana "+semAnt+" ("+fmt(lunAnt)+" al "+fmt(finAntTxt)+") y cómo va la semana "+semAct+" hasta este momento. Toca una tarjeta para ver el detalle."},
+  var gNom=grupo?infoGrupo(grupo)[1]:"Todos los grupos";
+  var imprimir=function(){indImprimir(refImp.current,"Indicadores · Solicitudes de mantenimiento","Semana "+semAnt+" vs. semana "+semAct+" · "+gNom+(busca?" · búsqueda: "+busca:"")+(soloViejas?" · solo con +30 días":""));};
+  return h("div",{ref:refImp},h(IndCaja,{titulo:"Semana anterior vs. semana actual",sub:"Por técnico: cómo cerró la semana "+semAnt+" ("+fmt(lunAnt)+" al "+fmt(finAntTxt)+") y cómo va la semana "+semAct+" hasta este momento. Toca una tarjeta para ver el detalle."},
     // resumen y filtros
     h("div",{style:{display:"flex",gap:10,flexWrap:"wrap",marginBottom:14}},
       [["Asignadas sin cerrar",tot.asig,"#0D2F5C","#eef3f9"],["Cerradas esta semana",tot.cerr,"#2f6f53","#e6f2ec"],["Con más de 30 días",tot.viejas,"#9b4a43","#f6e3e1"]].map(function(k,i){
         return h("div",{key:i,style:{flex:"1 1 150px",background:k[3],borderRadius:14,padding:"10px 14px"}},h("div",{style:{fontSize:11,fontWeight:700,color:k[2],opacity:.85}},k[0]),h("div",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:22,color:k[2]}},k[1]));})),
-    h("div",{style:{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center",marginBottom:14}},
+    h("div",{className:"ind-no-print",style:{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center",marginBottom:14}},
       h(IndSelect,{label:"Grupo",opciones:[{v:"",t:"Todos"}].concat(GRUPOS.filter(function(g){return todas.some(function(f){return grupoDe(f.n)===g[0];});}).map(function(g){return {v:g[0],t:g[1]};})),valor:grupo,onChange:setGrupo}),
       h("input",{value:busca,onChange:function(ev){setBusca(ev.target.value);},placeholder:"Buscar técnico…",style:{flex:"1 1 180px",maxWidth:260,padding:"8px 12px",borderRadius:10,border:"1px solid #d8e0ea",fontFamily:"inherit",fontSize:13}}),
       h(IndSelect,{label:"Ordenar",opciones:[{v:"abiertas",t:"Más asignadas sin cerrar"},{v:"viejas",t:"Más con +30 días"},{v:"cerradas",t:"Más cerradas esta semana"},{v:"nombre",t:"Nombre"}],valor:orden,onChange:setOrden}),
-      h("label",{style:{display:"inline-flex",alignItems:"center",gap:7,fontSize:12.5,fontWeight:700,color:"#64748b",cursor:"pointer"}},h("input",{type:"checkbox",checked:soloViejas,onChange:function(ev){setSoloViejas(ev.target.checked);}}),"Solo con +30 días")),
+      h("label",{style:{display:"inline-flex",alignItems:"center",gap:7,fontSize:12.5,fontWeight:700,color:"#64748b",cursor:"pointer"}},h("input",{type:"checkbox",checked:soloViejas,onChange:function(ev){setSoloViejas(ev.target.checked);}}),"Solo con +30 días"),
+      h("button",{type:"button",onClick:imprimir,style:IND_BTN_IMPRIMIR,title:"Imprime las tarjetas tal como están filtradas"},"🖨 Imprimir")),
     filas.length?GRUPOS.filter(function(g){return filas.some(function(f){return grupoDe(f.n)===g[0];});}).map(function(g){
       var deG=filas.filter(function(f){return grupoDe(f.n)===g[0];});
       return h("div",{key:g[0],style:{marginBottom:18}},
@@ -20113,7 +20141,7 @@ function IndSolSemanal(p){
           h("span",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:13,color:"#0D2F5C"}},g[1]),
           h("span",{style:{fontSize:11,fontWeight:800,color:g[2],background:g[3],borderRadius:20,padding:"1px 9px"}},deG.length),
           h("span",{style:{flex:1,height:1,background:"#e6ebf2",marginLeft:6}})),
-        h("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(min(340px,100%),1fr))",gap:14}},deG.map(function(f){
+        h("div",{className:"ind-grid-tarjetas",style:{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(min(340px,100%),1fr))",gap:14}},deG.map(function(f){
       return h("button",{key:f.n,type:"button",className:"sw-card",style:{borderTop:"3px solid "+g[2]},onClick:function(){setPest("abiertas");setDetalle(f.n);}},
         h("div",{className:"sw-cab"},h("span",{className:"sw-av",style:{background:colorAv(f.n)}},iniciales(f.n)),
           h("span",{className:"sw-nom"},f.n),f.act.viejas>0&&h("span",{className:"sw-alerta"},"⚠ "+f.act.viejas+" +30 d"),anillosDe(f.n)),
@@ -20124,7 +20152,7 @@ function IndSolSemanal(p){
             fila("Asignadas al cierre",f.act.asig,"az",f.ant.asig,true),fila("Cerradas",f.act.cerr,"ve",f.ant.cerr,false),fila("+30 días",f.act.viejas,f.act.viejas?"ro":"az",f.ant.viejas,true))));})));})
     :h("div",{style:{fontSize:12.5,color:"#64748b"}},todas.length?"Nadie coincide con los filtros.":"No hay solicitudes asignadas en estas dos semanas."),
     h("div",{style:{fontSize:11.5,color:"#64748b",marginTop:12,lineHeight:1.5}},"Asignadas al cierre: las que tenía sin cerrar al terminar la semana. Cerradas: según su fecha de cierre (las solicitudes antiguas cargadas del Excel no tienen fecha de cierre). +30 días: abiertas al cierre que llevaban más de 30 días desde que se asignaron."),
-    vistaDetalle);
+    vistaDetalle));
 }
 // ── Preventivos: semana anterior vs. semana actual, por persona ──
 // Abiertos al cierre: de meses ya iniciados y sin ejecutar a esa fecha. Vencidos: abiertos de meses que ya terminaron.
@@ -20160,6 +20188,7 @@ function IndPrevSemanal(p){
   var _d=S(null),detalle=_d[0],setDetalle=_d[1];
   var _t=S("abiertas"),pest=_t[0],setPest=_t[1];
   var _g=S(""),grupo=_g[0],setGrupo=_g[1];
+  var refImp=React.useRef(null);
   var _us=S([]),usuarios=_us[0],setUsuarios=_us[1];
   React.useEffect(function(){(typeof accCargarUsuarios==="function"?accCargarUsuarios():Promise.resolve([])).then(function(l){setUsuarios(l||[]);},function(){});},[]);
   var cargoDe={};usuarios.forEach(function(u){var g=indGrupoCargo(u.cargo);[u.nombre,u.username].forEach(function(n){if(n)cargoDe[indNormPersona(n)]=g||"otros";});});
@@ -20231,15 +20260,18 @@ function IndPrevSemanal(p){
         h("div",{style:{overflowY:"auto",padding:"12px 18px 18px",display:"flex",flexDirection:"column",gap:8}},
           cuerpo||h("div",{style:{fontSize:12.5,color:"#94a3b8",padding:"20px 0",textAlign:"center"}},"No hay preventivos en esta lista.")))),document.body);
   }
-  return h(IndCaja,{titulo:"Semana anterior vs. semana actual",sub:"Por persona: con cuántos preventivos abiertos cerró la semana "+semAnt+" ("+fmt(lunAnt)+" al "+fmt(finAntTxt)+") y con cuántos va la semana "+semAct+". Toca una tarjeta para ver cuáles faltan y de qué meses."},
+  var gNom=grupo?infoGrupo(grupo)[1]:"Todos los grupos";
+  var imprimir=function(){indImprimir(refImp.current,"Indicadores · Mantenimientos preventivos","Semana "+semAnt+" vs. semana "+semAct+" · "+gNom+(busca?" · búsqueda: "+busca:"")+(soloViejas?" · solo con vencidos":""));};
+  return h("div",{ref:refImp},h(IndCaja,{titulo:"Semana anterior vs. semana actual",sub:"Por persona: con cuántos preventivos abiertos cerró la semana "+semAnt+" ("+fmt(lunAnt)+" al "+fmt(finAntTxt)+") y con cuántos va la semana "+semAct+". Toca una tarjeta para ver cuáles faltan y de qué meses."},
     h("div",{style:{display:"flex",gap:10,flexWrap:"wrap",marginBottom:14}},
       [["Preventivos abiertos",tot.asig,"#0D2F5C","#eef3f9"],["Ejecutados esta semana",tot.cerr,"#2f6f53","#e6f2ec"],["Vencidos (meses pasados)",tot.viejas,"#9b4a43","#f6e3e1"]].map(function(k,i){
         return h("div",{key:i,style:{flex:"1 1 150px",background:k[3],borderRadius:14,padding:"10px 14px"}},h("div",{style:{fontSize:11,fontWeight:700,color:k[2],opacity:.85}},k[0]),h("div",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:22,color:k[2]}},k[1]));})),
-    h("div",{style:{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center",marginBottom:14}},
+    h("div",{className:"ind-no-print",style:{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center",marginBottom:14}},
       h(IndSelect,{label:"Grupo",opciones:[{v:"",t:"Todos"}].concat(GRUPOS.filter(function(g){return todas.some(function(f){return grupoDe(f.n)===g[0];});}).map(function(g){return {v:g[0],t:g[1]};})),valor:grupo,onChange:setGrupo}),
       h("input",{value:busca,onChange:function(ev){setBusca(ev.target.value);},placeholder:"Buscar persona…",style:{flex:"1 1 180px",maxWidth:260,padding:"8px 12px",borderRadius:10,border:"1px solid #d8e0ea",fontFamily:"inherit",fontSize:13}}),
       h(IndSelect,{label:"Ordenar",opciones:[{v:"abiertas",t:"Más abiertos"},{v:"viejas",t:"Más vencidos"},{v:"cerradas",t:"Más ejecutados esta semana"},{v:"nombre",t:"Nombre"}],valor:orden,onChange:setOrden}),
-      h("label",{style:{display:"inline-flex",alignItems:"center",gap:7,fontSize:12.5,fontWeight:700,color:"#64748b",cursor:"pointer"}},h("input",{type:"checkbox",checked:soloViejas,onChange:function(ev){setSoloViejas(ev.target.checked);}}),"Solo con vencidos")),
+      h("label",{style:{display:"inline-flex",alignItems:"center",gap:7,fontSize:12.5,fontWeight:700,color:"#64748b",cursor:"pointer"}},h("input",{type:"checkbox",checked:soloViejas,onChange:function(ev){setSoloViejas(ev.target.checked);}}),"Solo con vencidos"),
+      h("button",{type:"button",onClick:imprimir,style:IND_BTN_IMPRIMIR,title:"Imprime las tarjetas tal como están filtradas"},"🖨 Imprimir")),
     filas.length?GRUPOS.filter(function(g){return filas.some(function(f){return grupoDe(f.n)===g[0];});}).map(function(g){
       var deG=filas.filter(function(f){return grupoDe(f.n)===g[0];});
       return h("div",{key:g[0],style:{marginBottom:18}},
@@ -20248,7 +20280,7 @@ function IndPrevSemanal(p){
           h("span",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:13,color:"#0D2F5C"}},g[1]),
           h("span",{style:{fontSize:11,fontWeight:800,color:g[2],background:g[3],borderRadius:20,padding:"1px 9px"}},deG.length),
           h("span",{style:{flex:1,height:1,background:"#e6ebf2",marginLeft:6}})),
-        h("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(min(340px,100%),1fr))",gap:14}},deG.map(function(f){
+        h("div",{className:"ind-grid-tarjetas",style:{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(min(340px,100%),1fr))",gap:14}},deG.map(function(f){
           return h("button",{key:f.n,type:"button",className:"sw-card",style:{borderTop:"3px solid "+g[2]},onClick:function(){setPest("abiertas");setDetalle(f.n);}},
             h("div",{className:"sw-cab"},h("span",{className:"sw-av",style:{background:colorAv(f.n)}},iniciales(f.n)),
               h("span",{className:"sw-nom"},f.n),f.act.viejas>0&&h("span",{className:"sw-alerta"},"⚠ "+f.act.viejas+" vencidos"),anillosDe(f.n)),
@@ -20259,7 +20291,7 @@ function IndPrevSemanal(p){
                 fila("Abiertos al cierre",f.act.asig,"az",f.ant.asig,true),fila("Ejecutados",f.act.cerr,"ve",f.ant.cerr,false),fila("Vencidos",f.act.viejas,f.act.viejas?"ro":"az",f.ant.viejas,true))));})));})
     :h("div",{style:{fontSize:12.5,color:"#64748b"}},todas.length?"Nadie coincide con los filtros.":"No hay preventivos en estas dos semanas."),
     h("div",{style:{fontSize:11.5,color:"#64748b",marginTop:12,lineHeight:1.5}},"Incluye equipos, inspecciones locativas, agua purificada, material volumétrico y calibraciones. Abiertos al cierre: de meses ya iniciados y sin ejecutar al terminar la semana. Ejecutados: según su fecha de ejecución. Vencidos: abiertos de meses que ya terminaron."),
-    vistaDetalle);
+    vistaDetalle));
 }
 
 // ── Resumen: una tarjeta por persona con lo esencial de la semana (preventivos, solicitudes y bitácora) ──
