@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261209d";
+window.APP_BUILD = "20261209e";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -19937,9 +19937,11 @@ function indImprimir(nodo,titulo,detalle){
   w.document.open();w.document.write(html);w.document.close();
 }
 var IND_BTN_IMPRIMIR={display:"inline-flex",alignItems:"center",gap:6,marginLeft:"auto",padding:"8px 14px",borderRadius:10,border:"1px solid #d8e0ea",background:"#fff",color:"#0D2F5C",fontFamily:"Montserrat,sans-serif",fontWeight:700,fontSize:12.5,cursor:"pointer"};
+// "30 nov – 6 dic": de lunes a domingo
+function indRangoSemana(lun){var f=new Date(lun);f.setDate(f.getDate()+6);var m=function(d){return d.getDate()+" "+MTTO_MESES[d.getMonth()].slice(0,3).toLowerCase();};return m(lun)+" – "+m(f);}
 function IndCaja(p){var h=React.createElement;return h("div",{style:Object.assign({background:"#fff",border:"1px solid #e6ebf2",borderRadius:18,padding:"18px 20px",marginBottom:16,boxShadow:"0 1px 3px rgba(13,47,92,0.04)"},p.style||{})},
   p.titulo&&h("div",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:14,color:"#0D2F5C"}},p.titulo),
-  p.sub&&h("div",{style:{fontSize:12.5,color:"#64748b",marginTop:3}},p.sub),
+  p.sub&&h("div",{className:p.subNoPrint?"ind-no-print":null,style:{fontSize:12.5,color:"#64748b",marginTop:3}},p.sub),
   h("div",{style:{marginTop:p.titulo||p.sub?14:0}},p.children));}
 // Tarjeta principal: anillo (si es porcentaje), número, explicación en palabras y veredicto
 function IndKpi(p){var h=React.createElement,ver=p.pct!==undefined?indVeredicto(p.pct):null;
@@ -20130,7 +20132,7 @@ function IndSolSemanal(p){
   }
   var gNom=grupo?infoGrupo(grupo)[1]:"Todos los grupos";
   var imprimir=function(){indImprimir(refImp.current,"Indicadores · Solicitudes de mantenimiento","Semana "+semAnt+" vs. semana "+semAct+" · "+gNom+(busca?" · búsqueda: "+busca:"")+(soloViejas?" · solo con +30 días":""));};
-  return h("div",{ref:refImp},h(IndCaja,{titulo:"Semana anterior vs. semana actual",sub:"Por técnico: cómo cerró la semana "+semAnt+" ("+fmt(lunAnt)+" al "+fmt(finAntTxt)+") y cómo va la semana "+semAct+" hasta este momento. Toca una tarjeta para ver el detalle."},
+  return h("div",{ref:refImp},h(IndCaja,{titulo:"Semana anterior vs. semana actual",subNoPrint:true,sub:"Por técnico: cómo cerró la semana "+semAnt+" ("+fmt(lunAnt)+" al "+fmt(finAntTxt)+") y cómo va la semana "+semAct+" hasta este momento. Toca una tarjeta para ver el detalle."},
     // resumen y filtros
     h("div",{style:{display:"flex",gap:10,flexWrap:"wrap",marginBottom:14}},
       [["Asignadas sin cerrar",tot.asig,"#0D2F5C","#eef3f9"],["Cerradas esta semana",tot.cerr,"#2f6f53","#e6f2ec"],["Con más de 30 días",tot.viejas,"#9b4a43","#f6e3e1"]].map(function(k,i){
@@ -20154,12 +20156,12 @@ function IndSolSemanal(p){
         h("div",{className:"sw-cab"},h("span",{className:"sw-av",style:{background:colorAv(f.n)}},iniciales(f.n)),
           h("span",{className:"sw-nom"},f.n),f.act.viejas>0&&h("span",{className:"sw-alerta"},"⚠ "+f.act.viejas+" +30 d"),anillosDe(f.n)),
         h("div",{className:"sw-cols"},
-          h("div",{className:"sw-col"},h("div",{className:"sw-sem"},"Semana "+semAnt),h("div",{className:"sw-sub"},"anterior"),
+          h("div",{className:"sw-col"},h("div",{className:"sw-sem"},"Semana "+semAnt),h("div",{className:"sw-sub"},indRangoSemana(lunAnt)),
             fila("Asignadas al cierre",f.ant.asig,"az"),fila("Cerradas",f.ant.cerr,"ve"),fila("+30 días",f.ant.viejas,f.ant.viejas?"ro":"az")),
-          h("div",{className:"sw-col act"},h("div",{className:"sw-sem"},"Semana "+semAct),h("div",{className:"sw-sub"},"actual · va corrida"),
+          h("div",{className:"sw-col act"},h("div",{className:"sw-sem"},"Semana "+semAct),h("div",{className:"sw-sub"},indRangoSemana(lunAct)),
             fila("Asignadas al cierre",f.act.asig,"az",f.ant.asig,true),fila("Cerradas",f.act.cerr,"ve",f.ant.cerr,false),fila("+30 días",f.act.viejas,f.act.viejas?"ro":"az",f.ant.viejas,true))));})));})
     :h("div",{style:{fontSize:12.5,color:"#64748b"}},todas.length?"Nadie coincide con los filtros.":"No hay solicitudes asignadas en estas dos semanas."),
-    h("div",{style:{fontSize:11.5,color:"#64748b",marginTop:12,lineHeight:1.5}},"Asignadas al cierre: las que tenía sin cerrar al terminar la semana. Cerradas: según su fecha de cierre (las solicitudes antiguas cargadas del Excel no tienen fecha de cierre). +30 días: abiertas al cierre que llevaban más de 30 días desde que se asignaron."),
+    h("div",{className:"ind-no-print",style:{fontSize:11.5,color:"#64748b",marginTop:12,lineHeight:1.5}},"Asignadas al cierre: las que tenía sin cerrar al terminar la semana. Cerradas: según su fecha de cierre (las solicitudes antiguas cargadas del Excel no tienen fecha de cierre). +30 días: abiertas al cierre que llevaban más de 30 días desde que se asignaron."),
     vistaDetalle));
 }
 // ── Preventivos: semana anterior vs. semana actual, por persona ──
@@ -20270,7 +20272,7 @@ function IndPrevSemanal(p){
   }
   var gNom=grupo?infoGrupo(grupo)[1]:"Todos los grupos";
   var imprimir=function(){indImprimir(refImp.current,"Indicadores · Mantenimientos preventivos","Semana "+semAnt+" vs. semana "+semAct+" · "+gNom+(busca?" · búsqueda: "+busca:"")+(soloViejas?" · solo con meses anteriores":""));};
-  return h("div",{ref:refImp},h(IndCaja,{titulo:"Semana anterior vs. semana actual",sub:"Por persona: con cuántos preventivos abiertos cerró la semana "+semAnt+" ("+fmt(lunAnt)+" al "+fmt(finAntTxt)+") y con cuántos va la semana "+semAct+". Toca una tarjeta para ver cuáles faltan y de qué meses."},
+  return h("div",{ref:refImp},h(IndCaja,{titulo:"Semana anterior vs. semana actual",subNoPrint:true,sub:"Por persona: con cuántos preventivos abiertos cerró la semana "+semAnt+" ("+fmt(lunAnt)+" al "+fmt(finAntTxt)+") y con cuántos va la semana "+semAct+". Toca una tarjeta para ver cuáles faltan y de qué meses."},
     h("div",{style:{display:"flex",gap:10,flexWrap:"wrap",marginBottom:14}},
       [["Abiertos del mes",tot.asig-tot.viejas,"#0D2F5C","#eef3f9"],["Abiertos meses anteriores",tot.viejas,"#9b4a43","#f6e3e1"],["Ejecutados esta semana",tot.cerr,"#2f6f53","#e6f2ec"]].map(function(k,i){
         return h("div",{key:i,style:{flex:"1 1 150px",background:k[3],borderRadius:14,padding:"10px 14px"}},h("div",{style:{fontSize:11,fontWeight:700,color:k[2],opacity:.85}},k[0]),h("div",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:22,color:k[2]}},k[1]));})),
@@ -20293,12 +20295,12 @@ function IndPrevSemanal(p){
             h("div",{className:"sw-cab"},h("span",{className:"sw-av",style:{background:colorAv(f.n)}},iniciales(f.n)),
               h("span",{className:"sw-nom"},f.n),anillosDe(f.n)),
             h("div",{className:"sw-cols"},
-              h("div",{className:"sw-col"},h("div",{className:"sw-sem"},"Semana "+semAnt),h("div",{className:"sw-sub"},"anterior"),
+              h("div",{className:"sw-col"},h("div",{className:"sw-sem"},"Semana "+semAnt),h("div",{className:"sw-sub"},indRangoSemana(lunAnt)),
                 fila("Abiertos del mes",f.ant.asig-f.ant.viejas,"az"),fila("Abiertos meses anteriores",f.ant.viejas,f.ant.viejas?"ro":"az"),fila("Ejecutados",f.ant.cerr,"ve")),
-              h("div",{className:"sw-col act"},h("div",{className:"sw-sem"},"Semana "+semAct),h("div",{className:"sw-sub"},"actual · va corrida"),
+              h("div",{className:"sw-col act"},h("div",{className:"sw-sem"},"Semana "+semAct),h("div",{className:"sw-sub"},indRangoSemana(lunAct)),
                 fila("Abiertos del mes",f.act.asig-f.act.viejas,"az"),fila("Abiertos meses anteriores",f.act.viejas,f.act.viejas?"ro":"az"),fila("Ejecutados",f.act.cerr,"ve"))));})));})
     :h("div",{style:{fontSize:12.5,color:"#64748b"}},todas.length?"Nadie coincide con los filtros.":"No hay preventivos en estas dos semanas."),
-    h("div",{style:{fontSize:11.5,color:"#64748b",marginTop:12,lineHeight:1.5}},"Incluye equipos, inspecciones locativas, agua purificada, material volumétrico y calibraciones. Abiertos del mes: los del mes en curso sin ejecutar al terminar la semana. Abiertos meses anteriores: los de meses que ya terminaron y siguen sin ejecutar. Ejecutados: según su fecha de ejecución."),
+    h("div",{className:"ind-no-print",style:{fontSize:11.5,color:"#64748b",marginTop:12,lineHeight:1.5}},"Incluye equipos, inspecciones locativas, agua purificada, material volumétrico y calibraciones. Abiertos del mes: los del mes en curso sin ejecutar al terminar la semana. Abiertos meses anteriores: los de meses que ya terminaron y siguen sin ejecutar. Ejecutados: según su fecha de ejecución."),
     vistaDetalle));
 }
 
