@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261210a";
+window.APP_BUILD = "20261210b";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -19090,10 +19090,11 @@ function CumplimientoInterno(props){
   var delMes=mes?porMes[mes]:[];
   var tecs=Array.from(new Set(delMes.map(function(t){return t.resp;}))).sort(function(a,b){
     if(a==="Sin asignar")return 1;if(b==="Sin asignar")return -1;return a.localeCompare(b,"es");});
-  var tec=(tecSel==="__todos__"||tecs.indexOf(tecSel)>=0)?tecSel:(tecs[0]||"__todos__");
+  var tecIgual=tecSel&&tecs.indexOf(tecSel)<0?tecs.filter(function(n){return indNormPersona(n)===indNormPersona(tecSel);})[0]:null;   // misma persona aunque cambie la escritura del nombre
+  var tec=(tecSel==="__todos__"||tecs.indexOf(tecSel)>=0)?tecSel:(tecIgual||tecs[0]||"__todos__");
   var mias=tec==="__todos__"?delMes:delMes.filter(function(t){return t.resp===tec;});
   var pend=mias.filter(function(t){return !t.hecho;}),hechas=mias.filter(function(t){return t.hecho;});
-  var pct=function(l){return l.length?Math.round(l.filter(function(t){return t.hecho;}).length/l.length*100):0;};
+  var pct=function(l){return l.length?pctCumpl(l.filter(function(t){return t.hecho;}).length,l.length):0;};
   var pctMes=pct(delMes),pctMias=pct(mias);
 
   // Mantenimientos (preventivos e inspecciones) y solicitudes de mantenimiento, cada uno en su propio bloque
@@ -19161,7 +19162,7 @@ function CumplimientoInterno(props){
     h("style",null,CUMPL_CSS),
     h("div",{className:"ci-bar"},
       meses.map(function(m){
-        return h("div",{key:m,className:"ci-mes"+(m===mes?" on":""),onClick:function(){setMesSel(m);setTecSel("");CUMPL_VISTA[anio]={mes:m,tec:""};}},
+        return h("div",{key:m,className:"ci-mes"+(m===mes?" on":""),onClick:function(){setMesSel(m);CUMPL_VISTA[anio]={mes:m,tec:tecSel};}},
           MTTO_MESES[m-1].toUpperCase(),h("small",null,pct(porMes[m])+"%"));}),
       h("span",{className:"ci-dot"+(guardandoN>0?" sync":""),title:guardandoN>0?"Guardando…":"Todo guardado"}),
       h("button",{type:"button",className:"ci-refresh",title:"Actualizar",onClick:function(){cargar(false);}},"↻"),puede&&h("button",{type:"button",className:"ci-inf primero",title:"Genera el informe semanal en PowerPoint (se guarda en el historial)",onClick:function(){abrirInformeSemanalApp({origen:"cumplimiento1",anio:anio});}},"📊 Informe semanal"),h("button",{type:"button",className:"ci-inf alt"+(puede?"":" primero"),title:"Informes de semanas anteriores",onClick:function(){setVerInformes(true);}},"🗂 Informes guardados")),
@@ -19882,7 +19883,9 @@ function indPrevMes(d,mes){
   r.total={total:r.equipos.total+r.inspecciones.total+r.agua.total+r.metrologia.total,hechas:r.equipos.hechas+r.inspecciones.hechas+r.agua.hechas+r.metrologia.hechas};
   return r;
 }
-function indPct(x){return x&&x.total?Math.round(x.hechas/x.total*100):null;}
+// Porcentaje de cumplimiento: solo es 100 % cuando está todo; si falta aunque sea una, llega máximo a 99 %
+function pctCumpl(h,t){if(!t)return null;if(h>=t)return 100;return Math.max(0,Math.min(99,Math.floor(h/t*100)));}
+function indPct(x){return x&&x.total?pctCumpl(x.hechas,x.total):null;}
 function indColor(p){return p==null?"#94a3b8":p>=85?"#3f8f6b":p>=60?"#c9973a":"#c0645c";}
 // ── Bitácora: horas del turno vs horas reportadas ──
 function indMin(hhmm){var m=String(hhmm||"").match(/(\d{1,2}):(\d{2})/);return m?parseInt(m[1],10)*60+parseInt(m[2],10):null;}
@@ -19927,7 +19930,7 @@ function indVentanas(anio){
   var nombre=function(x){return MTTO_MESES[x%12].slice(0,3).toLowerCase()+" "+Math.floor(x/12);};
   return {mesK:k,desdeK:desde,hastaK:hasta,txtMes:MTTO_MESES[ref.m-1],txtAcum:desde<=hasta?nombre(desde)+" a "+nombre(hasta):"sin meses anteriores"};
 }
-function indPct2(h,t){return t?Math.round(h/t*100):null;}
+function indPct2(h,t){return pctCumpl(h,t);}
 // Dos circulitos junto al nombre: cumplimiento del mes y acumulado de los meses anteriores
 function IndMiniAnillos(p){
   var h=React.createElement;

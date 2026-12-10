@@ -162,6 +162,9 @@ async function sbDelete(id) {
 //  STATE
 // ══════════════════════════════════════════════════
 let months      = [];
+// Solo es 100 % cuando está todo; si falta aunque sea una, llega máximo a 99 %
+function pctOf(h,tot){ if(!tot) return 0; if(h>=tot) return 100; return Math.max(0,Math.min(99,Math.floor(h/tot*100))); }
+function normNom(n){ return String(n||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim(); }
 let activeMonth = null;
 let activeTech  = null;
 let syncing     = false;
@@ -335,7 +338,7 @@ function exportReport() {
   techs.forEach(resp => {
     const mine = m.tasks.filter(t => t.resp === resp);
     const h = mine.filter(t => m.done[t.id]).length;
-    sumRows.push([resp, mine.length, h, mine.length-h, mine.length ? Math.round(h/mine.length*100)+'%' : '0%']);
+    sumRows.push([resp, mine.length, h, mine.length-h, mine.length ? pctOf(h,mine.length)+'%' : '0%']);
   });
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sumRows), 'Resumen');
   const detRows = [['TÉCNICO','CATEGORÍA','EQUIPO','CÓDIGO','ACTIVIDAD','FRECUENCIA','FECHA LÍMITE','ESTADO','NOTAS']];
@@ -387,22 +390,23 @@ function render() {
   const m = months.find(m => m.id === activeMonth) || months[0];
   activeMonth = m.id;
   const techs = [...new Set(m.tasks.map(t => t.resp))].sort();
+  if (activeTech && !techs.includes(activeTech)) { const igual = techs.find(x => normNom(x) === normNom(activeTech)); if (igual) activeTech = igual; }
   if (!activeTech || !techs.includes(activeTech)) activeTech = techs[0];
 
   const totalAll = m.tasks.length;
   const doneAll  = m.tasks.filter(t => m.done[t.id]).length;
-  const pctAll   = totalAll ? Math.round(doneAll/totalAll*100) : 0;
+  const pctAll   = totalAll ? pctOf(doneAll,totalAll) : 0;
   const mine     = m.tasks.filter(t => t.resp === activeTech);
   const doneMine = mine.filter(t => m.done[t.id]).length;
   const pendMine = mine.length - doneMine;
-  const pctMine  = mine.length ? Math.round(doneMine/mine.length*100) : 0;
+  const pctMine  = mine.length ? pctOf(doneMine,mine.length) : 0;
 
   let html = headerHtml(`${months.length} mes${months.length>1?'es':''} cargado${months.length>1?'s':''}`, `
     ${months.map(mo => {
       const tot = mo.tasks.length;
       const don = mo.tasks.filter(t => mo.done[t.id]).length;
-      const pct = tot ? Math.round(don/tot*100) : 0;
-      return `<div class="month-tab ${mo.id===activeMonth?'active':''}" onclick="activeMonth=${mo.id};activeTech=null;render()">
+      const pct = tot ? pctOf(don,tot) : 0;
+      return `<div class="month-tab ${mo.id===activeMonth?'active':''}" onclick="activeMonth=${mo.id};render()">
         ${mo.mes.toUpperCase()}
         <span class="month-pct">${pct}%</span>
         <span class="month-close" onclick="removeMonth(${mo.id},event)">×</span>
@@ -544,7 +548,7 @@ function computeReportData() {
     const total = m.tasks.length;
     const cerrados = m.tasks.filter(t => m.done[t.id]).length;
     const abiertos = total - cerrados;
-    const pct = total ? Math.round(cerrados / total * 100) : 0;
+    const pct = total ? pctOf(cerrados,total) : 0;
     const porTecnico = {};
     techs.forEach(te => porTecnico[te] = { total: 0, cerrados: 0, abiertos: 0 });
     m.tasks.forEach(t => {
@@ -619,7 +623,7 @@ async function generarInformeCumplimientoPPTX() {
     const { techs, displayName, perMes, totTecnico, granTotal } = computeReportData();
     const pres = new PptxGenJS();
     pres.layout = 'LAYOUT_WIDE';
-    const pctTot = granTotal.total ? Math.round(granTotal.cerrados/granTotal.total*100) : 0;
+    const pctTot = granTotal.total ? pctOf(granTotal.cerrados,granTotal.total) : 0;
     const rango = perMes.length ? `${perMes[0].mes} — ${perMes[perMes.length-1].mes}` : '';
 
     // Slide 1 — Portada
@@ -690,7 +694,7 @@ async function generarInformeCumplimientoPPTX() {
       const headerRow = ['TÉCNICO','TOTAL','CERRADOS','ABIERTOS','% CUMPLIMIENTO'].map(t => ({ text:t, options:{ bold:true, color:'FFFFFF', fill:{color:RPT.RED_DARK}, fontFace:'Arial', fontSize, align:'center', valign:'middle' } }));
       const bodyRows = techsSorted.map((te,idx) => {
         const d = totTecnico[te];
-        const pct = d.total ? Math.round(d.cerrados/d.total*100) : 0;
+        const pct = d.total ? pctOf(d.cerrados,d.total) : 0;
         const fill = idx%2===0 ? 'FFFFFF' : RPT.LIGHT_BG;
         return [
           { text: displayName[te], options:{ fontFace:'Arial', fontSize, color:RPT.NAVY_TEXT, fill:{color:fill}, align:'left', valign:'middle', bold:true } },
