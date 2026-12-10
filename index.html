@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261209q";
+window.APP_BUILD = "20261209r";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -13731,12 +13731,15 @@ function btkPendientesPorGestionar(entries,u,cargoPorNombre,turno){
   var orden={Alta:0,Media:1,Baja:2},out=[];
   var miGrupo=btkGrupoCargo(u&&u.cargo);
   turno=turno||btkTurnoActual();
+  var yo=[u&&u.nombre,u&&u.username].filter(Boolean).map(btkNormNombre);
   (entries||[]).forEach(function(e){
     if(cargoPorNombre){
       var g=btkGrupoCargo(cargoPorNombre[btkNormNombre(e.tecnico)]);
       if(g&&g!==miGrupo)return;
     }
     if(btkFechaEntrada2(e)>=turno.inicio)return;   // se dejó en este turno: es para el turno siguiente
+    // lo reportó la misma persona en las últimas 14 h: sigue siendo su propia jornada (p. ej. turnos que cruzan las 14:00), no se lo pide a sí mismo
+    if(yo.length&&yo.indexOf(btkNormNombre(e.tecnico))>=0&&(Date.now()-btkFechaEntrada2(e).getTime())<14*36e5)return;
     if(btkEsEstancado(e))return;                    // más de 15 días: va a "Estancados"
     (e.pendientes||[]).forEach(function(p){
       if(!p.cerrado&&!btkGestionadoEnTurno(p,turno))out.push({entry:e,p:p});
