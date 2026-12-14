@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261214a";
+window.APP_BUILD = "20261214b";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -20820,7 +20820,7 @@ var PRES_MESES=["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov
 var PRES_MESES_LARGO=["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
 var PRES_GRUPOS={mtto:"Mantenimiento",calidad:"Calidad"};
 // Módulo en construcción: mientras PRES_ACTIVO sea false, solo lo ve la cuenta "admin"; para mostrarlo a los administradores, poner true
-var PRES_ACTIVO=false;
+var PRES_ACTIVO=true;
 function presVisible(u){if(!u)return false;if(!PRES_ACTIVO)return u.username==="admin";return presEsAdmin(u);}
 function presEsAdmin(u){if(!u)return false;if(u.username==="admin")return true;if((u._rolReal||u.role)==="admin")return true;return typeof accPuedeUsuarios==="function"&&accPuedeUsuarios(u);}
 function presNum(v){if(v==null||v==="")return 0;if(typeof v==="number")return isFinite(v)?v:0;var s=String(v).replace(/[^\d,.\-]/g,"");if(/,\d{1,2}$/.test(s))s=s.replace(/\./g,"").replace(",",".");else s=s.replace(/[.,](?=\d{3}(\D|$))/g,"").replace(",",".");var n=parseFloat(s);return isFinite(n)?n:0;}
