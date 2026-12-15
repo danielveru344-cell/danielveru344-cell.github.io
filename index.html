@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261214s";
+window.APP_BUILD = "20261214t";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -20970,6 +20970,7 @@ var PRES_CSS=".pr-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax
 ".pr-seg{display:inline-flex;background:#eef2f7;border-radius:10px;padding:3px}.pr-seg button{border:none;background:transparent;padding:6px 12px;border-radius:8px;font-family:Montserrat,sans-serif;font-weight:700;font-size:12px;color:#5b6b82;cursor:pointer}.pr-seg button.on{background:#fff;color:#0D2F5C;box-shadow:0 1px 3px rgba(13,47,92,.12)}"+
 ".pr-barra{height:8px;background:#eef2f7;border-radius:99px;overflow:hidden}.pr-barra i{display:block;height:100%;border-radius:99px}"+
 ".pr-compra{border:1px solid #e6ebf2;border-radius:14px;padding:12px 14px;margin-bottom:10px;background:#fff}.pr-chip{display:inline-block;font-size:11px;font-weight:700;background:#eef3f9;color:#0D2F5C;border-radius:20px;padding:2px 9px;margin:2px 4px 2px 0}"+
+".pr-sc-top{overflow-x:auto;overflow-y:hidden;height:15px;margin:0 0 4px}.pr-sc-top>div{height:1px}.pr-sc-main{overflow-x:auto;-webkit-overflow-scrolling:touch}.pr-sc.desborda .pr-sc-main{cursor:grab}.pr-sc-main.arrastrando{cursor:grabbing !important;user-select:none}@media (min-width:768px){.pr-sc-top{position:sticky;top:0;z-index:4;background:rgba(255,255,255,.94)}}"+
 ".pr-xlw{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #e3eaf3;border-radius:16px;background:#fff;margin-bottom:16px;box-shadow:0 2px 10px rgba(13,47,92,.06)}.pr-xl{border-collapse:separate;border-spacing:0;width:100%;font-size:12.5px;color:#334155}.pr-xl th{background:linear-gradient(180deg,#f4f8fd 0%,#e8eff8 100%);border-bottom:2px solid #c9d6e8;border-right:1px solid rgba(13,47,92,.06);padding:10px 9px;text-align:center;font-weight:800;font-size:10.5px;line-height:1.25;color:#0D2F5C;text-transform:uppercase;letter-spacing:.5px;min-width:56px}.pr-xl th:last-child,.pr-xl td:last-child{border-right:none}.pr-xl td{border-bottom:1px solid #eef2f7;border-right:1px solid #f4f7fb;padding:8px 9px;text-align:center;white-space:nowrap;background:#fff;font-variant-numeric:tabular-nums}.pr-xl th:first-child,.pr-xl td:first-child{padding-left:16px}.pr-xl th:last-child,.pr-xl td:last-child{padding-right:16px}.pr-xl td.xl-l{text-align:left;max-width:300px;overflow:hidden;text-overflow:ellipsis}.pr-xl tbody tr:nth-child(even) td{background:#fafcff}.pr-xl tbody tr:hover td{background:#eef4fc}.pr-xl tbody tr:last-child td{border-bottom:none}.pr-xl tr.xl-tot td{background:#f1f6fc;font-weight:800;color:#0D2F5C;border-top:2px solid #c9d6e8;border-bottom:none}.pr-tabla.hov tbody tr:hover td{background:#f4f8fd}.pr-tc{border-collapse:collapse;width:100%;font-size:11.5px}.pr-tc th{padding:8px 7px;font-size:10px;color:#64748b;text-transform:uppercase;letter-spacing:.3px;border-bottom:1px solid #e6ebf2;white-space:nowrap;background:#fbfcfe}.pr-tc td{padding:6px 7px;border-bottom:1px solid #f0f3f7;white-space:nowrap;vertical-align:middle;color:#334155}.pr-tc tbody tr:hover td{background:#f4f8fd}.pr-tc .pr-chip{margin:0 4px 0 0}"+
 "@media (min-width:768px){.pres-root .app-topbar{width:208px !important}.pres-root .app-content{margin-left:208px !important;width:calc(100% - 208px) !important;padding:24px 16px 64px !important}}"+
 ".pr-est{font-size:10.5px;font-weight:800;border-radius:20px;padding:2px 9px;white-space:nowrap}"+
@@ -20979,6 +20980,32 @@ var PRES_CSS=".pr-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax
 function presColor(p){return p==null?"#94a3b8":p>100?"#b03a2e":p>=90?"#c9973a":"#2f6f53";}
 
 // ── Tablero ──
+// ── Tablas anchas: barra de desplazamiento también arriba (queda a la vista al bajar) y se puede arrastrar con el mouse ──
+function PresScroll(p){
+  var h=React.createElement,S=React.useState;
+  var main=React.useRef(null),top=React.useRef(null);
+  var _a=S(0),ancho=_a[0],setAncho=_a[1];
+  React.useEffect(function(){
+    var el=main.current,tp=top.current;if(!el||!tp)return;
+    var src=null,down=false,sx=0,sl=0;
+    function medir(){setAncho(el.scrollWidth>el.clientWidth+2?el.scrollWidth:0);}
+    function deMain(){if(src==="top"){src=null;return;}if(tp.scrollLeft!==el.scrollLeft){src="main";tp.scrollLeft=el.scrollLeft;}}
+    function deTop(){if(src==="main"){src=null;return;}if(el.scrollLeft!==tp.scrollLeft){src="top";el.scrollLeft=tp.scrollLeft;}}
+    function md(e){if(e.button!==0)return;if(e.target.closest&&e.target.closest("input,select,textarea,button,a,label,option"))return;down=true;sx=e.clientX;sl=el.scrollLeft;}
+    function mm(e){if(!down)return;var dx=e.clientX-sx;if(Math.abs(dx)>4){el.classList.add("arrastrando");try{window.getSelection().removeAllRanges();}catch(x){}}if(el.classList.contains("arrastrando"))el.scrollLeft=sl-dx;}
+    function mu(){down=false;el.classList.remove("arrastrando");}
+    medir();
+    var ro=window.ResizeObserver?new ResizeObserver(medir):null;
+    if(ro){ro.observe(el);if(el.firstElementChild)ro.observe(el.firstElementChild);}
+    window.addEventListener("resize",medir);
+    el.addEventListener("scroll",deMain);tp.addEventListener("scroll",deTop);
+    el.addEventListener("mousedown",md);window.addEventListener("mousemove",mm);window.addEventListener("mouseup",mu);
+    return function(){if(ro)ro.disconnect();window.removeEventListener("resize",medir);el.removeEventListener("scroll",deMain);tp.removeEventListener("scroll",deTop);el.removeEventListener("mousedown",md);window.removeEventListener("mousemove",mm);window.removeEventListener("mouseup",mu);};
+  },[]);
+  return h("div",{className:"pr-sc"+(ancho?" desborda":"")},
+    h("div",{ref:top,className:"pr-sc-top",style:ancho?null:{display:"none"}},h("div",{style:{width:ancho||1}})),
+    h("div",{ref:main,className:"pr-sc-main"+(p.className?" "+p.className:"")},p.children));
+}
 // ── Simulaciones: ¿cómo queda el saldo de cada CECO si se le agrega otra O.C.? (solo simula, no guarda nada) ──
 var PRES_SIM_COL={ok:{c:"#2f6f53",bg:"#e6f2ec",t:"Disponible"},poco:{c:"#b8680a",bg:"#fdf1dc",t:"Queda 10 % o menos"},rojo:{c:"#b03a2e",bg:"#fbe9e7",t:"Sin saldo"},neg:{c:"#b03a2e",bg:"#fbe9e7",t:"Sobrepasado"},nada:{c:"#94a3b8",bg:"#f1f5f9",t:"Sin presupuesto"}};
 // verde: queda más del 10 % · naranja: queda el 10 % o menos · rojo: queda en cero o negativo
@@ -21021,7 +21048,7 @@ function PresSimulaciones(p){
     h("div",{style:{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center",marginBottom:12,fontSize:12,color:"#64748b"}},
       "Así queda el saldo:",chip(PRES_SIM_COL.ok,"Verde · más del 10 %"),chip(PRES_SIM_COL.poco,"Naranja · queda el 10 % o menos"),chip(PRES_SIM_COL.rojo,"Rojo · sin saldo o sobrepasado")),
     h("div",{className:"pr-caja"},h("div",{className:"pr-tit"},"Presupuesto por centro de costo · "+perTxt.toLowerCase()),
-      h("div",{className:"pr-scroll"},h("table",{className:"pr-tabla"},
+      h(PresScroll,null,h("table",{className:"pr-tabla"},
         h("thead",null,h("tr",null,["Centro de costo","Presupuesto","O.C. actual","Saldo actual","Nueva O.C. (valor)","Saldo simulado","Queda",""].map(function(c,i){return h("th",{key:i},c);}))),
         h("tbody",null,filas.map(function(f){
           var e0=presSimEstado(f.pres,f.saldo,f.oc),e1=presSimEstado(f.pres,f.saldoSim,f.oc+f.nuevo),hay=f.nuevo>0;
@@ -21068,7 +21095,7 @@ function PresTablero(p){
       otrosOC>0&&h("div",null,"⚠ Compras en centros de costo sin presupuesto ("+t.otros.map(function(x){return x.ceco;}).join(", ")+"): ",h("b",null,presM(otrosOC)),". No suman en el saldo.")),
     h("div",{className:"pr-caja"},h("div",{className:"pr-tit"},"Mes a mes: presupuesto frente a órdenes de compra"),
       h("div",{style:{display:"flex",gap:14,fontSize:11.5,color:"#64748b",marginBottom:8}},h("span",null,h("i",{style:{display:"inline-block",width:10,height:10,borderRadius:3,background:"#c9d6e8",marginRight:5}}),"Presupuesto"),h("span",null,h("i",{style:{display:"inline-block",width:10,height:10,borderRadius:3,background:"#0D2F5C",marginRight:5}}),"O.C. generadas")),
-      h("div",{className:"pr-scroll"},h("div",{style:{display:"flex",alignItems:"flex-end",gap:6,height:170,minWidth:560,borderBottom:"1px solid #eef2f7"}},PRES_MESES.map(function(m,i){
+      h(PresScroll,null,h("div",{style:{display:"flex",alignItems:"flex-end",gap:6,height:170,minWidth:560,borderBottom:"1px solid #eef2f7"}},PRES_MESES.map(function(m,i){
         var a=lista.reduce(function(s,y){return s+y.pres[i];},0),b=lista.reduce(function(s,y){return s+y.oc[i];},0),pm=presPct(b,a);
         return h("div",{key:i,title:PRES_MESES_LARGO[i]+": presupuesto "+presCOP(a)+" · O.C. "+presCOP(b),style:{flex:1,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"flex-end",height:"100%",gap:3,opacity:meses.indexOf(i)>=0?1:.35}},
           h("div",{style:{fontSize:10,fontWeight:800,color:presColor(pm)}},pm==null?"":pm+"%"),
@@ -21077,7 +21104,7 @@ function PresTablero(p){
             h("div",{style:{width:"38%",maxWidth:16,height:Math.max(2,b/maxMes*100)+"%",background:b>a?"#b03a2e":"#0D2F5C",borderRadius:"4px 4px 0 0"}})));})),
       h("div",{style:{display:"flex",gap:6,minWidth:560,marginTop:5}},PRES_MESES.map(function(m,i){return h("div",{key:i,style:{flex:1,textAlign:"center",fontSize:11,fontWeight:700,color:"#94a3b8"}},m);})))),
     h("div",{className:"pr-caja"},h("div",{className:"pr-tit"},"Por centro de costo · "+perTxt.toLowerCase()),
-      h("div",{className:"pr-scroll"},h("table",{className:"pr-tabla"},
+      h(PresScroll,null,h("table",{className:"pr-tabla"},
         h("thead",null,h("tr",null,["Centro de costo","Presupuesto","O.C.","% usado","","Saldo","Facturado"].map(function(c,i){return h("th",{key:i},c);}))),
         h("tbody",null,lista.map(function(x){
           var a=meses.reduce(function(s,m){return s+x.pres[m];},0),b=meses.reduce(function(s,m){return s+x.oc[m];},0),f=meses.reduce(function(s,m){return s+x.fac[m];},0),q=presPct(b,a);
@@ -21138,7 +21165,7 @@ function PresTablaPresupuesto(p){
         cambios>0&&h("button",{className:"pr-btn",onClick:function(){setBor({});}},"Descartar"),
         h("button",{className:"pr-btn prim",disabled:!cambios||ocup,onClick:guardar},ocup?"Guardando…":"💾 Guardar"+(cambios?" ("+cambios+")":"")))),
     !normales.length?h("div",{style:{color:"#64748b",fontSize:13}},"Aún no hay presupuesto para "+p.anio+". Cárgalo desde el Excel con el botón de arriba."):
-    h("div",{className:"pr-scroll"},h("table",{className:"pr-tabla"},
+    h(PresScroll,null,h("table",{className:"pr-tabla"},
       h("thead",null,h("tr",null,["Centro de costo","Grupo"].concat(PRES_MESES,["Total",""]).map(function(c,i){return h("th",{key:i},c);}))),
       h("tbody",null,normales.map(function(f){var tot=PRES_MESES.reduce(function(a,x,i){return a+val(f,i+1);},0);
           return h("tr",{key:f.id},h("td",null,h("b",null,f.ceco)," ",h("span",{style:{color:"#64748b",fontSize:11.5}},f.nombre)),
@@ -21336,7 +21363,7 @@ function PresCompras(p){
       var ff=function(iso){if(!iso)return "";var q=String(iso).slice(0,10).split("-");return q.length===3?q[2]+"/"+q[1]+"/"+q[0]:String(iso);};
       var m$=function(n){return "$ "+Math.round(n||0).toLocaleString("en-US");};
       var H=["N° Requi","Fecha","Proveedor / Descripción","Cotización / Remisión","Centro de costo","Valor","LX","O.C","Caso Café","Fecha de radicación","Factura","Solicitante","Estado"].concat(p.admin?[""]:[]);
-      return h("div",{className:"pr-xlw"},h("table",{className:"pr-xl"},
+      return h(PresScroll,{className:"pr-xlw"},h("table",{className:"pr-xl"},
         h("thead",null,h("tr",null,H.map(function(c,i){return h("th",{key:i},c);}))),
         h("tbody",null,filas.map(function(f){var l=f.l,g=f.g,e=f.e,d=function(k){return l[k]||g[k]||"";};
           return h("tr",{key:l.id},
@@ -21378,12 +21405,12 @@ function PresPorCeco(p){
       h("div",{className:"pr-kpi"},h("div",{className:"pr-kpi-l"},"O.C. generadas"),h("div",{className:"pr-kpi-v",style:{color:presColor(presPct(sum(x.oc),sum(x.pres)))}},presM(sum(x.oc))),h("div",{className:"pr-kpi-s"},(presPct(sum(x.oc),sum(x.pres))==null?"—":presPct(sum(x.oc),sum(x.pres))+" %")+" · "+x.n+" líneas")),
       h("div",{className:"pr-kpi"},h("div",{className:"pr-kpi-l"},"Saldo"),h("div",{className:"pr-kpi-v",style:{color:sum(x.pres)-sum(x.oc)>=0?"#2f6f53":"#b03a2e"}},presM(sum(x.pres)-sum(x.oc)))),
       h("div",{className:"pr-kpi"},h("div",{className:"pr-kpi-l"},"Facturado (radicado)"),h("div",{className:"pr-kpi-v"},presM(sum(x.fac))))),
-    h("div",{className:"pr-caja"},h("div",{className:"pr-tit"},"Mes a mes"),h("div",{className:"pr-scroll"},h("table",{className:"pr-tabla"},
+    h("div",{className:"pr-caja"},h("div",{className:"pr-tit"},"Mes a mes"),h(PresScroll,null,h("table",{className:"pr-tabla"},
       h("thead",null,h("tr",null,["Mes","Presupuesto","O.C.","Saldo del mes","Saldo acumulado","Facturado"].map(function(c,i){return h("th",{key:i},c);}))),
       h("tbody",null,PRES_MESES_LARGO.map(function(m,i){var acum=sum(x.pres.slice(0,i+1))-sum(x.oc.slice(0,i+1));
         return h("tr",{key:i},h("td",null,m),h("td",null,presCOP(x.pres[i])),h("td",null,presCOP(x.oc[i])),h("td",{style:{color:x.pres[i]-x.oc[i]>=0?"#2f6f53":"#b03a2e"}},presCOP(x.pres[i]-x.oc[i])),h("td",{style:{color:acum>=0?"#2f6f53":"#b03a2e",fontWeight:700}},presCOP(acum)),h("td",null,presCOP(x.fac[i])));}),
         h("tr",{className:"tot"},h("td",null,"Total"),h("td",null,presCOP(sum(x.pres))),h("td",null,presCOP(sum(x.oc))),h("td",null,presCOP(sum(x.pres)-sum(x.oc))),h("td",null),h("td",null,presCOP(sum(x.fac)))))))),
-    h("div",{className:"pr-caja"},h("div",{className:"pr-tit"},"Compras de este centro de costo ("+lineas.length+")"),h("div",{className:"pr-scroll"},h("table",{className:"pr-tabla"},
+    h("div",{className:"pr-caja"},h("div",{className:"pr-tit"},"Compras de este centro de costo ("+lineas.length+")"),h(PresScroll,null,h("table",{className:"pr-tabla"},
       h("thead",null,h("tr",null,["Proveedor / descripción","Mes","Req.","O.C.","Valor","Factura","Radicación"].map(function(c,i){return h("th",{key:i},c);}))),
       h("tbody",null,lineas.map(function(l){return h("tr",{key:l.id},h("td",{style:{maxWidth:280,overflow:"hidden",textOverflow:"ellipsis"}},l.proveedor||"—"),h("td",null,PRES_MESES[l.mes-1]),h("td",null,l.requi||"—"),h("td",null,l.oc||"—"),h("td",null,presCOP(presNum(l.valor))),h("td",null,l.factura||"—"),h("td",null,presFecha(l.fecha_radicacion)));}))))));
 }
