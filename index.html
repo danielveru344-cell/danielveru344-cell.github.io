@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261214k";
+window.APP_BUILD = "20261214l";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -20969,7 +20969,7 @@ var PRES_CSS=".pr-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax
 ".pr-seg{display:inline-flex;background:#eef2f7;border-radius:10px;padding:3px}.pr-seg button{border:none;background:transparent;padding:6px 12px;border-radius:8px;font-family:Montserrat,sans-serif;font-weight:700;font-size:12px;color:#5b6b82;cursor:pointer}.pr-seg button.on{background:#fff;color:#0D2F5C;box-shadow:0 1px 3px rgba(13,47,92,.12)}"+
 ".pr-barra{height:8px;background:#eef2f7;border-radius:99px;overflow:hidden}.pr-barra i{display:block;height:100%;border-radius:99px}"+
 ".pr-compra{border:1px solid #e6ebf2;border-radius:14px;padding:12px 14px;margin-bottom:10px;background:#fff}.pr-chip{display:inline-block;font-size:11px;font-weight:700;background:#eef3f9;color:#0D2F5C;border-radius:20px;padding:2px 9px;margin:2px 4px 2px 0}"+
-".pr-tabla.hov tbody tr:hover td{background:#f4f8fd}.pr-tc{border-collapse:collapse;width:100%;font-size:11.5px}.pr-tc th{padding:8px 7px;font-size:10px;color:#64748b;text-transform:uppercase;letter-spacing:.3px;border-bottom:1px solid #e6ebf2;white-space:nowrap;background:#fbfcfe}.pr-tc td{padding:6px 7px;border-bottom:1px solid #f0f3f7;white-space:nowrap;vertical-align:middle;color:#334155}.pr-tc tbody tr:hover td{background:#f4f8fd}.pr-tc .pr-chip{margin:0 4px 0 0}"+
+".pr-xlw{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #bfbfbf;background:#fff;margin-bottom:16px}.pr-xl{border-collapse:collapse;width:100%;font-family:Arial,'Segoe UI',sans-serif;font-size:12px;color:#000}.pr-xl th{background:#fff2cc;border:1px solid #bfbfbf;padding:6px 8px;text-align:center;font-weight:700;font-size:12.5px;line-height:1.15;color:#1f1f1f;min-width:56px}.pr-xl td{border:1px solid #d4d4d4;padding:3px 8px;text-align:center;white-space:nowrap;background:#fff}.pr-xl td.xl-l{text-align:left;max-width:300px;overflow:hidden;text-overflow:ellipsis}.pr-xl tbody tr:hover td{background:#fffbea}.pr-xl tr.xl-tot td{background:#f2f2f2;font-weight:700}.pr-tabla.hov tbody tr:hover td{background:#f4f8fd}.pr-tc{border-collapse:collapse;width:100%;font-size:11.5px}.pr-tc th{padding:8px 7px;font-size:10px;color:#64748b;text-transform:uppercase;letter-spacing:.3px;border-bottom:1px solid #e6ebf2;white-space:nowrap;background:#fbfcfe}.pr-tc td{padding:6px 7px;border-bottom:1px solid #f0f3f7;white-space:nowrap;vertical-align:middle;color:#334155}.pr-tc tbody tr:hover td{background:#f4f8fd}.pr-tc .pr-chip{margin:0 4px 0 0}"+
 "@media (min-width:768px){.pres-root .app-topbar{width:208px !important}.pres-root .app-content{margin-left:208px !important;width:calc(100% - 208px) !important;padding:24px 16px 64px !important}}"+
 ".pr-est{font-size:10.5px;font-weight:800;border-radius:20px;padding:2px 9px;white-space:nowrap}"+
 ".pr-inp{width:100%;padding:8px 10px;border-radius:9px;border:1px solid #d8e0ea;font-family:inherit;font-size:13px;box-sizing:border-box}.pr-celda{width:104px;padding:5px 6px;border-radius:7px;border:1px solid #e2e8f0;text-align:right;font-family:inherit;font-size:12px}.pr-celda.cambio{background:#fff8e1;border-color:#f0c36d}"+
@@ -21237,29 +21237,34 @@ function PresCompras(p){
       h("input",{className:"pr-sel",style:{flex:"1 1 160px",fontWeight:500},placeholder:"Buscar proveedor, requisición, O.C., factura…",value:q,onChange:function(e){setQ(e.target.value);}}),
       p.admin&&h("button",{className:"pr-btn prim",onClick:function(){setForm({lineas:null});}},"＋ Nueva compra")),
     h("div",{style:{fontSize:12.5,color:"#475569",marginBottom:10}},h("b",null,lista.length)," compras · ",h("b",null,presCOP(totalLista)),ceco?" en "+ceco:""),
-    lista.length>0&&h("div",{className:"pr-caja"},h("div",{className:"pr-tit"},"Compras · "+(mes?PRES_MESES_LARGO[+mes-1]+" ":"")+p.anio),
-      h("div",{className:"pr-scroll"},h("table",{className:"pr-tabla hov"},
-        h("thead",null,h("tr",null,["Mes","Req.","Fecha","Proveedor / descripción","Cotización","Centro de costo · valor","Total","LX","O.C.","Caso Café","Radicación","Soporte","Factura","Solicitante","Estado"].concat(p.admin?[""]:[]).map(function(c,i){return h("th",{key:i,style:{textAlign:c==="Total"?"right":"left"}},c);}))),
-        h("tbody",null,lista.slice(0,300).map(function(g){var e=presEstado(g),v=function(x){return x||"—";},L={textAlign:"left"};
-          return h("tr",{key:g.grupo_id},
-            h("td",{style:L},PRES_MESES[g.mes-1]),
-            h("td",{style:L},v(g.requi)),
-            h("td",{style:L},g.fecha?presFecha(g.fecha):"—"),
-            h("td",{title:g.proveedor||"",style:{textAlign:"left",maxWidth:260,overflow:"hidden",textOverflow:"ellipsis",fontWeight:700,color:"#0D2F5C"}},v(g.proveedor)),
-            h("td",{style:L},v(g.cotizacion)),
-            h("td",{style:L},g.lineas.map(function(l){return h("span",{key:l.id,className:"pr-chip",title:nombreCeco[l.ceco]||"",style:String(l.ceco)===ceco?{background:"#0D2F5C",color:"#fff"}:null},l.ceco+" · "+presM(presNum(l.valor)));})),
-            h("td",{style:{fontWeight:800,color:"#0D2F5C"}},presCOP(g.total)),
-            h("td",{style:L},v(g.lx)),
-            h("td",{style:L},v(g.oc)),
-            h("td",{style:L},v(g.caso_cafe)),
-            h("td",{style:L},g.fecha_radicacion?presFecha(g.fecha_radicacion):"—"),
-            h("td",{style:L},g.fecha_soporte?presFecha(g.fecha_soporte):"—"),
-            h("td",{style:L},v(g.factura)),
-            h("td",{style:L},v(g.solicitante)),
-            h("td",{style:L},h("span",{className:"pr-est",style:{color:e.c,background:e.b}},e.t)),
-            p.admin&&h("td",{style:L},h("button",{className:"pr-btn",style:{padding:"3px 8px"},title:"Editar",onClick:function(){setForm({lineas:g.lineas});}},"✎"),h("button",{className:"pr-btn rojo",style:{padding:"3px 8px",marginLeft:4},title:"Borrar",onClick:function(){borrar(g);}},"✕")));
+    lista.length>0&&(function(){
+      // Mismo formato del Excel de cada mes: una fila por línea de compra
+      var filas=[];lista.slice(0,300).forEach(function(g){var e=presEstado(g);g.lineas.forEach(function(l){if(ceco&&String(l.ceco)!==ceco)return;filas.push({g:g,l:l,e:e});});});
+      var tot=filas.reduce(function(a,f){return a+presNum(f.l.valor);},0);
+      var ff=function(iso){if(!iso)return "";var q=String(iso).slice(0,10).split("-");return q.length===3?q[2]+"/"+q[1]+"/"+q[0]:String(iso);};
+      var m$=function(n){return "$ "+Math.round(n||0).toLocaleString("en-US");};
+      var H=["N° Requi","Fecha","Proveedor / Descripción","Cotización / Remisión","Centro de costo","Valor","LX","O.C","Caso Café","Fecha de radicación","Factura","Solicitante","Estado"].concat(p.admin?[""]:[]);
+      return h("div",{className:"pr-xlw"},h("table",{className:"pr-xl"},
+        h("thead",null,h("tr",null,H.map(function(c,i){return h("th",{key:i},c);}))),
+        h("tbody",null,filas.map(function(f){var l=f.l,g=f.g,e=f.e,d=function(k){return l[k]||g[k]||"";};
+          return h("tr",{key:l.id},
+            h("td",null,d("requi")),
+            h("td",null,ff(d("fecha"))),
+            h("td",{className:"xl-l",title:d("proveedor")},d("proveedor")),
+            h("td",null,d("cotizacion")),
+            h("td",{style:{fontWeight:700},title:nombreCeco[l.ceco]||""},l.ceco||""),
+            h("td",null,m$(presNum(l.valor))),
+            h("td",null,d("lx")),
+            h("td",null,d("oc")),
+            h("td",null,d("caso_cafe")),
+            h("td",null,ff(d("fecha_radicacion"))),
+            h("td",null,d("factura")),
+            h("td",null,d("solicitante")),
+            h("td",null,h("span",{className:"pr-est",style:{color:e.c,background:e.b}},e.t)),
+            p.admin&&h("td",null,h("button",{className:"pr-btn",style:{padding:"2px 7px"},title:"Editar esta compra",onClick:function(){setForm({lineas:g.lineas});}},"✎"),h("button",{className:"pr-btn rojo",style:{padding:"2px 7px",marginLeft:4},title:"Borrar esta compra",onClick:function(){borrar(g);}},"✕")));
         }),
-        h("tr",{className:"tot"},h("td",{style:{textAlign:"left"}},"Total"),h("td",null),h("td",null),h("td",null),h("td",null),h("td",null),h("td",null,presCOP(totalLista)),h("td",null),h("td",null),h("td",null),h("td",null),h("td",null),h("td",null),h("td",null),h("td",null),p.admin&&h("td",null)))))),
+        h("tr",{className:"xl-tot"},h("td",{colSpan:5,style:{textAlign:"right"}},"Total"),h("td",null,m$(tot)),h("td",{colSpan:H.length-6})))));
+    })(),
     lista.length>300&&h("div",{style:{fontSize:12,color:"#64748b"}},"Se muestran las primeras 300. Usa los filtros para ver las demás."),
     !lista.length&&h("div",{style:{fontSize:13,color:"#64748b",padding:"10px 2px"}},"No hay compras con esos filtros."),
     form&&h(PresCompraForm,{anio:p.anio,lineas:form.lineas,cecos:t.cecos,solicitantes:Object.keys(solicitantes).sort(),quien:p.quien,cerrar:function(){setForm(null);},listo:function(){setForm(null);p.recargar();}}));
