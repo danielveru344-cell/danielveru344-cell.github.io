@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261214p";
+window.APP_BUILD = "20261214q";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -21161,14 +21161,14 @@ function PresCompraForm(p){
   var set=function(k){return function(e){var v=e.target.value;setF(function(o){var n=Object.assign({},o);n[k]=v;return n;});};};
   var total=lin.reduce(function(a,x){return a+presNum(x.valor);},0);
   var cecos=p.cecos;
-  // Pasos de la compra: 1) requisición (compra nueva) · 2) LX y O.C. (ya guardada, sin O.C.) · 3) seguimiento y facturación (con O.C.)
+  // Pasos de la compra: 1) requisición (compra nueva) · 2) LX y O.C. (ya guardada, sin O.C.) · 3) Caso Café, radicación y factura (con O.C.) · completa
   // Lo que se llenó en un paso anterior ya no se edita
-  var etapa=!base.grupo_id?1:(base.oc?3:2);
+  var etapa=!base.grupo_id?1:(!base.oc?2:((base.caso_cafe&&base.fecha_radicacion&&base.factura)?4:3));   // 4 = completa: todo queda guardado y bloqueado
   var nueva=etapa===1;
   var bloq=function(on,msg){return on?{disabled:true,title:msg,placeholder:"🔒",style:{background:"#f1f5f9",cursor:"not-allowed",opacity:.65}}:{};};
   var B1=bloq(etapa>1,"Ya registrado en el paso 1: no se puede editar");
   var B2=bloq(etapa!==2,etapa<2?"Se llena en el paso 2, después de guardar la compra":"Ya registrado en el paso 2: no se puede editar");
-  var B3=bloq(etapa!==3,"Se llena en el paso 3, cuando la compra tenga O.C.");
+  var B3=bloq(etapa!==3,etapa<3?"Se llena en el paso 3, cuando la compra tenga O.C.":"Compra completa: ya no se edita");
   var LK=etapa>1?{background:"#f1f5f9",cursor:"not-allowed",opacity:.65}:{};
   async function guardar(){
     if(!f.proveedor.trim()){alert("Escribe el proveedor o la descripción.");return;}
@@ -21188,7 +21188,7 @@ function PresCompraForm(p){
   var campo=function(lbl,k,tipo,extra){return h("label",{style:{display:"block",flex:"1 1 180px"}},h("span",{className:"pr-lbl"},lbl),h("input",Object.assign({className:"pr-inp",type:tipo||"text",value:f[k]||"",onChange:set(k)},extra||{})));};
   return ReactDOM.createPortal(h("div",{className:"modal-fondo",onClick:function(){if(!ocup)p.cerrar();},style:{position:"fixed",inset:0,zIndex:1000,background:"rgba(9,31,62,.45)",display:"flex",alignItems:"center",justifyContent:"center",padding:12}},
     h("div",{onClick:function(e){e.stopPropagation();},style:{width:640,maxWidth:"100%",maxHeight:"92vh",overflowY:"auto",background:"#fff",borderRadius:20,boxShadow:"0 20px 50px rgba(13,47,92,.25)",padding:"18px 18px 16px"}},
-      h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}},h("div",{className:"pr-tit",style:{margin:0}},(base.grupo_id?"Compra":"Nueva compra")+" · paso "+etapa+" de 3"),
+      h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}},h("div",{className:"pr-tit",style:{margin:0}},(base.grupo_id?"Compra":"Nueva compra")+(etapa===4?" · completa ✅":" · paso "+etapa+" de 3")),
         h("button",{onClick:p.cerrar,style:{border:"none",background:"#f1f5f9",width:32,height:32,borderRadius:16,cursor:"pointer",fontSize:14,color:"#5b6b82"}},"✕")),
       h("div",{style:{display:"flex",gap:10,flexWrap:"wrap"}},
         h("label",{style:{display:"block",flex:"1 1 140px"}},h("span",{className:"pr-lbl"},"Mes de la O.C."),h("select",Object.assign({className:"pr-inp",value:f.mes,onChange:set("mes")},etapa!==2?{disabled:true,title:etapa===1?"Sigue la fecha de la compra; se puede ajustar en el paso 2 al generar la O.C.":"Ya definido en el paso 2",style:{background:"#f1f5f9",cursor:"not-allowed",opacity:.8}}:{}),PRES_MESES_LARGO.map(function(m,i){return h("option",{key:i,value:i+1},m);}))),
@@ -21207,15 +21207,14 @@ function PresCompraForm(p){
         h("datalist",{id:"pres-cecos"},cecos.map(function(c){return h("option",{key:c.ceco,value:c.ceco+" "+c.nombre});})),
         etapa===1&&h("button",{className:"pr-btn",onClick:function(){setLin(function(l){return l.concat([{ceco:"",valor:""}]);});}},"＋ Otro centro de costo")),
       h("div",{style:{marginTop:14,border:"1px dashed "+(etapa===2?"#0D2F5C":"#c9d6e8"),borderRadius:14,padding:"12px 12px 10px"}},
-        h("div",{style:{fontSize:12,fontWeight:800,color:"#0D2F5C",marginBottom:4}},"Paso 2 · Orden de compra"+(etapa!==2?" 🔒":"")),
+        h("div",{style:{fontSize:12,fontWeight:800,color:"#0D2F5C",marginBottom:4}},"Paso 2 · Orden de compra"+(etapa<2?" 🔒":etapa>2?" ✅":"")),
         h("div",{style:{fontSize:11.5,color:"#64748b",marginBottom:8}},etapa<2?"Se desbloquea al guardar la compra.":etapa===2?"Registra el LX y la O.C. (el mes también se puede ajustar). Después de guardar no se editan.":"Ya registrado."),
         h("div",{style:{display:"flex",gap:10,flexWrap:"wrap"}},campo("LX","lx",null,Object.assign({list:"pres-lx",placeholder:"OK"},B2)),campo("O.C.","oc",null,B2))),
       h("div",{style:{marginTop:12,border:"1px dashed "+(etapa===3?"#0D2F5C":"#c9d6e8"),borderRadius:14,padding:"12px 12px 10px"}},
-        h("div",{style:{fontSize:12,fontWeight:800,color:"#0D2F5C",marginBottom:4}},"Paso 3 · Seguimiento y facturación"+(etapa!==3?" 🔒":"")),
-        h("div",{style:{fontSize:11.5,color:"#64748b",marginBottom:8}},etapa<3?"Se desbloquea cuando la compra tenga O.C.":"Caso Café, factura, radicación y soporte."),
-        h("div",{style:{display:"flex",gap:10,flexWrap:"wrap"}},campo("Caso Café","caso_cafe",null,B3),campo("Factura","factura",null,B3)),
-        h("div",{style:{display:"flex",gap:10,flexWrap:"wrap",marginTop:10}},campo("Fecha de radicación","fecha_radicacion","date",B3),campo("Fecha de soporte","fecha_soporte",null,B3))),
-      h("div",{style:{display:"flex",gap:8,justifyContent:"flex-end",marginTop:14}},h("button",{className:"pr-btn",onClick:p.cerrar,disabled:ocup},"Cancelar"),h("button",{className:"pr-btn prim",onClick:guardar,disabled:ocup},ocup?"Guardando…":(etapa===1?"💾 Guardar compra":"💾 Guardar paso "+etapa))))),document.body);
+        h("div",{style:{fontSize:12,fontWeight:800,color:"#0D2F5C",marginBottom:4}},"Paso 3 · Caso Café, radicación y factura"+(etapa<3?" 🔒":etapa>3?" ✅":"")),
+        h("div",{style:{fontSize:11.5,color:"#64748b",marginBottom:8}},etapa<3?"Se desbloquea cuando la compra tenga O.C.":etapa===3?"Llena Caso Café, fecha de radicación y factura. Con los tres, la compra queda completa y guardada.":"Compra completa: ya no se edita."),
+        h("div",{style:{display:"flex",gap:10,flexWrap:"wrap"}},campo("Caso Café","caso_cafe",null,B3),campo("Fecha de radicación","fecha_radicacion","date",B3),campo("Factura","factura",null,B3))),
+      h("div",{style:{display:"flex",gap:8,justifyContent:"flex-end",marginTop:14}},h("button",{className:"pr-btn",onClick:p.cerrar,disabled:ocup},etapa===4?"Cerrar":"Cancelar"),etapa<4&&h("button",{className:"pr-btn prim",onClick:guardar,disabled:ocup},ocup?"Guardando…":(etapa===1?"💾 Guardar compra":"💾 Guardar paso "+etapa))))),document.body);
 }
 
 // ── Compras ──
