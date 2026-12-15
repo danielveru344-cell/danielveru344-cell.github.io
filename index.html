@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261214v";
+window.APP_BUILD = "20261214w";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -20109,7 +20109,7 @@ function IndPreventivos(p){
   var vencido=p.anio<hoy.getFullYear()||(p.anio===hoy.getFullYear()&&mes<hoy.getMonth()+1);
   var porTec={};items.forEach(function(i){var k=i.o.asignado_a||"Sin asignar";var q=porTec[k]=porTec[k]||{t:0,h:0};q.t+=i.peso;if(i.o.estado==="ejecutado")q.h+=i.peso;});
   var tecs=Object.keys(porTec).sort(function(a,b){if(a==="Sin asignar")return 1;if(b==="Sin asignar")return -1;return porTec[b].t-porTec[a].t;});
-  var pc=tot?Math.round(hech/tot*100):null;
+  var pc=tot?pctCumpl(hech,tot):null;
   return h("div",null,
     h(IndFiltros,null,h(IndSelect,{label:"Mes",opciones:IND_MESES_OP(false),valor:mes,onChange:setMes}),
       h(IndSelect,{label:"Tipo",opciones:[{v:"todos",t:"Todos"},{v:"equipos",t:"Equipos"},{v:"inspecciones",t:"Inspecciones locativas"},{v:"agua",t:"Agua purificada"},{v:"metrologia",t:"Calibraciones y volumétrico"}],valor:tipo,onChange:setTipo})),
@@ -20119,7 +20119,7 @@ function IndPreventivos(p){
       h(IndKpi,{label:"Cumplimiento",pct:pc,det:hech+" hechos de "+tot+" programados."}),
       h(IndKpi,{label:vencido?"Quedaron sin hacer":"Faltan por hacer",icono:vencido?"⚠️":"⏳",fondo:vencido?"#f6e3e1":"#f8efdc",valor:tot-hech,color:vencido?"#c0645c":"#c9973a",det:vencido?"El mes ya terminó.":"Todavía hay tiempo este mes."})),
     h(IndCaja,{titulo:"¿Cómo va cada técnico?",sub:"Hechos frente a asignados en "+MTTO_MESES[mes-1].toLowerCase()+"."},
-      tecs.length?tecs.map(function(k){var q=porTec[k],pp=Math.round(q.h/q.t*100);return h(IndBarra,{key:k,label:k,pct:pp,valor:q.h+" de "+q.t+" · "+pp+" %"});})
+      tecs.length?tecs.map(function(k){var q=porTec[k],pp=pctCumpl(q.h,q.t);return h(IndBarra,{key:k,label:k,pct:pp,valor:q.h+" de "+q.t+" · "+pp+" %"});})
         :h("div",{style:{fontSize:12.5,color:"var(--gray)"}},"No hay actividades en "+MTTO_MESES[mes-1]+".")));
 }
 // ── Solicitudes: semana anterior vs. semana actual, por técnico ──
@@ -20417,9 +20417,11 @@ function IndResumen(p){
   var cargoDe={};usuarios.forEach(function(u){var g=indGrupoCargo(u.cargo);[u.nombre,u.username].forEach(function(n){if(n)cargoDe[indNormPersona(n)]=g||"otros";});});
   var grupoDe=function(n){return cargoDe[indNormPersona(n)]||"otros";};
   var infoGrupo=function(k){return GRUPOS.filter(function(g){return g[0]===k;})[0]||GRUPOS.filter(function(g){return g[0]==="otros";})[0];};
-  var ahora=new Date(),lunAct=indLunes(ahora),lunAnt=new Date(lunAct);lunAnt.setDate(lunAnt.getDate()-7);
-  var semAct=indSemanaISO(ahora),semAnt=indSemanaISO(lunAnt),finAct=new Date(ahora.getTime()+1);
-  var finAntTxt=new Date(lunAct);finAntTxt.setDate(finAntTxt.getDate()-1);
+  // Mismas semanas que las tarjetas de Preventivos y Solicitudes: las dos últimas semanas COMPLETAS (lunAct = lunes de la pasada, lunAnt = lunes de la antepasada)
+  var ahora=new Date(),lunHoy=indLunes(ahora),lunAct=new Date(lunHoy);lunAct.setDate(lunAct.getDate()-7);var lunAnt=new Date(lunAct);lunAnt.setDate(lunAnt.getDate()-7);
+  var semAct=indSemanaISO(lunAct),semAnt=indSemanaISO(lunAnt),finAct=lunHoy;
+  var finAntTxt=new Date(lunAct);finAntTxt.setDate(finAntTxt.getDate()-1);   // domingo de la antepasada
+  var finActTxt=new Date(lunHoy);finActTxt.setDate(finActTxt.getDate()-1);   // domingo de la pasada
   var items=indPrevItems(d,p.anio),sols=d.sol||[],defecto=indHorarioEquipo(d.bit);
   // personas: técnicos y auxiliares activos + quien tenga preventivos o solicitudes asignadas
   var personas={},poner=function(n){if(!n)return;var k=indNormPersona(n),act=personas[k];if(!act||(act===act.toUpperCase()&&n!==n.toUpperCase()))personas[k]=n;};
@@ -20427,7 +20429,7 @@ function IndResumen(p){
   items.forEach(function(i){poner(i.asig);});sols.forEach(function(s){poner(s.asignado_a);});
   var iso=function(dt){return indISO(dt);};
   var calcular=function(n){
-    var bA=indPersonaDias(d.bit,n,iso(lunAnt),iso(finAntTxt),defecto),bB=indPersonaDias(d.bit,n,iso(lunAct),iso(ahora),defecto);
+    var bA=indPersonaDias(d.bit,n,iso(lunAnt),iso(finAntTxt),defecto),bB=indPersonaDias(d.bit,n,iso(lunAct),iso(finActTxt),defecto);
     return {n:n,
       prev:{ant:indPrevFoto(items,n,lunAnt,lunAct),act:indPrevFoto(items,n,lunAct,finAct)},
       sol:{ant:indSolFoto(sols,n,lunAnt,lunAct),act:indSolFoto(sols,n,lunAct,finAct)},
@@ -20440,10 +20442,10 @@ function IndResumen(p){
   var filas=enGrupo.filter(function(f){return !q||indNormPersona(f.n).indexOf(q)>=0;});
   var ords={pend:function(a,b){return (b.prev.act.asig+b.sol.act.asig)-(a.prev.act.asig+a.sol.act.asig);},
     venc:function(a,b){return (b.prev.act.viejas+b.sol.act.viejas)-(a.prev.act.viejas+a.sol.act.viejas);},
-    bit:function(a,b){return (a.bit.ant==null?999:a.bit.ant)-(b.bit.ant==null?999:b.bit.ant);},nombre:function(){return 0;}};
+    bit:function(a,b){return (a.bit.act==null?999:a.bit.act)-(b.bit.act==null?999:b.bit.act);},nombre:function(){return 0;}};
   filas.sort(function(a,b){return ords[orden](a,b)||a.n.localeCompare(b.n,"es");});
   var tot={prev:0,venc:0,sol:0,viejas:0,rep:0,esp:0};
-  enGrupo.forEach(function(f){tot.prev+=f.prev.act.asig;tot.venc+=f.prev.act.viejas;tot.sol+=f.sol.act.asig;tot.viejas+=f.sol.act.viejas;tot.rep+=f.bit.repAnt;tot.esp+=f.bit.espAnt;});
+  enGrupo.forEach(function(f){tot.prev+=f.prev.act.asig;tot.venc+=f.prev.act.viejas;tot.sol+=f.sol.act.asig;tot.viejas+=f.sol.act.viejas;tot.rep+=f.bit.repAct;tot.esp+=f.bit.espAct;});
   var pctBit=tot.esp?Math.round(tot.rep/tot.esp*100):null;
   var iniciales=function(n){return String(n).split(/\s+/).filter(Boolean).slice(0,2).map(function(w){return w.charAt(0).toUpperCase();}).join("");};
   var colorAv=function(n){var c=["#5b84b1","#3f8f6b","#8a7bb8","#c9973a","#c0645c","#4a9aa8","#7a8aa0"];var v=0;for(var i=0;i<n.length;i++)v=(v*31+n.charCodeAt(i))%997;return c[v%c.length];};
@@ -20480,17 +20482,17 @@ function IndResumen(p){
   }
   var tendencia=MTTO_MESES.map(function(nm,i){var r=indPrevMes(d,i+1);return {m:nm.slice(0,3),p:indPct(r.total),t:r.total.total};});
   var gNom=grupo?infoGrupo(grupo)[1]:"Todos los grupos";
-  var corte="Fecha de corte: semana "+semAnt+" · "+fmt(finAntTxt)+"/"+finAntTxt.getFullYear();   // último día (domingo) de la semana anterior
+  var corte="Fecha de corte: semana "+semAct+" · "+fmt(finActTxt)+"/"+finActTxt.getFullYear();   // domingo de la última semana completa
   var imprimir=function(){indImprimir(refImp.current,"Indicadores · Resumen por persona",corte+" · "+gNom+(busca?" · búsqueda: "+busca:""));};
   return h("div",null,h("div",{ref:refImp},
     // resumen general
     h("div",{className:"rs-tiles"},
       [["🔧","Preventivos abiertos",tot.prev,tot.venc?tot.venc+" de meses anteriores":"ninguno de meses anteriores","#0D2F5C","#eef3f9"],
        ["📨","Solicitudes sin cerrar",tot.sol,tot.viejas?tot.viejas+" con más de 30 días":"ninguna con +30 días","#7c4a1e","#f8efdc"],
-       ["📓","Bitácora · tiempo reportado",pctBit==null?"—":pctBit+" %","semana "+semAnt+" completa ("+indRangoSemana(lunAnt)+")","#2f6f53","#e6f2ec"]].map(function(k,i){
+       ["📓","Bitácora · tiempo reportado",pctBit==null?"—":pctBit+" %","semana "+semAct+" completa ("+indRangoSemana(lunAct)+")","#2f6f53","#e6f2ec"]].map(function(k,i){
         return h("div",{key:i,className:"rs-tile",style:{background:k[5]}},h("div",{className:"rs-tile-ic"},k[0]),
           h("div",null,h("div",{className:"rs-tile-lbl",style:{color:k[4]}},k[1]),h("div",{className:"rs-tile-val",style:{color:k[4]}},k[2]),h("div",{className:"rs-tile-sub"},k[3])));})),
-    h(IndCaja,{titulo:"¿Cómo va cada persona esta semana?",subNoPrint:true,sub:"Preventivos y solicitudes: como van en la semana "+semAct+". Bitácora: la semana "+semAnt+" completa. Toca una tarjeta para ver la comparación completa."},
+    h(IndCaja,{titulo:"¿Cómo va cada persona? · semana "+semAct,subNoPrint:true,sub:"Todo al cierre de la semana "+semAct+" (la última completa), comparado con la "+semAnt+": preventivos y solicitudes abiertos, y Bitácora con la semana completa. Toca una tarjeta para ver la comparación."},
       h("div",{style:{fontSize:12,fontWeight:700,color:"#0D2F5C",background:"#eef3f9",borderRadius:10,padding:"7px 12px",marginBottom:12,display:"inline-block"}},"📅 "+corte),
       h("div",{className:"ind-no-print",style:{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center",marginBottom:14}},
         !IND_SOLO&&h(IndSelect,{label:"Grupo",opciones:[{v:"",t:"Todos"}].concat(GRUPOS.filter(function(g){return todas.some(function(f){return grupoDe(f.n)===g[0];});}).map(function(g){return {v:g[0],t:g[1]};})),valor:grupo,onChange:setGrupo}),
@@ -20505,17 +20507,17 @@ function IndResumen(p){
             h("span",{style:{fontSize:11,fontWeight:800,color:g[2],background:g[3],borderRadius:20,padding:"1px 9px"}},deG.length),
             h("span",{style:{flex:1,height:1,background:"#e6ebf2",marginLeft:6}})),
           h("div",{className:"ind-grid-tarjetas",style:{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(min(330px,100%),1fr))",gap:14}},deG.map(function(f){
-            var alerta=f.prev.act.viejas+f.sol.act.viejas,ver=indVeredicto(f.bit.ant);
+            var alerta=f.prev.act.viejas+f.sol.act.viejas,ver=indVeredicto(f.bit.act);
             return h("button",{key:f.n,type:"button",className:"sw-card",style:{borderTop:"3px solid "+g[2]},onClick:function(){setDetalle(f.n);}},
               h("div",{className:"sw-cab"},h("span",{className:"sw-av",style:{background:colorAv(f.n)}},iniciales(f.n)),h("span",{className:"sw-nom"},f.n),
                 alerta>0&&h("span",{className:"sw-alerta"},"⚠ "+alerta+" atrasados")),
               h("div",{className:"rs-bloques"},
                 bloque("🔧","Prevent.",f.prev.act.asig,f.prev.act.viejas?f.prev.act.viejas+" meses ant.":f.prev.act.cerr+" ejecutados",f.prev.act.viejas?"#9b4a43":"#0D2F5C",f.prev.ant.asig,true),
                 bloque("📨","Solicit.",f.sol.act.asig,f.sol.act.viejas?f.sol.act.viejas+" con +30 d":f.sol.act.cerr+" cerradas",f.sol.act.viejas?"#9b4a43":"#0D2F5C",f.sol.ant.asig,true),
-                h("div",{className:"rs-bloque",title:"Bitácora de la semana "+semAnt+" completa: "+indHoras(f.bit.repAnt)+" de "+indHoras(f.bit.espAnt)},h("div",{className:"rs-bl-tit"},"📓 Bitácora"),
-                  h("div",{className:"rs-bl-val",style:{color:ver.c}},f.bit.ant==null?"—":f.bit.ant+"%"),
-                  h("div",{className:"rs-bl-barra"},h("i",{style:{width:(listo?Math.min(100,f.bit.ant||0):0)+"%",background:indColor(f.bit.ant)}})),
-                  h("div",{className:"rs-bl-sub",style:{marginTop:3}},"sem. "+semAnt+" completa"))));})));})
+                h("div",{className:"rs-bloque",title:"Bitácora de la semana "+semAct+" completa: "+indHoras(f.bit.repAct)+" de "+indHoras(f.bit.espAct)},h("div",{className:"rs-bl-tit"},"📓 Bitácora"),
+                  h("div",{className:"rs-bl-val",style:{color:ver.c}},f.bit.act==null?"—":f.bit.act+"%"),
+                  h("div",{className:"rs-bl-barra"},h("i",{style:{width:(listo?Math.min(100,f.bit.act||0):0)+"%",background:indColor(f.bit.act)}})),
+                  h("div",{className:"rs-bl-sub",style:{marginTop:3}},"sem. "+semAct+" completa"))));})));})
       :h("div",{style:{fontSize:12.5,color:"#64748b"}},"Nadie coincide con los filtros."))),
     h(IndCaja,{titulo:"Cumplimiento de preventivos durante "+p.anio,sub:"Hechos frente a programados en cada mes."},
       h("div",{className:"ind-barras",style:{display:"flex",alignItems:"flex-end",gap:8,height:150,padding:"8px 0 0",borderBottom:"1px solid #eef2f7"}},tendencia.map(function(t,i){
