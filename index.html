@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261214i";
+window.APP_BUILD = "20261214j";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -21257,7 +21257,7 @@ function PresCompras(p){
           h("td",null,v(g.solicitante)),
           h("td",null,h("span",{className:"pr-est",style:{color:e.c,background:e.b}},e.t)),
           p.admin&&h("td",null,h("button",{className:"pr-btn",style:{padding:"3px 8px"},title:"Editar",onClick:function(){setForm({lineas:g.lineas});}},"✎"),h("button",{className:"pr-btn rojo",style:{padding:"3px 8px",marginLeft:4},title:"Borrar",onClick:function(){borrar(g);}},"✕")));
-      })))),
+      }))))),
     lista.length>300&&h("div",{style:{fontSize:12,color:"#64748b"}},"Se muestran las primeras 300. Usa los filtros para ver las demás."),
     !lista.length&&h("div",{style:{fontSize:13,color:"#64748b",padding:"10px 2px"}},"No hay compras con esos filtros."),
     form&&h(PresCompraForm,{anio:p.anio,lineas:form.lineas,cecos:t.cecos,solicitantes:Object.keys(solicitantes).sort(),quien:p.quien,cerrar:function(){setForm(null);},listo:function(){setForm(null);p.recargar();}}));
