@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261214f";
+window.APP_BUILD = "20261214g";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -13827,7 +13827,7 @@ function BtkAlertaPendientes(props){
           h("div",{style:{fontFamily:"Montserrat",fontWeight:800,fontSize:17}},modoGuardar?"Antes de guardar tu reporte":"🔄 Entrega de turno · Turno "+turno.letra),
           h("div",{style:{fontSize:12.5,opacity:.92,marginTop:4,lineHeight:1.45}},modoGuardar
             ?"Quedan "+total+" pendiente"+(total===1?"":"s")+" de turnos anteriores sin gestionar en tu turno. Ciérralo si ya quedó (puedes escribir qué hiciste y dejarlo abierto en seguimiento) o márcalo como pendiente por material. Luego tu reporte se guarda solo."
-            :"Recibes "+total+" pendiente"+(total===1?"":"s")+" de "+BTK_GRUPO_NOMBRE[miGrupo]+" de turnos anteriores. Puedes gestionarlos ahora o durante tu turno; antes de guardar tu reporte te los vuelvo a pedir.")),
+            :"Recibes "+total+" pendiente"+(total===1?"":"s")+" de "+BTK_GRUPO_NOMBRE[miGrupo]+" de turnos anteriores. Gestiona cada uno para continuar: ciérralo (o déjalo abierto en seguimiento) o márcalo como pendiente por material.")),
         h("div",{style:{overflowY:"auto",padding:"12px 16px",display:"flex",flexDirection:"column",gap:10}},
           lista.map(function(x){
             var p=x.p,e=x.entry,segs=p.seguimientos||[],ult=segs[segs.length-1];
@@ -13848,15 +13848,8 @@ function BtkAlertaPendientes(props){
                   btn("Guardar: pendiente por material",guardarRevision,{background:"#1B2A41",color:"#fff"}),
                   btn("Cancelar",function(){setRevisando(null);},{background:"transparent",color:"#8a96a8",flex:"0 0 auto"}))));
           })),
-        h("div",{style:{padding:"10px 16px 16px",borderTop:"1px solid #EEF2F7",display:"flex",flexDirection:"column",gap:8}},
-          revisando==="todos"
-            ?h("div",{style:{display:"flex",flexDirection:"column",gap:7}},
-                h("textarea",{value:nota,autoFocus:true,onChange:function(ev){setNota(ev.target.value);},rows:2,placeholder:"Nota para los "+lista.length+" pendientes: ¿por qué siguen abiertos?",
-                  style:{width:"100%",boxSizing:"border-box",border:"1px solid #D5DCE6",borderRadius:10,padding:"8px 10px",fontFamily:"inherit",fontSize:13}}),
-                h("div",{style:{display:"flex",gap:8}},btn("Marcar los "+lista.length+" como revisados",guardarRevision,{background:"#1B2A41",color:"#fff"}),btn("Cancelar",function(){setRevisando(null);},{background:"transparent",color:"#8a96a8",flex:"0 0 auto"})))
-            :lista.length>1&&h("button",{type:"button",onClick:function(){setRevisando("todos");setNota("");},style:{background:"transparent",border:"1px dashed #C9D2DE",borderRadius:10,padding:"8px",color:"#5b6b82",fontFamily:"Montserrat",fontWeight:700,fontSize:12,cursor:"pointer"}},"Revisé todos y siguen abiertos (una sola nota)"),
-          modoGuardar&&props.onCancelar&&h("button",{type:"button",onClick:props.onCancelar,style:{background:"transparent",color:"#5b6b82",border:"none",padding:"6px",fontFamily:"Montserrat",fontWeight:700,fontSize:12,cursor:"pointer"}},"← Volver a mi reporte (queda sin guardar)"),
-          !modoGuardar&&h("button",{type:"button",onClick:function(){try{localStorage.setItem(claveVista,"1");}catch(e){}setPospuesta(true);},style:{background:"#1B2A41",color:"#fff",border:"none",borderRadius:10,padding:"10px",fontFamily:"Montserrat",fontWeight:700,fontSize:13,cursor:"pointer"}},"Lo reviso en mi turno")))),
+        modoGuardar&&props.onCancelar&&h("div",{style:{padding:"10px 16px 16px",borderTop:"1px solid #EEF2F7",display:"flex",flexDirection:"column",gap:8}},
+          h("button",{type:"button",onClick:props.onCancelar,style:{background:"transparent",color:"#5b6b82",border:"none",padding:"6px",fontFamily:"Montserrat",fontWeight:700,fontSize:12,cursor:"pointer"}},"← Volver a mi reporte (queda sin guardar)")))),
     thread&&livePend&&liveEntry&&h(PendienteThreadModal,{pendiente:livePend,entryId:liveEntry.id,entryTecnico:liveEntry.tecnico,entryFecha:liveEntry.fecha,initialUser:u,
       onAgregarSeguimiento:props.onAgregarSeguimiento,onCerrarPendiente:props.onCerrarPendiente,onClose:function(){setThread(null);}}));
 }
