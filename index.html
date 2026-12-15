@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261214n";
+window.APP_BUILD = "20261214o";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -21161,6 +21161,9 @@ function PresCompraForm(p){
   var set=function(k){return function(e){var v=e.target.value;setF(function(o){var n=Object.assign({},o);n[k]=v;return n;});};};
   var total=lin.reduce(function(a,x){return a+presNum(x.valor);},0);
   var cecos=p.cecos;
+  // Compra nueva: solo se llenan los datos de la requisición; O.C., LX, Caso Café, factura, radicación y soporte quedan bloqueados para después
+  var nueva=!base.grupo_id;
+  var B=nueva?{disabled:true,title:"Se llena después, al editar la compra",placeholder:"🔒",style:{background:"#f1f5f9",cursor:"not-allowed",opacity:.65}}:{};
   async function guardar(){
     if(!f.proveedor.trim()){alert("Escribe el proveedor o la descripción.");return;}
     var buenas=lin.filter(function(x){return x.ceco&&presNum(x.valor);});
@@ -21182,11 +21185,10 @@ function PresCompraForm(p){
       h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}},h("div",{className:"pr-tit",style:{margin:0}},base.grupo_id?"Editar compra":"Nueva compra"),
         h("button",{onClick:p.cerrar,style:{border:"none",background:"#f1f5f9",width:32,height:32,borderRadius:16,cursor:"pointer",fontSize:14,color:"#5b6b82"}},"✕")),
       h("div",{style:{display:"flex",gap:10,flexWrap:"wrap"}},
-        h("label",{style:{display:"block",flex:"1 1 140px"}},h("span",{className:"pr-lbl"},"Mes de la O.C."),h("select",{className:"pr-inp",value:f.mes,onChange:set("mes")},PRES_MESES_LARGO.map(function(m,i){return h("option",{key:i,value:i+1},m);}))),
-        campo("N° Requisición","requi"),campo("Fecha","fecha","date")),
+        h("label",{style:{display:"block",flex:"1 1 140px"}},h("span",{className:"pr-lbl"},"Mes de la O.C."),h("select",Object.assign({className:"pr-inp",value:f.mes,onChange:set("mes")},nueva?{disabled:true,title:"Sigue la fecha de la compra",style:{background:"#f1f5f9",cursor:"not-allowed",opacity:.8}}:{}),PRES_MESES_LARGO.map(function(m,i){return h("option",{key:i,value:i+1},m);}))),
+        campo("N° Requisición","requi"),campo("Fecha","fecha","date",{onChange:function(e){var v=e.target.value;setF(function(o){var n=Object.assign({},o,{fecha:v});if(nueva&&v&&+v.slice(0,4)===p.anio)n.mes=+v.slice(5,7);return n;});}})),
       h("div",{style:{display:"flex",gap:10,flexWrap:"wrap",marginTop:10}},campo("Proveedor / descripción","proveedor"),campo("Cotización / remisión","cotizacion")),
-      h("div",{style:{display:"flex",gap:10,flexWrap:"wrap",marginTop:10}},campo("O.C.","oc"),campo("Caso Café","caso_cafe"),campo("LX","lx",null,{list:"pres-lx",placeholder:"OK"}),campo("Solicitante","solicitante",null,{list:"pres-sol"})),
-      h("div",{style:{display:"flex",gap:10,flexWrap:"wrap",marginTop:10}},campo("Factura","factura"),campo("Fecha de radicación","fecha_radicacion","date"),campo("Fecha de soporte","fecha_soporte")),
+      h("div",{style:{display:"flex",gap:10,flexWrap:"wrap",marginTop:10}},campo("Solicitante","solicitante",null,{list:"pres-sol"})),
       h("datalist",{id:"pres-lx"},["OK","N/A","Pendiente"].map(function(x){return h("option",{key:x,value:x});})),
       h("datalist",{id:"pres-sol"},p.solicitantes.map(function(x){return h("option",{key:x,value:x});})),
       h("div",{style:{marginTop:14,background:"#f6f8fb",borderRadius:14,padding:"12px 12px 8px"}},
@@ -21198,6 +21200,11 @@ function PresCompraForm(p){
           lin.length>1&&h("button",{className:"pr-btn rojo",style:{padding:"6px 9px"},onClick:function(){setLin(function(l){return l.filter(function(y,j){return j!==i;});});}},"✕"));}),
         h("datalist",{id:"pres-cecos"},cecos.map(function(c){return h("option",{key:c.ceco,value:c.ceco+" "+c.nombre});})),
         h("button",{className:"pr-btn",onClick:function(){setLin(function(l){return l.concat([{ceco:"",valor:""}]);});}},"＋ Otro centro de costo")),
+      h("div",{style:{marginTop:14,border:"1px dashed "+(nueva?"#c9d6e8":"#e6ebf2"),borderRadius:14,padding:"12px 12px 10px"}},
+        h("div",{style:{fontSize:12,fontWeight:800,color:"#0D2F5C",marginBottom:nueva?4:8}},nueva?"🔒 Se llenan después":"Seguimiento de la compra"),
+        nueva&&h("div",{style:{fontSize:11.5,color:"#64748b",marginBottom:8}},"O.C., Caso Café, LX, factura, radicación y soporte se completan luego, editando la compra."),
+        h("div",{style:{display:"flex",gap:10,flexWrap:"wrap"}},campo("O.C.","oc",null,B),campo("Caso Café","caso_cafe",null,B),campo("LX","lx",null,Object.assign({list:"pres-lx",placeholder:"OK"},B))),
+        h("div",{style:{display:"flex",gap:10,flexWrap:"wrap",marginTop:10}},campo("Factura","factura",null,B),campo("Fecha de radicación","fecha_radicacion","date",B),campo("Fecha de soporte","fecha_soporte",null,B))),
       h("div",{style:{display:"flex",gap:8,justifyContent:"flex-end",marginTop:14}},h("button",{className:"pr-btn",onClick:p.cerrar,disabled:ocup},"Cancelar"),h("button",{className:"pr-btn prim",onClick:guardar,disabled:ocup},ocup?"Guardando…":"💾 Guardar compra")))),document.body);
 }
 
