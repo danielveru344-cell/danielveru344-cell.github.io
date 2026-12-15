@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261214q";
+window.APP_BUILD = "20261214r";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -21151,6 +21151,45 @@ function PresTablaPresupuesto(p){
 }
 
 // ── Formulario de compra (una requisición repartida entre varios CECO) ──
+// ── Solicitudes de edición de compras: cada una se guarda como su propia clave "pres_edit_<id>" en bitacora_kv ──
+var PRES_ED="pres_edit_";
+var PRES_PASOS={1:"Paso 1 · Requisición",2:"Paso 2 · LX y O.C.",3:"Paso 3 · Caso Café, radicación y factura"};
+async function presEdListar(){var r=await sb.from("bitacora_kv").select("key,value").like("key",PRES_ED+"%");if(r.error)throw r.error;
+  return (r.data||[]).map(function(x){return x.value;}).filter(function(v){return v&&v.id;}).sort(function(a,b){return String(b.ts).localeCompare(String(a.ts));});}
+async function presEdGuardar(req){var r=await sb.from("bitacora_kv").upsert({key:PRES_ED+req.id,value:req},{onConflict:"key"});if(r.error)throw r.error;}
+// Quién puede aprobar: si va dirigida al admin, solo el usuario admin; si no, cualquier administrador (no quien la pidió, salvo el admin)
+function presEdPuedeAprobar(u,r){if(!u||!r)return false;var esAdminU=u.username==="admin";if(r.destino==="admin")return esAdminU;if(!presEsAdmin(u))return false;return u.username!==r.por||esAdminU;}
+function presEdFecha(iso){try{return new Date(iso).toLocaleString("es-CO",{timeZone:"America/Bogota",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"});}catch(e){return "";}}
+function PresSolicitudesEdicion(p){
+  var h=React.createElement,S=React.useState;
+  var _l=S(null),lista=_l[0],setLista=_l[1];var _o=S(false),ocup=_o[0],setOcup=_o[1];
+  function cargar(){presEdListar().then(setLista,function(e){alert("No se pudieron leer las solicitudes: "+((e&&e.message)||e));setLista([]);});}
+  React.useEffect(function(){cargar();},[]);
+  async function resolver(r,estado){
+    var nota="";if(estado==="rechazada"){nota=window.prompt("Motivo del rechazo (opcional)")||"";}
+    setOcup(true);
+    try{await presEdGuardar(Object.assign({},r,{estado:estado,nota:nota,resuelto_por:(p.me&&(p.me.nombre||p.me.username))||"",resuelto_user:p.me&&p.me.username,resuelto_ts:new Date().toISOString()}));cargar();}
+    catch(e){alert("No se pudo guardar: "+((e&&e.message)||e));}
+    setOcup(false);
+  }
+  var pend=(lista||[]).filter(function(r){return r.estado==="pendiente"&&presEdPuedeAprobar(p.me,r);});
+  var otras=(lista||[]).filter(function(r){return r.estado!=="pendiente";}).slice(0,8);
+  var col={aprobada:"#2f6f53",usada:"#64748b",rechazada:"#b03a2e"},txt={aprobada:"Aprobada (sin usar)",usada:"Aprobada y usada",rechazada:"Rechazada"};
+  return ReactDOM.createPortal(h("div",{className:"modal-fondo",onClick:p.cerrar,style:{position:"fixed",inset:0,zIndex:1000,background:"rgba(9,31,62,.45)",display:"flex",alignItems:"center",justifyContent:"center",padding:12}},
+    h("div",{onClick:function(e){e.stopPropagation();},style:{width:620,maxWidth:"100%",maxHeight:"90vh",overflowY:"auto",background:"#fff",borderRadius:20,boxShadow:"0 20px 50px rgba(13,47,92,.25)",padding:18}},
+      h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}},h("div",{className:"pr-tit",style:{margin:0}},"✋ Solicitudes de edición"),
+        h("button",{onClick:p.cerrar,style:{border:"none",background:"#f1f5f9",width:32,height:32,borderRadius:16,cursor:"pointer",fontSize:14,color:"#5b6b82"}},"✕")),
+      lista===null?h("div",{style:{color:"#64748b",fontSize:13}},"Cargando…"):h(React.Fragment,null,
+        !pend.length&&h("div",{style:{fontSize:13,color:"#64748b",padding:"4px 0 12px"}},"No tienes solicitudes por aprobar."),
+        pend.map(function(r){return h("div",{key:r.id,style:{border:"1px solid #e6ebf2",borderLeft:"4px solid #c9973a",borderRadius:12,padding:"10px 12px",marginBottom:10}},
+          h("div",{style:{fontWeight:800,color:"#0D2F5C",fontSize:13}},(r.resumen||"Compra")+" · "+(PRES_PASOS[r.paso]||"Paso "+r.paso)),
+          h("div",{style:{fontSize:12,color:"#475569",marginTop:3}},"Pide: "+(r.por_nombre||r.por)+" · "+presEdFecha(r.ts)+(r.destino==="admin"?" · dirigida al admin":"")),
+          h("div",{style:{fontSize:12.5,color:"#334155",marginTop:4}},"Motivo: "+r.motivo),
+          h("div",{style:{fontSize:11.5,color:"#94a3b8",marginTop:4}},"Al aprobar, esa persona podrá editar ese paso una sola vez."),
+          h("div",{style:{display:"flex",gap:8,marginTop:8}},h("button",{className:"pr-btn prim",disabled:ocup,onClick:function(){resolver(r,"aprobada");}},"✅ Aprobar"),h("button",{className:"pr-btn rojo",disabled:ocup,onClick:function(){resolver(r,"rechazada");}},"Rechazar")));}),
+        otras.length>0&&h("div",{style:{marginTop:8}},h("div",{style:{fontSize:11,fontWeight:800,color:"#64748b",textTransform:"uppercase",letterSpacing:.5,marginBottom:6}},"Resueltas recientemente"),
+          otras.map(function(r){return h("div",{key:r.id,style:{fontSize:12,color:"#475569",padding:"4px 0",borderTop:"1px solid #f0f3f7"}},(r.resumen||"Compra")+" · paso "+r.paso+" · "+(r.por_nombre||r.por)+" · ",h("b",{style:{color:col[r.estado]||"#475569"}},txt[r.estado]||r.estado),r.resuelto_por?" por "+r.resuelto_por:"");}))))),document.body);
+}
 function PresCompraForm(p){
   var h=React.createElement,S=React.useState;
   var base=p.lineas&&p.lineas[0]||{};
@@ -21158,6 +21197,9 @@ function PresCompraForm(p){
     oc:base.oc||"",caso_cafe:base.caso_cafe||"",lx:base.lx||"",solicitante:base.solicitante||"",fecha_radicacion:base.fecha_radicacion||"",fecha_soporte:base.fecha_soporte||"",factura:base.factura||""}),f=_f[0],setF=_f[1];
   var _l=S((p.lineas&&p.lineas.length?p.lineas:[{ceco:"",valor:""}]).map(function(x){return {ceco:x.ceco||"",valor:x.valor?Math.round(presNum(x.valor)).toLocaleString("es-CO"):""};})),lin=_l[0],setLin=_l[1];
   var _o=S(false),ocup=_o[0],setOcup=_o[1];
+  var _sl=S([]),sols=_sl[0],setSols=_sl[1];var _sa=S(false),solAbierto=_sa[0],setSolAbierto=_sa[1];var _sp=S(0),solPaso=_sp[0],setSolPaso=_sp[1];var _sm=S(""),solMotivo=_sm[0],setSolMotivo=_sm[1];var _sd=S("cualquiera"),solDest=_sd[0],setSolDest=_sd[1];var _so=S(false),solOcup=_so[0],setSolOcup=_so[1];
+  var miUser=p.me&&p.me.username||"";
+  React.useEffect(function(){if(!base.grupo_id)return;presEdListar().then(function(l){setSols(l.filter(function(r){return r.grupo_id===base.grupo_id&&r.por===miUser;}));},function(){});},[]);
   var set=function(k){return function(e){var v=e.target.value;setF(function(o){var n=Object.assign({},o);n[k]=v;return n;});};};
   var total=lin.reduce(function(a,x){return a+presNum(x.valor);},0);
   var cecos=p.cecos;
@@ -21166,10 +21208,26 @@ function PresCompraForm(p){
   var etapa=!base.grupo_id?1:(!base.oc?2:((base.caso_cafe&&base.fecha_radicacion&&base.factura)?4:3));   // 4 = completa: todo queda guardado y bloqueado
   var nueva=etapa===1;
   var bloq=function(on,msg){return on?{disabled:true,title:msg,placeholder:"🔒",style:{background:"#f1f5f9",cursor:"not-allowed",opacity:.65}}:{};};
-  var B1=bloq(etapa>1,"Ya registrado en el paso 1: no se puede editar");
-  var B2=bloq(etapa!==2,etapa<2?"Se llena en el paso 2, después de guardar la compra":"Ya registrado en el paso 2: no se puede editar");
-  var B3=bloq(etapa!==3,etapa<3?"Se llena en el paso 3, cuando la compra tenga O.C.":"Compra completa: ya no se edita");
-  var LK=etapa>1?{background:"#f1f5f9",cursor:"not-allowed",opacity:.65}:{};
+  var aut=sols.filter(function(r){return r.estado==="aprobada";})[0]||null;   // edición aprobada para esta persona (se usa una sola vez)
+  var pd=aut?aut.paso:0;
+  var ed1=etapa===1||pd===1;
+  var ult=sols[0]||null,ultP=ult&&ult.estado==="pendiente"?ult:null,ultR=ult&&ult.estado==="rechazada"?ult:null;
+  var B1=bloq(etapa>1&&pd!==1,"Ya registrado en el paso 1: no se puede editar");
+  var B2=bloq(etapa!==2&&pd!==2,etapa<2?"Se llena en el paso 2, después de guardar la compra":"Ya registrado en el paso 2: no se puede editar");
+  var B3=bloq(etapa!==3&&pd!==3,etapa<3?"Se llena en el paso 3, cuando la compra tenga O.C.":"Compra completa: ya no se edita");
+  var LK=!ed1?{background:"#f1f5f9",cursor:"not-allowed",opacity:.65}:{};
+  async function enviarSolicitud(){
+    var mot=solMotivo.trim();
+    if(mot.length<5){alert("Escribe el motivo (mínimo 5 letras).");return;}
+    if(!miUser){alert("No se pudo identificar tu usuario.");return;}
+    setSolOcup(true);
+    try{
+      var req={id:"r"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),grupo_id:base.grupo_id,anio:p.anio,paso:solPaso||1,motivo:mot,destino:solDest,por:miUser,por_nombre:p.quien||miUser,ts:new Date().toISOString(),estado:"pendiente",
+        resumen:[base.requi&&"Req. "+base.requi,base.proveedor].filter(Boolean).join(" · ")};
+      await presEdGuardar(req);setSols([req].concat(sols));setSolAbierto(false);setSolMotivo("");
+    }catch(e){alert("No se pudo enviar la solicitud: "+((e&&e.message)||e));}
+    setSolOcup(false);
+  }
   async function guardar(){
     if(!f.proveedor.trim()){alert("Escribe el proveedor o la descripción.");return;}
     var buenas=lin.filter(function(x){return x.ceco&&presNum(x.valor);});
@@ -21182,16 +21240,17 @@ function PresCompraForm(p){
         fecha_soporte:f.fecha_soporte.trim()||null,factura:f.factura.trim()||null,solicitante:f.solicitante.trim()||null,creado_por:p.quien};});
       if(base.grupo_id){var d=await sb.from("pres_compras").delete().eq("grupo_id",base.grupo_id).eq("anio",p.anio);if(d.error)throw d.error;}
       var r=await sb.from("pres_compras").insert(filas);if(r.error)throw r.error;
+      if(aut){try{await presEdGuardar(Object.assign({},aut,{estado:"usada",usada_ts:new Date().toISOString()}));}catch(e2){console.warn("No se pudo marcar la edición como usada",e2);}}
       p.listo();
     }catch(e){alert("No se pudo guardar: "+((e&&e.message)||e));setOcup(false);}
   }
   var campo=function(lbl,k,tipo,extra){return h("label",{style:{display:"block",flex:"1 1 180px"}},h("span",{className:"pr-lbl"},lbl),h("input",Object.assign({className:"pr-inp",type:tipo||"text",value:f[k]||"",onChange:set(k)},extra||{})));};
   return ReactDOM.createPortal(h("div",{className:"modal-fondo",onClick:function(){if(!ocup)p.cerrar();},style:{position:"fixed",inset:0,zIndex:1000,background:"rgba(9,31,62,.45)",display:"flex",alignItems:"center",justifyContent:"center",padding:12}},
     h("div",{onClick:function(e){e.stopPropagation();},style:{width:640,maxWidth:"100%",maxHeight:"92vh",overflowY:"auto",background:"#fff",borderRadius:20,boxShadow:"0 20px 50px rgba(13,47,92,.25)",padding:"18px 18px 16px"}},
-      h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}},h("div",{className:"pr-tit",style:{margin:0}},(base.grupo_id?"Compra":"Nueva compra")+(etapa===4?" · completa ✅":" · paso "+etapa+" de 3")),
+      h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}},h("div",{className:"pr-tit",style:{margin:0}},(base.grupo_id?"Compra":"Nueva compra")+(pd?" · edición autorizada del paso "+pd:etapa===4?" · completa ✅":" · paso "+etapa+" de 3")),
         h("button",{onClick:p.cerrar,style:{border:"none",background:"#f1f5f9",width:32,height:32,borderRadius:16,cursor:"pointer",fontSize:14,color:"#5b6b82"}},"✕")),
       h("div",{style:{display:"flex",gap:10,flexWrap:"wrap"}},
-        h("label",{style:{display:"block",flex:"1 1 140px"}},h("span",{className:"pr-lbl"},"Mes de la O.C."),h("select",Object.assign({className:"pr-inp",value:f.mes,onChange:set("mes")},etapa!==2?{disabled:true,title:etapa===1?"Sigue la fecha de la compra; se puede ajustar en el paso 2 al generar la O.C.":"Ya definido en el paso 2",style:{background:"#f1f5f9",cursor:"not-allowed",opacity:.8}}:{}),PRES_MESES_LARGO.map(function(m,i){return h("option",{key:i,value:i+1},m);}))),
+        h("label",{style:{display:"block",flex:"1 1 140px"}},h("span",{className:"pr-lbl"},"Mes de la O.C."),h("select",Object.assign({className:"pr-inp",value:f.mes,onChange:set("mes")},(etapa!==2&&pd!==2)?{disabled:true,title:etapa===1?"Sigue la fecha de la compra; se puede ajustar en el paso 2 al generar la O.C.":"Ya definido en el paso 2",style:{background:"#f1f5f9",cursor:"not-allowed",opacity:.8}}:{}),PRES_MESES_LARGO.map(function(m,i){return h("option",{key:i,value:i+1},m);}))),
         campo("N° Requisición","requi",null,B1),campo("Fecha","fecha","date",Object.assign({onChange:function(e){var v=e.target.value;setF(function(o){var n=Object.assign({},o,{fecha:v});if(nueva&&v&&+v.slice(0,4)===p.anio)n.mes=+v.slice(5,7);return n;});}},B1))),
       h("div",{style:{display:"flex",gap:10,flexWrap:"wrap",marginTop:10}},campo("Proveedor / descripción","proveedor",null,B1),campo("Cotización / remisión","cotizacion",null,B1)),
       h("div",{style:{display:"flex",gap:10,flexWrap:"wrap",marginTop:10}},campo("Solicitante","solicitante",null,Object.assign({list:"pres-sol"},B1))),
@@ -21200,21 +21259,32 @@ function PresCompraForm(p){
       h("div",{style:{marginTop:14,background:"#f6f8fb",borderRadius:14,padding:"12px 12px 8px"}},
         h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}},h("b",{style:{fontSize:13,color:"#0D2F5C"}},"Reparto por centro de costo"),h("b",{style:{fontSize:13,color:"#0D2F5C"}},presCOP(total))),
         lin.map(function(x,i){return h("div",{key:i,style:{display:"flex",gap:8,marginBottom:8,alignItems:"center"}},
-          h("input",{className:"pr-inp",style:Object.assign({flex:"1 1 60%"},LK),disabled:etapa>1,list:"pres-cecos",placeholder:"CECO",value:x.ceco,onChange:function(e){var v=e.target.value;setLin(function(l){var n=l.slice();n[i]=Object.assign({},n[i],{ceco:v.split(" ")[0]});return n;});}}),
-          h("input",{className:"pr-inp",style:Object.assign({flex:"1 1 40%",textAlign:"right"},LK),disabled:etapa>1,inputMode:"numeric",placeholder:"Valor",value:x.valor,onChange:function(e){var v=e.target.value;setLin(function(l){var n=l.slice();n[i]=Object.assign({},n[i],{valor:v});return n;});},
+          h("input",{className:"pr-inp",style:Object.assign({flex:"1 1 60%"},LK),disabled:!ed1,list:"pres-cecos",placeholder:"CECO",value:x.ceco,onChange:function(e){var v=e.target.value;setLin(function(l){var n=l.slice();n[i]=Object.assign({},n[i],{ceco:v.split(" ")[0]});return n;});}}),
+          h("input",{className:"pr-inp",style:Object.assign({flex:"1 1 40%",textAlign:"right"},LK),disabled:!ed1,inputMode:"numeric",placeholder:"Valor",value:x.valor,onChange:function(e){var v=e.target.value;setLin(function(l){var n=l.slice();n[i]=Object.assign({},n[i],{valor:v});return n;});},
             onBlur:function(){setLin(function(l){var n=l.slice();var v=presNum(n[i].valor);n[i]=Object.assign({},n[i],{valor:v?Math.round(v).toLocaleString("es-CO"):""});return n;});}}),
-          etapa===1&&lin.length>1&&h("button",{className:"pr-btn rojo",style:{padding:"6px 9px"},onClick:function(){setLin(function(l){return l.filter(function(y,j){return j!==i;});});}},"✕"));}),
+          ed1&&lin.length>1&&h("button",{className:"pr-btn rojo",style:{padding:"6px 9px"},onClick:function(){setLin(function(l){return l.filter(function(y,j){return j!==i;});});}},"✕"));}),
         h("datalist",{id:"pres-cecos"},cecos.map(function(c){return h("option",{key:c.ceco,value:c.ceco+" "+c.nombre});})),
-        etapa===1&&h("button",{className:"pr-btn",onClick:function(){setLin(function(l){return l.concat([{ceco:"",valor:""}]);});}},"＋ Otro centro de costo")),
+        ed1&&h("button",{className:"pr-btn",onClick:function(){setLin(function(l){return l.concat([{ceco:"",valor:""}]);});}},"＋ Otro centro de costo")),
       h("div",{style:{marginTop:14,border:"1px dashed "+(etapa===2?"#0D2F5C":"#c9d6e8"),borderRadius:14,padding:"12px 12px 10px"}},
-        h("div",{style:{fontSize:12,fontWeight:800,color:"#0D2F5C",marginBottom:4}},"Paso 2 · Orden de compra"+(etapa<2?" 🔒":etapa>2?" ✅":"")),
+        h("div",{style:{fontSize:12,fontWeight:800,color:"#0D2F5C",marginBottom:4}},"Paso 2 · Orden de compra"+(etapa<2?" 🔒":etapa>2?(pd===2?" ✏️":" ✅"):"")),
         h("div",{style:{fontSize:11.5,color:"#64748b",marginBottom:8}},etapa<2?"Se desbloquea al guardar la compra.":etapa===2?"Registra el LX y la O.C. (el mes también se puede ajustar). Después de guardar no se editan.":"Ya registrado."),
         h("div",{style:{display:"flex",gap:10,flexWrap:"wrap"}},campo("LX","lx",null,Object.assign({list:"pres-lx",placeholder:"OK"},B2)),campo("O.C.","oc",null,B2))),
       h("div",{style:{marginTop:12,border:"1px dashed "+(etapa===3?"#0D2F5C":"#c9d6e8"),borderRadius:14,padding:"12px 12px 10px"}},
-        h("div",{style:{fontSize:12,fontWeight:800,color:"#0D2F5C",marginBottom:4}},"Paso 3 · Caso Café, radicación y factura"+(etapa<3?" 🔒":etapa>3?" ✅":"")),
+        h("div",{style:{fontSize:12,fontWeight:800,color:"#0D2F5C",marginBottom:4}},"Paso 3 · Caso Café, radicación y factura"+(etapa<3?" 🔒":etapa>3?(pd===3?" ✏️":" ✅"):"")),
         h("div",{style:{fontSize:11.5,color:"#64748b",marginBottom:8}},etapa<3?"Se desbloquea cuando la compra tenga O.C.":etapa===3?"Llena Caso Café, fecha de radicación y factura. Con los tres, la compra queda completa y guardada.":"Compra completa: ya no se edita."),
         h("div",{style:{display:"flex",gap:10,flexWrap:"wrap"}},campo("Caso Café","caso_cafe",null,B3),campo("Fecha de radicación","fecha_radicacion","date",B3),campo("Factura","factura",null,B3))),
-      h("div",{style:{display:"flex",gap:8,justifyContent:"flex-end",marginTop:14}},h("button",{className:"pr-btn",onClick:p.cerrar,disabled:ocup},etapa===4?"Cerrar":"Cancelar"),etapa<4&&h("button",{className:"pr-btn prim",onClick:guardar,disabled:ocup},ocup?"Guardando…":(etapa===1?"💾 Guardar compra":"💾 Guardar paso "+etapa))))),document.body);
+      etapa>1&&!pd&&h("div",{style:{marginTop:14,background:"#f6f8fb",borderRadius:14,padding:"10px 12px"}},
+        ultP?h("div",{style:{fontSize:12.5,color:"#8a5a00"}},"⏳ Pediste editar el paso "+ultP.paso+" ("+(ultP.destino==="admin"?"al admin":"a los administradores")+"). Espera la aprobación."):
+        h(React.Fragment,null,
+          ultR&&h("div",{style:{fontSize:12,color:"#b03a2e",marginBottom:8}},"❌ Tu última solicitud (paso "+ultR.paso+") fue rechazada"+(ultR.nota?": "+ultR.nota:"")+"."),
+          !solAbierto?h("button",{className:"pr-btn",onClick:function(){setSolAbierto(true);setSolPaso(1);}},"✋ Solicitar edición de un paso"):
+          h("div",null,
+            h("div",{style:{display:"flex",gap:8,flexWrap:"wrap",marginBottom:8}},
+              h("select",{className:"pr-sel",value:solPaso||1,onChange:function(e){setSolPaso(+e.target.value);}},[1].concat(etapa>2?[2]:[]).concat(etapa>3?[3]:[]).map(function(n){return h("option",{key:n,value:n},PRES_PASOS[n]);})),
+              h("select",{className:"pr-sel",value:solDest,onChange:function(e){setSolDest(e.target.value);}},[["cualquiera","Enviar a: cualquier administrador"],["admin","Enviar a: solo el admin"]].map(function(o){return h("option",{key:o[0],value:o[0]},o[1]);}))),
+            h("textarea",{className:"pr-inp",rows:2,placeholder:"¿Por qué hay que editarlo? (mínimo 5 letras)",value:solMotivo,onChange:function(e){setSolMotivo(e.target.value);},style:{width:"100%",boxSizing:"border-box",resize:"vertical"}}),
+            h("div",{style:{display:"flex",gap:8,marginTop:8}},h("button",{className:"pr-btn prim",disabled:solOcup,onClick:enviarSolicitud},solOcup?"Enviando…":"Enviar solicitud"),h("button",{className:"pr-btn",disabled:solOcup,onClick:function(){setSolAbierto(false);}},"Cancelar"))))),
+      h("div",{style:{display:"flex",gap:8,justifyContent:"flex-end",marginTop:14}},h("button",{className:"pr-btn",onClick:p.cerrar,disabled:ocup},(etapa===4&&!pd)?"Cerrar":"Cancelar"),(etapa<4||pd)&&h("button",{className:"pr-btn prim",onClick:guardar,disabled:ocup},ocup?"Guardando…":(etapa===1?"💾 Guardar compra":"💾 Guardar paso "+(pd||etapa)))))),document.body);
 }
 
 // ── Compras ──
@@ -21226,6 +21296,10 @@ function PresCompras(p){
   var _e=S(""),est=_e[0],setEst=_e[1];
   var _q=S(""),q=_q[0],setQ=_q[1];
   var _f=S(null),form=_f[0],setForm=_f[1];
+  var _ss=S([]),solsAll=_ss[0],setSolsAll=_ss[1];var _vs=S(false),verSol=_vs[0],setVerSol=_vs[1];
+  function cargarSols(){presEdListar().then(setSolsAll,function(){});}
+  React.useEffect(function(){cargarSols();var iv=setInterval(cargarSols,60000);return function(){clearInterval(iv);};},[]);
+  var porAprobar=solsAll.filter(function(r){return r.estado==="pendiente"&&presEdPuedeAprobar(p.me,r);}).length;
   var t=presCalcular(p.d,p.anio),todosCecos=t.cecos.concat(t.otros);
   var nombreCeco={};todosCecos.forEach(function(c){nombreCeco[c.ceco]=c.nombre;});
   var grupos={},orden=[];
@@ -21251,6 +21325,7 @@ function PresCompras(p){
       h("select",{className:"pr-sel",value:ceco,onChange:function(e){setCeco(e.target.value);},style:{maxWidth:230}},[h("option",{key:"",value:""},"Todos los CECO")].concat(todosCecos.map(function(c){return h("option",{key:c.ceco,value:c.ceco},c.ceco+" · "+c.nombre);}))),
       h("select",{className:"pr-sel",value:est,onChange:function(e){setEst(e.target.value);}},[["","Todos los estados"],["Sin O.C.","Sin O.C."],["Sin radicar","Sin radicar"],["Radicada","Radicadas"]].map(function(o){return h("option",{key:o[0],value:o[0]},o[1]);})),
       h("input",{className:"pr-sel",style:{flex:"1 1 160px",fontWeight:500},placeholder:"Buscar proveedor, requisición, O.C., factura…",value:q,onChange:function(e){setQ(e.target.value);}}),
+      p.admin&&h("button",{className:"pr-btn"+(porAprobar?" prim":""),onClick:function(){setVerSol(true);}},"✋ Solicitudes"+(porAprobar?" ("+porAprobar+")":"")),
       p.admin&&h("button",{className:"pr-btn prim",onClick:function(){setForm({lineas:null});}},"＋ Nueva compra")),
     h("div",{style:{fontSize:12.5,color:"#475569",marginBottom:10}},h("b",null,lista.length)," compras · ",h("b",null,presCOP(totalLista)),ceco?" en "+ceco:""),
     lista.length>0&&(function(){
@@ -21283,7 +21358,8 @@ function PresCompras(p){
     })(),
     lista.length>300&&h("div",{style:{fontSize:12,color:"#64748b"}},"Se muestran las primeras 300. Usa los filtros para ver las demás."),
     !lista.length&&h("div",{style:{fontSize:13,color:"#64748b",padding:"10px 2px"}},"No hay compras con esos filtros."),
-    form&&h(PresCompraForm,{anio:p.anio,lineas:form.lineas,cecos:t.cecos,solicitantes:Object.keys(solicitantes).sort(),quien:p.quien,cerrar:function(){setForm(null);},listo:function(){setForm(null);p.recargar();}}));
+    verSol&&h(PresSolicitudesEdicion,{me:p.me,cerrar:function(){setVerSol(false);cargarSols();}}),
+    form&&h(PresCompraForm,{anio:p.anio,lineas:form.lineas,cecos:t.cecos,solicitantes:Object.keys(solicitantes).sort(),quien:p.quien,me:p.me,cerrar:function(){setForm(null);},listo:function(){setForm(null);p.recargar();}}));
 }
 
 // ── Por centro de costo ──
@@ -21342,7 +21418,7 @@ function PresupuestoApp(props){
   var cuerpo=err?h("div",{className:"pr-caja",style:{color:"#a4161a"}},/relation|does not exist|schema cache/i.test(err)?"Falta crear las tablas del módulo en Supabase (archivo supabase/presupuesto.sql).":"No se pudo cargar: "+err):
     !d?h("div",{style:{padding:30,textAlign:"center",color:"#64748b"}},"Cargando…"):
     sub==="tablero"?h(PresTablero,{d:d,anio:anio,verCeco:verCeco}):
-    sub==="compras"?h(PresCompras,{d:d,anio:anio,admin:admin,quien:quien,recargar:recargar,key:"c"+anio}):
+    sub==="compras"?h(PresCompras,{d:d,anio:anio,admin:admin,quien:quien,me:me,recargar:recargar,key:"c"+anio}):
     sub==="ceco"?h(PresPorCeco,{d:d,anio:anio,ceco:ceco,setCeco:setCeco}):
     sub==="simulaciones"?h(PresSimulaciones,{d:d,anio:anio,key:"s"+anio}):
     h(PresTablaPresupuesto,{d:d,anio:anio,admin:admin,recargar:recargar,key:"p"+anio});
