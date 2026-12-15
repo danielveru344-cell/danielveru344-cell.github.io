@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261214e";
+window.APP_BUILD = "20261214f";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -20055,7 +20055,13 @@ function indFiltrarSolo(d){
   var o=Object.assign({},d);
   ["ordenes","insp","agua","vol","cin","cex"].forEach(function(k){o[k]=(d[k]||[]).filter(function(x){return indEsMio(x.asignado_a);});});
   o.sol=(d.sol||[]).filter(function(s){return indEsMio(s.asignado_a);});
-  o.bit=(d.bit||[]).filter(function(e){return indEsMio(indNombreTec(e.tecnico));});
+  o.bit=[];
+  (d.bit||[]).forEach(function(e){
+    if(indEsMio(indNombreTec(e.tecnico))){o.bit.push(e);return;}
+    // reportes de otros: solo se conservan mis seguimientos (cuentan como tiempo mío), sin nada más
+    var pends=[];(e.pendientes||[]).forEach(function(p){var mios=(p.seguimientos||[]).filter(function(sg){return indEsMio(indNombreTec(sg.tecnico));});if(mios.length)pends.push({equipo:p.equipo,area:p.area,seguimientos:mios});});
+    if(pends.length)o.bit.push({id:e.id,fecha:e.fecha,createdAt:e.createdAt,tecnico:e.tecnico,turno:"",realizadas:[],pendientes:pends,soloSeg:true});
+  });
   return o;
 }
 function indUsuariosVisibles(l){l=l||[];return IND_SOLO?l.filter(function(u){return indEsMio(u.nombre||u.username);}):l;}
@@ -20707,6 +20713,17 @@ function indPersonaDias(entries,persona,desde,hasta,defecto){
   var habitual=null;suyos.filter(function(e){return String(e.fecha||e.createdAt||"").slice(0,10)<=hasta;}).sort(function(a,b){return String(b.fecha||b.createdAt).localeCompare(String(a.fecha||a.createdAt));})
     .some(function(e){var hh=indHorario(e.turno);if(hh){habitual=hh;return true;}return false;});
   var asumido=false;if(!habitual&&defecto){habitual=defecto;asumido=true;}   // nunca reportó turno: se asume el horario del equipo
+  // Los seguimientos que esta persona hizo sobre pendientes (también los de otros compañeros) son tiempo reportado suyo
+  var nocheH=indEsNoche(habitual);
+  (entries||[]).forEach(function(e){(e.pendientes||[]).forEach(function(pd){(pd.seguimientos||[]).forEach(function(sg){
+    if(!sg||indNormPersona(indNombreTec(sg.tecnico))!==np)return;
+    var a=indMin(sg.hi),b=indMin(sg.hf);if(a==null||b==null||!sg.ts)return;
+    var cD=new Date(sg.ts);if(isNaN(cD.getTime()))return;
+    var fs=indISO(cD),cM=cD.getHours()*60+cD.getMinutes(),dAct=fs;
+    if(nocheH){dAct=a>cM?indMasDias(fs,-1):fs;if(a<720)dAct=indMasDias(dAct,-1);}   // turno de noche: cada seguimiento va a la noche que le corresponde
+    var xs=porDia[dAct]=porDia[dAct]||{reps:0,real:[],hor:null};
+    xs.real.push({hi:sg.hi,hf:sg.hf,desc:sg.desc,equipo:pd.equipo,area:pd.area,seguimiento:true});
+  });});});
   var dias=[];
   for(var f=new Date(desde+"T12:00:00");indISO(f)<=hasta&&indISO(f)<=hoyISO;f.setDate(f.getDate()+1)){
     var fe=indISO(f),x=porDia[fe]||{reps:0,real:[],hor:null},dow=f.getDay();
@@ -20748,7 +20765,7 @@ function IndBitacora(p){
   // Todos los técnicos y auxiliares activos (aunque no hayan reportado nada) + quien aparezca en la Bitácora
   var porClave={};
   usuarios.filter(function(u){return u.activo!==false&&typeof btkGrupoCargo==="function"&&btkGrupoCargo(u.cargo);}).forEach(function(u){var n=u.nombre||u.username;porClave[indNormPersona(n)]=n;});
-  (d.bit||[]).forEach(function(e){var n=indNombreTec(e.tecnico);if(n&&!porClave[indNormPersona(n)])porClave[indNormPersona(n)]=n;});
+  (d.bit||[]).forEach(function(e){if(e.soloSeg)return;var n=indNombreTec(e.tecnico);if(n&&!porClave[indNormPersona(n)])porClave[indNormPersona(n)]=n;});
   var personas=Object.keys(porClave).map(function(k){return porClave[k];}).sort(function(a,b){return a.localeCompare(b,"es");});
   var yo=p.currentUser&&indNombreTec(p.currentUser.nombre||p.currentUser.username);
   var filtros=h(IndFiltros,null,
