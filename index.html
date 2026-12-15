@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261214w";
+window.APP_BUILD = "20261214x";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -20194,16 +20194,21 @@ function IndSolSemanal(p){
   if(detalle){
     var np=indNormPersona(detalle),t0a=lunAnt.getTime(),t0=lunAct.getTime();
     var mias=sols.filter(function(s){return indNormPersona(s.asignado_a)===np;});
-    var dias=function(s){return Math.floor((Date.now()-new Date(s.asignado_en||s.enviado_en||Date.now()).getTime())/864e5);};
-    var abiertas=mias.filter(function(s){return s.estado==="asignada"||s.estado==="abierta";}).sort(function(a,b){return dias(b)-dias(a);});
+    var tCorte=finAct.getTime();   // lo abierto al CIERRE de la semana, igual que la tarjeta
+    var diasEx=function(s){return (tCorte-new Date(s.asignado_en||s.enviado_en||tCorte).getTime())/864e5;};
+    var dias=function(s){return Math.floor(diasEx(s));};
+    var abiertas=mias.filter(function(s){var tA=new Date(s.asignado_en||s.enviado_en||0).getTime();if(!tA||tA>=tCorte)return false;
+      var tC=s.cerrado_en?new Date(s.cerrado_en).getTime():null,tR=s.rechazado_en?new Date(s.rechazado_en).getTime():null;
+      var cerradaAntes=s.estado==="cerrada"&&(tC==null||tC<tCorte),rechazadaAntes=s.estado==="rechazada"&&(tR==null||tR<tCorte);
+      return !(cerradaAntes||rechazadaAntes);}).sort(function(a,b){return dias(b)-dias(a);});
     var cerrAct=mias.filter(function(s){var t=s.cerrado_en&&new Date(s.cerrado_en).getTime();return s.estado==="cerrada"&&t&&t>=t0&&t<finAct.getTime();});
     var cerrAnt=mias.filter(function(s){var t=s.cerrado_en&&new Date(s.cerrado_en).getTime();return s.estado==="cerrada"&&t&&t>=t0a&&t<t0;});
     var listas={abiertas:abiertas,act:cerrAct,ant:cerrAnt};
-    var item=function(s){var dd=dias(s),viejo=pest==="abiertas"&&dd>30;
+    var item=function(s){var dd=dias(s),viejo=pest==="abiertas"&&diasEx(s)>30;
       return h("div",{key:s.id,className:"sw-item"+(viejo?" viejo":"")},
         h("div",{style:{display:"flex",justifyContent:"space-between",gap:8,alignItems:"baseline"}},
           h("b",{style:{color:"#0D2F5C",fontSize:13}},(s.consecutivo||"—")+" · "+([s.area_codigo,s.area_nombre].filter(Boolean).join(" ")||"Sin área")),
-          h("span",{className:"sw-dias"+(viejo?" viejo":"")},pest==="abiertas"?dd+" días":(s.cerrado_en?"cerrada "+fmt(new Date(s.cerrado_en)):""))),
+          h("span",{className:"sw-dias"+(viejo?" viejo":"")},pest==="abiertas"?dd+" días"+(s.estado==="cerrada"&&s.cerrado_en?" · ✓ cerrada "+fmt(new Date(s.cerrado_en)):""):(s.cerrado_en?"cerrada "+fmt(new Date(s.cerrado_en)):""))),
         s.item_nombre&&h("div",{style:{fontSize:12,color:"#475569",marginTop:2}},"🔧 "+[s.item_codigo,s.item_nombre].filter(Boolean).join(" ")),
         s.descripcion&&h("div",{style:{fontSize:12,color:"#64748b",marginTop:3,lineHeight:1.4}},String(s.descripcion).length>160?String(s.descripcion).slice(0,158)+"…":s.descripcion));};
     vistaDetalle=ReactDOM.createPortal(h("div",{className:"modal-fondo",onClick:function(){setDetalle(null);},style:{position:"fixed",inset:0,zIndex:1000,background:"rgba(9,31,62,.45)",display:"flex",alignItems:"center",justifyContent:"center",padding:16}},
@@ -20211,7 +20216,7 @@ function IndSolSemanal(p){
         h("div",{style:{display:"flex",alignItems:"center",gap:12,padding:"16px 18px",borderBottom:"1px solid #eef2f7"}},
           h("span",{className:"sw-av",style:{background:colorAv(detalle)}},iniciales(detalle)),
           h("div",{style:{flex:1,minWidth:0}},h("div",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:16,color:"#0D2F5C"}},detalle),
-            h("div",{style:{fontSize:12,color:"#64748b"}},infoGrupo(grupoDe(detalle))[1]+" · "+abiertas.length+" asignadas sin cerrar · "+abiertas.filter(function(s){return dias(s)>30;}).length+" con más de 30 días")),
+            h("div",{style:{fontSize:12,color:"#64748b"}},infoGrupo(grupoDe(detalle))[1]+" · "+abiertas.length+" asignadas sin cerrar al cierre de la semana "+semAct+" · "+abiertas.filter(function(s){return diasEx(s)>30;}).length+" con más de 30 días")),
           h("button",{type:"button",title:"Imprimir esta lista",onClick:function(){
               var nomL={abiertas:"Solicitudes asignadas sin cerrar",act:"Solicitudes cerradas en la semana "+semAct,ant:"Solicitudes cerradas en la semana "+semAnt}[pest];
               var fsol=function(s){return s.enviado_en?fmt(new Date(s.enviado_en))+"/"+new Date(s.enviado_en).getFullYear():"";};
@@ -20332,16 +20337,16 @@ function IndPrevSemanal(p){
   // ── detalle: pendientes agrupados por mes (del más antiguo al más reciente) y ejecutados de cada semana
   var vistaDetalle=null;
   if(detalle){
-    var np=indNormPersona(detalle),sinA=detalle==="Sin asignar",t0a=lunAnt.getTime(),t0=lunAct.getTime(),tNow=Date.now()+1;
+    var np=indNormPersona(detalle),sinA=detalle==="Sin asignar",t0a=lunAnt.getTime(),t0=lunAct.getTime(),tNow=finAct.getTime();   // pendientes al CIERRE de la semana, igual que la tarjeta
     var mias=items.filter(function(x){return sinA?!x.asig:indNormPersona(x.asig)===np;});
-    var pend=mias.filter(function(x){return x.estado!=="ejecutado"&&new Date(x.anio,x.mes-1,1).getTime()<tNow;})
+    var pend=mias.filter(function(x){var tE=x.fe?new Date(x.fe+"T12:00:00").getTime():null;if(new Date(x.anio,x.mes-1,1).getTime()>=tNow)return false;return !(x.estado==="ejecutado"&&(tE==null||tE<tNow));})
       .sort(function(a,b){return (a.anio-b.anio)||(a.mes-b.mes)||(typeof progCompararCodigo==="function"?progCompararCodigo(a.cod,b.cod):String(a.cod).localeCompare(String(b.cod)));});
     var ejeDe=function(a,b){return mias.filter(function(x){var t=x.fe&&new Date(x.fe+"T12:00:00").getTime();return x.estado==="ejecutado"&&t&&t>=a&&t<b;}).sort(function(x,y){return String(y.fe).localeCompare(String(x.fe));});};
     var ejAct=ejeDe(t0,finAct.getTime()),ejAnt=ejeDe(t0a,t0);
     var item=function(x,vencido){return h("div",{key:x.id,className:"sw-item"+(vencido?" viejo":"")},
       h("div",{style:{display:"flex",justifyContent:"space-between",gap:8,alignItems:"baseline"}},
         h("b",{style:{color:"#0D2F5C",fontSize:13}},(x.cod||"—")+(x.cons?" · "+x.cons:"")),
-        h("span",{className:"sw-dias"+(vencido?" viejo":"")},pest==="abiertas"?IND_PREV_TIPOS[x.tipo]:"ejecutado "+fmt(new Date(x.fe+"T12:00:00")))),
+        h("span",{className:"sw-dias"+(vencido?" viejo":"")},pest==="abiertas"?IND_PREV_TIPOS[x.tipo]+(x.estado==="ejecutado"&&x.fe?" · ✓ ejecutado "+fmt(new Date(x.fe+"T12:00:00")):""):"ejecutado "+fmt(new Date(x.fe+"T12:00:00")))),
       h("div",{style:{fontSize:12,color:"#475569",marginTop:2}},x.nom||""));};
     var cuerpo;
     if(pest==="abiertas"){
@@ -20359,7 +20364,7 @@ function IndPrevSemanal(p){
         h("div",{style:{display:"flex",alignItems:"center",gap:12,padding:"16px 18px",borderBottom:"1px solid #eef2f7"}},
           h("span",{className:"sw-av",style:{background:colorAv(detalle)}},iniciales(detalle)),
           h("div",{style:{flex:1,minWidth:0}},h("div",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:16,color:"#0D2F5C"}},detalle),
-            h("div",{style:{fontSize:12,color:"#64748b"}},infoGrupo(grupoDe(detalle))[1]+" · "+pend.length+" preventivos pendientes · "+pend.filter(function(x){return new Date(x.anio,x.mes,1).getTime()<=tNow;}).length+" de meses anteriores")),
+            h("div",{style:{fontSize:12,color:"#64748b"}},infoGrupo(grupoDe(detalle))[1]+" · "+pend.length+" preventivos pendientes al cierre de la semana "+semAct+" · "+pend.filter(function(x){return new Date(x.anio,x.mes,1).getTime()<=tNow;}).length+" de meses anteriores")),
           h("button",{type:"button",onClick:function(){setDetalle(null);},style:{border:"none",background:"#f1f5f9",width:32,height:32,borderRadius:16,cursor:"pointer",color:"#5b6b82",fontSize:14}},"✕")),
         h("div",{style:{display:"flex",gap:6,padding:"10px 18px",borderBottom:"1px solid #eef2f7",flexWrap:"wrap"}},
           [["abiertas","Pendientes por mes ("+pend.length+")"],["act","Ejecutados semana "+semAct+" ("+ejAct.length+")"],["ant","Ejecutados semana "+semAnt+" ("+ejAnt.length+")"]].map(function(x){
