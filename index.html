@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261214g";
+window.APP_BUILD = "20261214h";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -20976,6 +20976,66 @@ var PRES_CSS=".pr-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax
 function presColor(p){return p==null?"#94a3b8":p>100?"#b03a2e":p>=90?"#c9973a":"#2f6f53";}
 
 // ── Tablero ──
+// ── Simulaciones: ¿cómo queda el saldo de cada CECO si se le agrega otra O.C.? (solo simula, no guarda nada) ──
+var PRES_SIM_COL={ok:{c:"#2f6f53",bg:"#e6f2ec",t:"Disponible"},poco:{c:"#b8680a",bg:"#fdf1dc",t:"Queda 10 % o menos"},rojo:{c:"#b03a2e",bg:"#fbe9e7",t:"Sin saldo"},neg:{c:"#b03a2e",bg:"#fbe9e7",t:"Sobrepasado"},nada:{c:"#94a3b8",bg:"#f1f5f9",t:"Sin presupuesto"}};
+// verde: queda más del 10 % · naranja: queda el 10 % o menos · rojo: queda en cero o negativo
+function presSimEstado(pres,saldo,gastado){
+  if(saldo<0)return PRES_SIM_COL.neg;
+  if(saldo===0)return (pres>0||gastado>0)?PRES_SIM_COL.rojo:PRES_SIM_COL.nada;
+  if(pres<=0)return PRES_SIM_COL.nada;
+  return saldo<=pres*0.1?PRES_SIM_COL.poco:PRES_SIM_COL.ok;
+}
+function PresSimulaciones(p){
+  var h=React.createElement,S=React.useState;
+  var _g=S("mtto"),grupo=_g[0],setGrupo=_g[1];
+  var hoy=new Date(),mesHoy=p.anio===hoy.getFullYear()?hoy.getMonth():11;
+  var _per=S("anio"),per=_per[0],setPer=_per[1];
+  var _s=S({}),sim=_s[0],setSim=_s[1];
+  var t=presCalcular(p.d,p.anio);
+  var lista=t.cecos.filter(function(x){return grupo==="todo"||x.grupo===grupo;});
+  var meses=per==="anio"?[0,1,2,3,4,5,6,7,8,9,10,11]:per==="acum"?Array.from({length:mesHoy+1},function(x,i){return i;}):[+per];
+  var perTxt=per==="anio"?"Año "+p.anio:per==="acum"?"Enero a "+PRES_MESES_LARGO[mesHoy].toLowerCase():PRES_MESES_LARGO[+per]+" "+p.anio;
+  var filas=lista.map(function(x){
+    var a=Math.round(meses.reduce(function(s,m){return s+x.pres[m];},0)),b=Math.round(meses.reduce(function(s,m){return s+x.oc[m];},0));
+    var nv=presNum(sim[x.ceco]);
+    return {x:x,pres:a,oc:b,nuevo:nv,saldo:a-b,saldoSim:a-b-nv};
+  });
+  var tot={pres:0,oc:0,nuevo:0,saldo:0,saldoSim:0};filas.forEach(function(f){["pres","oc","nuevo","saldo","saldoSim"].forEach(function(k){tot[k]+=f[k];});});
+  var eTot=presSimEstado(tot.pres,tot.saldoSim,tot.oc+tot.nuevo);
+  var hayAlgo=filas.some(function(f){return f.nuevo>0;});
+  var kpi=function(l,v,s,col){return h("div",{className:"pr-kpi"},h("div",{className:"pr-kpi-l"},l),h("div",{className:"pr-kpi-v",style:col?{color:col}:null},v),s&&h("div",{className:"pr-kpi-s"},s));};
+  var chip=function(e,txt){return h("span",{style:{background:e.bg,color:e.c,borderRadius:20,padding:"2px 9px",fontSize:11,fontWeight:800,whiteSpace:"nowrap"}},txt||e.t);};
+  return h("div",null,
+    h("div",{className:"pr-filtros"},
+      h("div",{className:"pr-seg"},[["mtto","Mantenimiento"],["calidad","Calidad"],["todo","Todo"]].map(function(o){return h("button",{key:o[0],className:grupo===o[0]?"on":"",onClick:function(){setGrupo(o[0]);}},o[1]);})),
+      h("select",{className:"pr-sel",value:per,onChange:function(e){setPer(e.target.value);}},
+        [h("option",{key:"a",value:"anio"},"Año completo"),h("option",{key:"c",value:"acum"},"Acumulado a "+PRES_MESES_LARGO[mesHoy].toLowerCase())].concat(PRES_MESES_LARGO.map(function(m,i){return h("option",{key:i,value:String(i)},m);}))),
+      hayAlgo&&h("button",{className:"pr-btn",onClick:function(){setSim({});}},"Limpiar simulación")),
+    h("div",{className:"pr-kpis"},
+      kpi("Saldo actual · "+perTxt,presM(tot.saldo),presCOP(tot.saldo)),
+      kpi("O.C. simuladas",presM(tot.nuevo),hayAlgo?"+ "+presCOP(tot.nuevo):"escribe un valor en un CECO"),
+      kpi("Saldo simulado",presM(tot.saldoSim),eTot.t,eTot.c)),
+    h("div",{style:{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center",marginBottom:12,fontSize:12,color:"#64748b"}},
+      "Así queda el saldo:",chip(PRES_SIM_COL.ok,"Verde · más del 10 %"),chip(PRES_SIM_COL.poco,"Naranja · queda el 10 % o menos"),chip(PRES_SIM_COL.rojo,"Rojo · sin saldo o sobrepasado")),
+    h("div",{className:"pr-caja"},h("div",{className:"pr-tit"},"Presupuesto por centro de costo · "+perTxt.toLowerCase()),
+      h("div",{className:"pr-scroll"},h("table",{className:"pr-tabla"},
+        h("thead",null,h("tr",null,["Centro de costo","Presupuesto","O.C. actual","Saldo actual","Nueva O.C. (valor)","Saldo simulado","Queda",""].map(function(c,i){return h("th",{key:i},c);}))),
+        h("tbody",null,filas.map(function(f){
+          var e0=presSimEstado(f.pres,f.saldo,f.oc),e1=presSimEstado(f.pres,f.saldoSim,f.oc+f.nuevo),hay=f.nuevo>0;
+          return h("tr",{key:f.x.ceco},
+            h("td",{style:{maxWidth:300,overflow:"hidden",textOverflow:"ellipsis"},title:f.x.nombre},h("b",null,f.x.ceco)," ",h("span",{style:{color:"#64748b"}},f.x.nombre)),
+            h("td",null,presCOP(f.pres)),h("td",null,presCOP(f.oc)),
+            h("td",{style:{color:e0.c,fontWeight:700}},presCOP(f.saldo)),
+            h("td",null,h("input",{className:"pr-sel",inputMode:"numeric",placeholder:"$ 0",value:sim[f.x.ceco]||"",onChange:function(e){var n=Object.assign({},sim);n[f.x.ceco]=e.target.value;setSim(n);},style:{width:130,textAlign:"right",padding:"6px 8px"}})),
+            h("td",{style:{background:e1.bg,color:e1.c,fontWeight:800}},presCOP(f.saldoSim)),
+            h("td",{style:{color:e1.c,fontWeight:700}},f.pres>0?Math.round(f.saldoSim/f.pres*100)+" %":"—"),
+            h("td",null,chip(e1)));
+        }),
+        h("tr",{className:"tot"},h("td",null,"Total"),h("td",null,presCOP(tot.pres)),h("td",null,presCOP(tot.oc)),h("td",null,presCOP(tot.saldo)),h("td",null,hayAlgo?"+ "+presCOP(tot.nuevo):"—"),
+          h("td",{style:{background:eTot.bg,color:eTot.c}},presCOP(tot.saldoSim)),h("td",{style:{color:eTot.c}},tot.pres>0?Math.round(tot.saldoSim/tot.pres*100)+" %":"—"),h("td",null,chip(eTot)))))),
+      !filas.length&&h("div",{style:{color:"#64748b",fontSize:13,padding:"10px 0"}},"No hay presupuesto cargado para "+p.anio+" en este grupo.")),
+    h("div",{style:{fontSize:11.5,color:"#94a3b8"}},"Es solo una simulación: lo que escribas no se guarda ni cambia el presupuesto ni las compras."));
+}
 function PresTablero(p){
   var h=React.createElement,S=React.useState;
   var _g=S("mtto"),grupo=_g[0],setGrupo=_g[1];
@@ -21242,13 +21302,14 @@ function PresupuestoApp(props){
       if(c.anio!==anio)setAnio(c.anio);else recargar(true);
     }catch(e){setMsg("⚠️ "+((e&&e.message)||e));}
   }
-  var subs=[{id:"tablero",icon:"📊",label:"Tablero"},{id:"compras",icon:"🧾",label:"Compras"},{id:"ceco",icon:"🏷️",label:"Por centro de costo"},{id:"presupuesto",icon:"💰",label:"Presupuesto"}];
+  var subs=[{id:"tablero",icon:"📊",label:"Tablero"},{id:"compras",icon:"🧾",label:"Compras"},{id:"ceco",icon:"🏷️",label:"Por centro de costo"},{id:"presupuesto",icon:"💰",label:"Presupuesto"},{id:"simulaciones",icon:"🧮",label:"Simulaciones"}];
   var verCeco=function(c){setCeco(c);setSub("ceco");};
   var cuerpo=err?h("div",{className:"pr-caja",style:{color:"#a4161a"}},/relation|does not exist|schema cache/i.test(err)?"Falta crear las tablas del módulo en Supabase (archivo supabase/presupuesto.sql).":"No se pudo cargar: "+err):
     !d?h("div",{style:{padding:30,textAlign:"center",color:"#64748b"}},"Cargando…"):
     sub==="tablero"?h(PresTablero,{d:d,anio:anio,verCeco:verCeco}):
     sub==="compras"?h(PresCompras,{d:d,anio:anio,admin:admin,quien:quien,recargar:recargar,key:"c"+anio}):
     sub==="ceco"?h(PresPorCeco,{d:d,anio:anio,ceco:ceco,setCeco:setCeco}):
+    sub==="simulaciones"?h(PresSimulaciones,{d:d,anio:anio,key:"s"+anio}):
     h(PresTablaPresupuesto,{d:d,anio:anio,admin:admin,recargar:recargar,key:"p"+anio});
   var hoy=new Date().getFullYear();
   var barra=h("div",{style:{display:"flex",gap:8,alignItems:"center",justifyContent:"flex-end",flexWrap:"wrap",marginBottom:12}},
