@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261214x";
+window.APP_BUILD = "20261214y";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -21201,7 +21201,7 @@ function PresTablaPresupuesto(p){
 // ── Formulario de compra (una requisición repartida entre varios CECO) ──
 // ── Solicitudes de edición de compras: cada una se guarda como su propia clave "pres_edit_<id>" en bitacora_kv ──
 var PRES_ED="pres_edit_";
-var PRES_PASOS={1:"Paso 1 · Requisición",2:"Paso 2 · LX y O.C.",3:"Paso 3 · Caso Café, radicación y factura"};
+var PRES_PASOS={1:"Paso 1 · Requisición",2:"Paso 2 · O.C.",3:"Paso 3 · LX, Caso Café, radicación y factura"};
 async function presEdListar(){var r=await sb.from("bitacora_kv").select("key,value").like("key",PRES_ED+"%");if(r.error)throw r.error;
   return (r.data||[]).map(function(x){return x.value;}).filter(function(v){return v&&v.id;}).sort(function(a,b){return String(b.ts).localeCompare(String(a.ts));});}
 async function presEdGuardar(req){var r=await sb.from("bitacora_kv").upsert({key:PRES_ED+req.id,value:req},{onConflict:"key"});if(r.error)throw r.error;}
@@ -21251,9 +21251,9 @@ function PresCompraForm(p){
   var set=function(k){return function(e){var v=e.target.value;setF(function(o){var n=Object.assign({},o);n[k]=v;return n;});};};
   var total=lin.reduce(function(a,x){return a+presNum(x.valor);},0);
   var cecos=p.cecos;
-  // Pasos de la compra: 1) requisición (compra nueva) · 2) LX y O.C. (ya guardada, sin O.C.) · 3) Caso Café, radicación y factura (con O.C.) · completa
+  // Pasos de la compra: 1) requisición (compra nueva) · 2) O.C. (ya guardada, sin O.C.) · 3) LX, Caso Café, radicación y factura (con O.C.) · completa
   // Lo que se llenó en un paso anterior ya no se edita
-  var etapa=!base.grupo_id?1:(!base.oc?2:((base.caso_cafe&&base.fecha_radicacion&&base.factura)?4:3));   // 4 = completa: todo queda guardado y bloqueado
+  var etapa=!base.grupo_id?1:(!base.oc?2:((base.lx&&base.caso_cafe&&base.fecha_radicacion&&base.factura)?4:3));   // 4 = completa: todo queda guardado y bloqueado
   var nueva=etapa===1;
   var bloq=function(on,msg){return on?{disabled:true,title:msg,placeholder:"🔒",style:{background:"#f1f5f9",cursor:"not-allowed",opacity:.65}}:{};};
   var aut=sols.filter(function(r){return r.estado==="aprobada";})[0]||null;   // edición aprobada para esta persona (se usa una sola vez)
@@ -21315,12 +21315,12 @@ function PresCompraForm(p){
         ed1&&h("button",{className:"pr-btn",onClick:function(){setLin(function(l){return l.concat([{ceco:"",valor:""}]);});}},"＋ Otro centro de costo")),
       h("div",{style:{marginTop:14,border:"1px dashed "+(etapa===2?"#0D2F5C":"#c9d6e8"),borderRadius:14,padding:"12px 12px 10px"}},
         h("div",{style:{fontSize:12,fontWeight:800,color:"#0D2F5C",marginBottom:4}},"Paso 2 · Orden de compra"+(etapa<2?" 🔒":etapa>2?(pd===2?" ✏️":" ✅"):"")),
-        h("div",{style:{fontSize:11.5,color:"#64748b",marginBottom:8}},etapa<2?"Se desbloquea al guardar la compra.":etapa===2?"Registra el LX y la O.C. (el mes también se puede ajustar). Después de guardar no se editan.":"Ya registrado."),
-        h("div",{style:{display:"flex",gap:10,flexWrap:"wrap"}},campo("LX","lx",null,Object.assign({list:"pres-lx",placeholder:"OK"},B2)),campo("O.C.","oc",null,B2))),
+        h("div",{style:{fontSize:11.5,color:"#64748b",marginBottom:8}},etapa<2?"Se desbloquea al guardar la compra.":etapa===2?"Registra la O.C. (el mes también se puede ajustar). Después de guardar no se edita.":"Ya registrado."),
+        h("div",{style:{display:"flex",gap:10,flexWrap:"wrap"}},campo("O.C.","oc",null,B2))),
       h("div",{style:{marginTop:12,border:"1px dashed "+(etapa===3?"#0D2F5C":"#c9d6e8"),borderRadius:14,padding:"12px 12px 10px"}},
-        h("div",{style:{fontSize:12,fontWeight:800,color:"#0D2F5C",marginBottom:4}},"Paso 3 · Caso Café, radicación y factura"+(etapa<3?" 🔒":etapa>3?(pd===3?" ✏️":" ✅"):"")),
-        h("div",{style:{fontSize:11.5,color:"#64748b",marginBottom:8}},etapa<3?"Se desbloquea cuando la compra tenga O.C.":etapa===3?"Llena Caso Café, fecha de radicación y factura. Con los tres, la compra queda completa y guardada.":"Compra completa: ya no se edita."),
-        h("div",{style:{display:"flex",gap:10,flexWrap:"wrap"}},campo("Caso Café","caso_cafe",null,B3),campo("Fecha de radicación","fecha_radicacion","date",B3),campo("Factura","factura",null,B3))),
+        h("div",{style:{fontSize:12,fontWeight:800,color:"#0D2F5C",marginBottom:4}},"Paso 3 · LX, Caso Café, radicación y factura"+(etapa<3?" 🔒":etapa>3?(pd===3?" ✏️":" ✅"):"")),
+        h("div",{style:{fontSize:11.5,color:"#64748b",marginBottom:8}},etapa<3?"Se desbloquea cuando la compra tenga O.C.":etapa===3?"Llena LX, Caso Café, fecha de radicación y factura. Con los cuatro, la compra queda completa y guardada.":"Compra completa: ya no se edita."),
+        h("div",{style:{display:"flex",gap:10,flexWrap:"wrap"}},campo("LX","lx",null,Object.assign({list:"pres-lx",placeholder:"OK"},B3)),campo("Caso Café","caso_cafe",null,B3),campo("Fecha de radicación","fecha_radicacion","date",B3),campo("Factura","factura",null,B3))),
       etapa>1&&!pd&&h("div",{style:{marginTop:14,background:"#f6f8fb",borderRadius:14,padding:"10px 12px"}},
         ultP?h("div",{style:{fontSize:12.5,color:"#8a5a00"}},"⏳ Pediste editar el paso "+ultP.paso+" ("+(ultP.destino==="admin"?"al admin":"a los administradores")+"). Espera la aprobación."):
         h(React.Fragment,null,
