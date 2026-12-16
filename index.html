@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261214y";
+window.APP_BUILD = "20261214z";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -20449,8 +20449,8 @@ function IndResumen(p){
     venc:function(a,b){return (b.prev.act.viejas+b.sol.act.viejas)-(a.prev.act.viejas+a.sol.act.viejas);},
     bit:function(a,b){return (a.bit.act==null?999:a.bit.act)-(b.bit.act==null?999:b.bit.act);},nombre:function(){return 0;}};
   filas.sort(function(a,b){return ords[orden](a,b)||a.n.localeCompare(b.n,"es");});
-  var tot={prev:0,venc:0,sol:0,viejas:0,rep:0,esp:0};
-  enGrupo.forEach(function(f){tot.prev+=f.prev.act.asig;tot.venc+=f.prev.act.viejas;tot.sol+=f.sol.act.asig;tot.viejas+=f.sol.act.viejas;tot.rep+=f.bit.repAct;tot.esp+=f.bit.espAct;});
+  var tot={prev:0,venc:0,sol:0,viejas:0,rep:0,esp:0,lleg:0,cerrS:0};
+  enGrupo.forEach(function(f){tot.prev+=f.prev.act.asig;tot.venc+=f.prev.act.viejas;tot.sol+=f.sol.act.asig;tot.lleg+=f.sol.act.nuevas;tot.cerrS+=f.sol.act.cerr;tot.viejas+=f.sol.act.viejas;tot.rep+=f.bit.repAct;tot.esp+=f.bit.espAct;});
   var pctBit=tot.esp?Math.round(tot.rep/tot.esp*100):null;
   var iniciales=function(n){return String(n).split(/\s+/).filter(Boolean).slice(0,2).map(function(w){return w.charAt(0).toUpperCase();}).join("");};
   var colorAv=function(n){var c=["#5b84b1","#3f8f6b","#8a7bb8","#c9973a","#c0645c","#4a9aa8","#7a8aa0"];var v=0;for(var i=0;i<n.length;i++)v=(v*31+n.charCodeAt(i))%997;return c[v%c.length];};
@@ -20493,7 +20493,7 @@ function IndResumen(p){
     // resumen general
     h("div",{className:"rs-tiles"},
       [["🔧","Preventivos abiertos",tot.prev,tot.venc?tot.venc+" de meses anteriores":"ninguno de meses anteriores","#0D2F5C","#eef3f9"],
-       ["📨","Solicitudes sin cerrar",tot.sol,tot.viejas?tot.viejas+" con más de 30 días":"ninguna con +30 días","#7c4a1e","#f8efdc"],
+       ["📨","Solicitudes sin cerrar",tot.sol,h("div",null,h("div",null,"Semana "+semAct+": 📥 ",h("b",null,tot.lleg)," llegaron · ✅ ",h("b",null,tot.cerrS)," cerradas · ⏳ ",h("b",null,tot.sol)," sin cerrar"),h("div",null,tot.viejas?tot.viejas+" con más de 30 días":"ninguna con +30 días")),"#7c4a1e","#f8efdc"],
        ["📓","Bitácora · tiempo reportado",pctBit==null?"—":pctBit+" %","semana "+semAct+" completa ("+indRangoSemana(lunAct)+")","#2f6f53","#e6f2ec"]].map(function(k,i){
         return h("div",{key:i,className:"rs-tile",style:{background:k[5]}},h("div",{className:"rs-tile-ic"},k[0]),
           h("div",null,h("div",{className:"rs-tile-lbl",style:{color:k[4]}},k[1]),h("div",{className:"rs-tile-val",style:{color:k[4]}},k[2]),h("div",{className:"rs-tile-sub"},k[3])));})),
