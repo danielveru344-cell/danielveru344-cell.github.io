@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261214z";
+window.APP_BUILD = "20261215a";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -20493,7 +20493,7 @@ function IndResumen(p){
     // resumen general
     h("div",{className:"rs-tiles"},
       [["🔧","Preventivos abiertos",tot.prev,tot.venc?tot.venc+" de meses anteriores":"ninguno de meses anteriores","#0D2F5C","#eef3f9"],
-       ["📨","Solicitudes sin cerrar",tot.sol,h("div",null,h("div",null,"Semana "+semAct+": 📥 ",h("b",null,tot.lleg)," llegaron · ✅ ",h("b",null,tot.cerrS)," cerradas · ⏳ ",h("b",null,tot.sol)," sin cerrar"),h("div",null,tot.viejas?tot.viejas+" con más de 30 días":"ninguna con +30 días")),"#7c4a1e","#f8efdc"],
+       ["📨","Solicitudes sin cerrar",tot.sol,h("div",null,h("div",null,"Semana "+semAct+": llegaron ",h("b",null,tot.lleg)," · cerradas ",h("b",null,tot.cerrS)," · sin cerrar ",h("b",null,tot.sol)),h("div",null,tot.viejas?tot.viejas+" con más de 30 días":"ninguna con +30 días")),"#7c4a1e","#f8efdc"],
        ["📓","Bitácora · tiempo reportado",pctBit==null?"—":pctBit+" %","semana "+semAct+" completa ("+indRangoSemana(lunAct)+")","#2f6f53","#e6f2ec"]].map(function(k,i){
         return h("div",{key:i,className:"rs-tile",style:{background:k[5]}},h("div",{className:"rs-tile-ic"},k[0]),
           h("div",null,h("div",{className:"rs-tile-lbl",style:{color:k[4]}},k[1]),h("div",{className:"rs-tile-val",style:{color:k[4]}},k[2]),h("div",{className:"rs-tile-sub"},k[3])));})),
