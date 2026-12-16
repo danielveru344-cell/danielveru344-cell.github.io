@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261215c";
+window.APP_BUILD = "20261215d";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -20863,22 +20863,41 @@ function presLeerExcel(buf){
   var wb=XLSX.read(buf,{type:"array",cellDates:true});
   var hojas={};wb.SheetNames.forEach(function(n){hojas[n]=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:null,raw:true});});
   var norm=function(s){return String(s||"").toUpperCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/\s+/g," ").trim();};
-  var hp=wb.SheetNames.filter(function(n){return /^PRESUPUESTO \d{4}$/.test(norm(n));})[0];
-  if(!hp)throw new Error("No se encontró la hoja \"Presupuesto AAAA\" (por ejemplo \"Presupuesto 2026\").");
-  var anio=parseInt(norm(hp).slice(-4),10);
+  var MES3=["ENE","FEB","MAR","ABR","MAY","JUN","JUL","AGO","SEP","OCT","NOV","DIC"];
+  var colMes=function(r,i){return r.findIndex(function(c){return c===MES3[i]||c===norm(PRES_MESES_LARGO[i])||(i===8&&c==="SET");});};
+  var cabDe=function(f){for(var i=0;i<Math.min(f.length,10);i++){var r=(f[i]||[]).map(norm);if(r.length&&colMes(r,0)>=0&&colMes(r,11)>=0)return {fila:i,r:r};}return null;};
+  var hp=wb.SheetNames.filter(function(n){return /^PRESUPUESTO \d{4}$/.test(norm(n));})[0],anio=null;
+  if(hp)anio=parseInt(norm(hp).slice(-4),10);
+  else wb.SheetNames.forEach(function(n){   // Excel tipo "resumen por CECO": encabezados ENE … DIC y el año en el título
+    if(hp)return;var f=hojas[n],cb=cabDe(f);if(!cb)return;
+    var txt=norm(n+" "+f.slice(0,cb.fila+1).map(function(rr){return (rr||[]).join(" ");}).join(" "));
+    var my=txt.match(/(?:^|[^0-9])(20\d{2})(?:[^0-9]|$)/);
+    if(my&&/PRESUPUESTO/.test(txt)){hp=n;anio=parseInt(my[1],10);}
+  });
+  if(!hp)throw new Error("No se encontró la hoja del presupuesto: ponle \"Presupuesto AAAA\" a la hoja (por ejemplo \"Presupuesto 2027\"), o que su título diga el año y tenga las columnas ENE … DIC.");
+  var cb=cabDe(hojas[hp]),cm=[3,4,5,6,7,8,9,10,11,12,13,14],cCeco=0,cNom=1,cCta=2;   // formato clásico: CECO, nombre, cuenta y luego enero…diciembre
+  if(cb){
+    cm=[];for(var q=0;q<12;q++)cm.push(colMes(cb.r,q));
+    var ixc=cb.r.findIndex(function(c){return c.indexOf("CECO")===0;}),ixn=cb.r.findIndex(function(c){return c.indexOf("CENTRO")===0;}),ixa=cb.r.findIndex(function(c){return c.indexOf("CUENTA")===0;});
+    cCeco=ixc>=0?ixc:0;cNom=ixn>=0?ixn:1;cCta=ixa;   // sin columna CUENTA: queda vacía
+  }
   var filas=hojas[hp],pres=[],inicial=null,orden=0;
   filas.forEach(function(r){
     if(!r)return;
-    var a=r[0],b=norm(r[1]||r[0]);
+    var a=r[cCeco],b=norm(r[cNom]||r[cCeco]);
     if(a!=null&&/^\d{3,}$/.test(String(a).trim())){
-      var val={};for(var i=0;i<12;i++)val[i+1]=Math.round(presNum(r[3+i])*100)/100;
-      var nombre=String(r[1]||"").trim();
-      pres.push({anio:anio,ceco:String(a).trim(),nombre:nombre,cuenta:presTxt(r[2]),grupo:/CALIDAD|LIBERACION/.test(norm(nombre))?"calidad":"mtto",orden:++orden,valores:val});
+      var val={};for(var i=0;i<12;i++)val[i+1]=Math.round(presNum(r[cm[i]])*100)/100;
+      var nombre=String(r[cNom]||"").trim();
+      pres.push({anio:anio,ceco:String(a).trim(),nombre:nombre,cuenta:cCta>=0?presTxt(r[cCta]):"",grupo:/CALIDAD|LIBERACION/.test(norm(nombre))?"calidad":"mtto",orden:++orden,valores:val});
     }else if(/PRESUPUESTO INICIAL/.test(b)){
-      var vi={};for(var j=0;j<12;j++)vi[j+1]=Math.round(presNum(r[3+j])*100)/100;inicial={anio:anio,ceco:"INICIAL",nombre:"Presupuesto inicial",cuenta:"",grupo:"inicial",orden:999,valores:vi};
+      var vi={};for(var j=0;j<12;j++)vi[j+1]=Math.round(presNum(r[cm[j]])*100)/100;inicial={anio:anio,ceco:"INICIAL",nombre:"Presupuesto inicial",cuenta:"",grupo:"inicial",orden:999,valores:vi};
     }
   });
   if(!pres.length)throw new Error("La hoja "+hp+" no trae centros de costo.");
+  var vistos={},dup=[],unicos=[];   // un mismo CECO repetido en el Excel: se suman sus valores y se avisa
+  pres.forEach(function(x){var pv=vistos[x.ceco];if(!pv){vistos[x.ceco]=x;unicos.push(x);return;}for(var mm=1;mm<=12;mm++)pv.valores[mm]=Math.round((pv.valores[mm]+x.valores[mm])*100)/100;if(dup.indexOf(x.ceco)<0)dup.push(x.ceco);});
+  pres=unicos;
+  var avisos=dup.map(function(c){return "El CECO "+c+" ("+vistos[c].nombre+") venía repetido en el Excel: se sumaron sus valores.";});
   if(inicial)pres.push(inicial);
   var compras=[];
   PRES_MESES_LARGO.forEach(function(nm,mi){
@@ -20898,7 +20917,7 @@ function presLeerExcel(buf){
         fecha_soporte:ix.so>=0?(r[ix.so] instanceof Date?presISO(r[ix.so]):presTxt(r[ix.so]))||null:null,factura:presTxt(r[ix.fa])||null,solicitante:presTxt(r[ix.sl])||null,creado_por:"Carga Excel"});
     });
   });
-  return {anio:anio,pres:pres,compras:compras};
+  return {anio:anio,pres:pres,compras:compras,avisos:avisos};
 }
 async function presGuardarCarga(c,avance){
   var r1=await sb.from("pres_compras").delete().eq("anio",c.anio);if(r1.error)throw r1.error;
@@ -21411,7 +21430,7 @@ function PresupuestoApp(props){
       var c=presLeerExcel(await file.arrayBuffer());
       var totalC=c.compras.reduce(function(a,x){return a+x.valor;},0);
       setMsg("");
-      if(!confirm("Excel de "+c.anio+": "+c.pres.filter(function(x){return x.grupo!=="inicial";}).length+" centros de costo y "+c.compras.length+" líneas de compra ("+presM(totalC)+").\n\nSe reemplaza TODO lo que haya de "+c.anio+" en la app (presupuesto y compras). ¿Continuar?"))return;
+      if(!confirm("Excel de "+c.anio+": "+c.pres.filter(function(x){return x.grupo!=="inicial";}).length+" centros de costo (presupuesto total "+presM(c.pres.filter(function(x){return x.grupo!=="inicial";}).reduce(function(a,x){return a+Object.keys(x.valores).reduce(function(b,k){return b+x.valores[k];},0);},0))+") y "+c.compras.length+" líneas de compra ("+presM(totalC)+")."+(c.avisos&&c.avisos.length?"\n\n⚠️ "+c.avisos.join("\n⚠️ "):"")+"\n\nSe reemplaza TODO lo que haya de "+c.anio+" en la app (presupuesto y compras). ¿Continuar?"))return;
       await presGuardarCarga(c,function(a,b){setMsg("Guardando compras… "+a+" de "+b);});
       setMsg("✓ Listo: se cargó el presupuesto "+c.anio+" con "+c.compras.length+" líneas de compra.");
       if(c.anio!==anio)setAnio(c.anio);else recargar(true);
