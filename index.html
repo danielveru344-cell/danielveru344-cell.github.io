@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261215b";
+window.APP_BUILD = "20261215c";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -19142,7 +19142,7 @@ var MTTO_PESTANAS=[
     ["agua","💧","Agua purificada","Sistemas de agua purificada · F-MAN-003 / F-MAN-023","#e0f1f5"],["volumetrico","🧪","Volumétrico","Material volumétrico · F-MT-016","#e7f2e3"],
     ["calinterna","🧭","Cal. internas","Calibraciones internas · F-MT-013","#eee8f6"],["calexterna","🔬","Cal. externas","Calibraciones externas · F-MT-014","#f5ebe0"]]},
   {g:"Seguimiento",items:[["registro","🗂️","Registro","Registro de órdenes e inspecciones","#fbf1d6"],
-    ["cumplimiento1","📊","Cumplimiento 1","Cumplimiento por técnico","#e5e9f6"],["admin","⚙️","Admin","Administración","#eceff3",true]]}];
+    ["cumplimiento1","📊","Cumplimiento","Cumplimiento por técnico","#e5e9f6"],["admin","⚙️","Admin","Administración","#eceff3",true]]}];
 function MttoPestanas(p){
   var h=React.createElement;
   return h("div",{className:"mtto-tabs2"},MTTO_PESTANAS.map(function(gr,gi){
@@ -22015,7 +22015,7 @@ function InformesGuardadosModal(props){
             h("div",{style:{fontSize:24}},"📊"),
             h("div",{style:{flex:1,minWidth:0}},
               h("div",{style:{fontWeight:800,fontSize:13.5,color:"var(--navy)"}},"Corte del "+mtoFecha(inf.fecha)),
-              h("div",{style:{fontSize:11.5,color:"var(--gray)",fontWeight:600,marginTop:2,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}},inf.nombre+" · "+Math.round((inf.tamano||0)/1024)+" KB"+(inf.origen==="cumplimiento1"?" · desde Cumplimiento1":""))),
+              h("div",{style:{fontSize:11.5,color:"var(--gray)",fontWeight:600,marginTop:2,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}},inf.nombre+" · "+Math.round((inf.tamano||0)/1024)+" KB"+(inf.origen==="cumplimiento1"?" · desde Cumplimiento":""))),
             h("button",{type:"button",className:"mto-btn prim",disabled:descargando===inf.id,onClick:function(){descargar(inf);}},descargando===inf.id?"…":"⬇ Descargar"));
         }),
         h("button",{type:"button",className:"ios-btn ios-btn-gray",onClick:props.onClose},"Cerrar"))));
