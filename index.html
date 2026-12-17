@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261216c";
+window.APP_BUILD = "20261216d";
 // Ventanas emergentes (crear compra, solicitud, etc.): un clic fuera de la ventana —o soltar el mouse afuera después de seleccionar texto
 // adentro— ya no las cierra si tienen campos para escribir. Se cierran con la ✕ o con los botones de la propia ventana.
 (function(){
@@ -21957,10 +21957,10 @@ function PresPorCeco(p){
       h("div",{className:"pr-kpi"},h("div",{className:"pr-kpi-l"},"Saldo"),h("div",{className:"pr-kpi-v",style:{color:sum(x.pres)-sum(x.oc)>=0?"#2f6f53":"#b03a2e"}},presM(sum(x.pres)-sum(x.oc)))),
       h("div",{className:"pr-kpi"},h("div",{className:"pr-kpi-l"},"Facturado (radicado)"),h("div",{className:"pr-kpi-v"},presM(sum(x.fac))))),
     h("div",{className:"pr-caja"},h("div",{className:"pr-tit"},"Mes a mes"),h(PresScroll,{id:"ceco-mes"},h("table",{className:"pr-tabla"},
-      h("thead",null,h("tr",null,["Mes","Presupuesto","O.C.","Saldo del mes","Saldo acumulado","Facturado"].map(function(c,i){return h("th",{key:i},c);}))),
-      h("tbody",null,PRES_MESES_LARGO.map(function(m,i){var acum=sum(x.pres.slice(0,i+1))-sum(x.oc.slice(0,i+1));
-        return h("tr",{key:i},h("td",null,m),h("td",null,presCOP(x.pres[i])),h("td",null,presCOP(x.oc[i])),h("td",{style:{color:x.pres[i]-x.oc[i]>=0?"#2f6f53":"#b03a2e"}},presCOP(x.pres[i]-x.oc[i])),h("td",{style:{color:acum>=0?"#2f6f53":"#b03a2e",fontWeight:700}},presCOP(acum)),h("td",null,presCOP(x.fac[i])));}),
-        h("tr",{className:"tot"},h("td",null,"Total"),h("td",null,presCOP(sum(x.pres))),h("td",null,presCOP(sum(x.oc))),h("td",null,presCOP(sum(x.pres)-sum(x.oc))),h("td",null),h("td",null,presCOP(sum(x.fac)))))))),
+      h("thead",null,h("tr",null,["Mes","Presupuesto","O.C.","Saldo del mes","Facturado"].map(function(c,i){return h("th",{key:i},c);}))),
+      h("tbody",null,PRES_MESES_LARGO.map(function(m,i){
+        return h("tr",{key:i},h("td",null,m),h("td",null,presCOP(x.pres[i])),h("td",null,presCOP(x.oc[i])),h("td",{style:{color:x.pres[i]-x.oc[i]>=0?"#2f6f53":"#b03a2e"}},presCOP(x.pres[i]-x.oc[i])),h("td",null,presCOP(x.fac[i])));}),
+        h("tr",{className:"tot"},h("td",null,"Total"),h("td",null,presCOP(sum(x.pres))),h("td",null,presCOP(sum(x.oc))),h("td",null,presCOP(sum(x.pres)-sum(x.oc))),h("td",null,presCOP(sum(x.fac)))))))),
     h("div",{className:"pr-caja"},h("div",{className:"pr-tit"},"Compras de este centro de costo ("+lineas.length+")"),h(PresScroll,{id:"ceco-compras"},h("table",{className:"pr-tabla"},
       h("thead",null,h("tr",null,["Proveedor / descripción","Mes","Req.","O.C.","Valor","Factura","Radicación"].map(function(c,i){return h("th",{key:i},c);}))),
       h("tbody",null,lineas.map(function(l){return h("tr",{key:l.id},h("td",{style:{maxWidth:280,overflow:"hidden",textOverflow:"ellipsis"}},l.proveedor||"—"),h("td",null,PRES_MESES[l.mes-1]),h("td",null,l.requi||"—"),h("td",null,l.oc||"—"),h("td",null,presCOP(presNum(l.valor))),h("td",null,l.factura||"—"),h("td",null,presFecha(l.fecha_radicacion)));}))))));
