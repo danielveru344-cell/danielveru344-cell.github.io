@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261215t";
+window.APP_BUILD = "20261215u";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -21647,8 +21647,8 @@ function PresCompraForm(p){
       h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}},h("div",{className:"pr-tit",style:{margin:0}},(base.grupo_id?"Compra":"Nueva compra")+(pd?" · edición autorizada del paso "+pd:etapa===4?" · completa ✅":" · paso "+etapa+" de 3")),
         h("button",{onClick:p.cerrar,style:{border:"none",background:"#f1f5f9",width:32,height:32,borderRadius:16,cursor:"pointer",fontSize:14,color:"#5b6b82"}},"✕")),
       h("div",{style:{display:"flex",gap:10,flexWrap:"wrap"}},
-        h("label",{style:{display:"block",flex:"1 1 140px"}},h("span",{className:"pr-lbl"},"Mes de la O.C."),h("select",Object.assign({className:"pr-inp",value:f.mes,onChange:set("mes")},(etapa!==2&&pd!==2)?{disabled:true,title:etapa===1?"Sigue la fecha de la compra; se puede ajustar en el paso 2 al generar la O.C.":"Ya definido en el paso 2",style:{background:"#f1f5f9",cursor:"not-allowed",opacity:.8}}:{}),PRES_MESES_LARGO.map(function(m,i){return h("option",{key:i,value:i+1},m);}))),
-        campo("N° Requisición","requi",null,B1),campo("Fecha","fecha","date",Object.assign({onChange:function(e){var v=e.target.value;setF(function(o){var n=Object.assign({},o,{fecha:v});if(nueva&&v&&+v.slice(0,4)===p.anio)n.mes=+v.slice(5,7);return n;});}},B1))),
+        h("label",{style:{display:"block",flex:"1 1 140px"}},h("span",{className:"pr-lbl"},"Mes de la O.C."),h("select",Object.assign({className:"pr-inp",value:f.mes,onChange:function(e){var v=e.target.value;setF(function(o){return Object.assign({},o,{mes:v,mesManual:true});});}},(etapa>=4&&pd!==2)?{disabled:true,title:"Compra completa: para cambiar el mes pide la edición",style:{background:"#f1f5f9",cursor:"not-allowed",opacity:.8}}:{title:"Puedes elegir el mes libremente"}),PRES_MESES_LARGO.map(function(m,i){return h("option",{key:i,value:i+1},m);}))),
+        campo("N° Requisición","requi",null,B1),campo("Fecha","fecha","date",Object.assign({onChange:function(e){var v=e.target.value;setF(function(o){var n=Object.assign({},o,{fecha:v});if(nueva&&!o.mesManual&&v&&+v.slice(0,4)===p.anio)n.mes=+v.slice(5,7);return n;});}},B1))),
       h("div",{style:{display:"flex",gap:10,flexWrap:"wrap",marginTop:10}},campo("Proveedor / descripción","proveedor",null,B1),campo("Cotización / remisión","cotizacion",null,B1)),
       h("div",{style:{display:"flex",gap:10,flexWrap:"wrap",marginTop:10}},campo("Solicitante","solicitante",null,Object.assign({list:"pres-sol"},B1))),
       h("datalist",{id:"pres-lx"},["OK","N/A","Pendiente"].map(function(x){return h("option",{key:x,value:x});})),
