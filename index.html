@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261215z";
+window.APP_BUILD = "20261216a";
 // Ventanas emergentes (crear compra, solicitud, etc.): un clic fuera de la ventana —o soltar el mouse afuera después de seleccionar texto
 // adentro— ya no las cierra si tienen campos para escribir. Se cierran con la ✕ o con los botones de la propia ventana.
 (function(){
@@ -1277,6 +1277,24 @@ window.APP_BUILD = "20261215z";
   }
   function bloquear(e){if(esFondoConCampos(e.target)){e.stopPropagation();if(e.type==="click")e.preventDefault();}}
   ["click","mousedown","mouseup","pointerdown","pointerup","touchstart","touchend"].forEach(function(t){document.addEventListener(t,bloquear,true);});
+  // Si en la ventana ya se escribió algo, al cerrarla (✕, Cancelar o Esc) se pide confirmación para no perderlo
+  var sucias=(typeof WeakSet!=="undefined")?new WeakSet():null;
+  function fondoDe(el){for(var n=el;n&&n!==document.body&&n.nodeType===1;n=n.parentNode){if(esFondoConCampos(n))return n;}return null;}
+  function marcar(e){if(!sucias)return;var t=e.target;if(!t||!t.matches||!t.matches("input,textarea,select"))return;var f=fondoDe(t);if(f)sucias.add(f);}
+  document.addEventListener("input",marcar,true);document.addEventListener("change",marcar,true);
+  function confirmar(e,f){
+    if(!f||!sucias||!sucias.has(f))return;
+    if(!confirm("Hay datos escritos en esta ventana.\n\n¿Cerrar sin guardar? Se perderá lo que escribiste.")){e.stopPropagation();e.preventDefault();}
+    else sucias.delete(f);
+  }
+  document.addEventListener("click",function(e){
+    var b=e.target&&e.target.closest?e.target.closest("button"):null;if(!b)return;
+    var tx=(b.textContent||"").trim();
+    if(!/^(✕|✖|×|X|Cerrar|Cancelar)$/i.test(tx))return;
+    if(b.parentNode&&b.parentNode.querySelector&&b.parentNode.querySelector("input,select,textarea"))return;   // la ✕ de una fila (quitar un renglón) no cierra la ventana
+    confirmar(e,fondoDe(b));
+  },true);
+  document.addEventListener("keydown",function(e){if(e.key!=="Escape")return;confirmar(e,fondoDe(document.activeElement));},true);
 })();
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
