@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261215s";
+window.APP_BUILD = "20261215t";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -22100,7 +22100,7 @@ function UsuariosAccesosPanel(p){
       h("td",{style:{whiteSpace:"nowrap",color:u.cargo?"var(--navy)":"#9aa6b8",fontWeight:600}},u.cargo||"Sin cargo"),
       ACC_MODULOS.map(function(m){return h("td",{key:m.id},chip(u,m.id));}),
       h("td",{style:{textAlign:"center",fontWeight:800,color:accEsAsignable(u,false)?"#1D7A3E":"#c3cbd8"}},accEsAsignable(u,false)?"✓":"—"),
-      h("td",{style:{whiteSpace:"nowrap"}},raiz?h("span",{style:{fontSize:11,color:"#C45200",fontWeight:700}},"🔒 Protegido"):h("div",{style:{display:"flex",gap:6,justifyContent:"flex-end"}},
+      h("td",{style:{whiteSpace:"nowrap"}},(raiz&&!(me&&me.username==="admin"))?h("span",{style:{fontSize:11,color:"#C45200",fontWeight:700}},"🔒 Protegido"):h("div",{style:{display:"flex",gap:6,justifyContent:"flex-end"}},
         h("button",{type:"button",className:"mto-btn",onClick:function(){setModal({usuario:u});}},"Editar"),
         !yo&&h("button",{type:"button",className:"mto-icono-btn",title:u.activo===false?"Activar":"Desactivar","aria-label":u.activo===false?"Activar":"Desactivar",onClick:function(){alternarActivo(u);}},u.activo===false?"✅":"🚫"),
         !yo&&h("button",{type:"button",className:"mto-icono-btn",title:"Eliminar","aria-label":"Eliminar",style:{background:"#FDECEE"},onClick:function(){setAEliminar(u);}},"🗑"))));
