@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261215q";
+window.APP_BUILD = "20261215r";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -21171,7 +21171,7 @@ function PresScroll(p){
   var _mv=S(0),mkVer=_mv[0],setMkVer=_mv[1];
   var _vs=S(null),vis=_vs[0],setVis=_vs[1];
   var anio=PRES_ANIO_ACT;
-  var E=React.useRef({});E.current={q:q,color:color,modo:modo,orden:orden,filtros:filtros,tid:tid,anio:anio,kc:kc};
+  var E=React.useRef({});E.current={q:q,color:color,modo:modo,orden:orden,filtros:filtros,tid:tid,anio:anio,kc:kc,sinMarcas:p.marcar===false};
   React.useEffect(function(){
     var el=main.current,tp=top.current;if(!el||!tp)return;
     var src=null,down=false,sx=0,sl=0;
@@ -21218,7 +21218,7 @@ function PresScroll(p){
             fc.forEach(function(k){if(show&&(cs[+k]||"").indexOf(presNorm(St.filtros[k]))<0)show=false;});}
           r.style.display=show?"":"none";if(show)n++;
         });
-        var M=PRES_MARCAS[St.anio]||{},hex=PRES_COLORES.map(function(c){return c[1];});
+        var M=St.sinMarcas?{}:(PRES_MARCAS[St.anio]||{}),hex=PRES_COLORES.map(function(c){return c[1];});
         datos.forEach(function(r){
           var rk=St.kc.map(function(i){return presValorCelda(r.cells[i]);}).join("¦"),m=M[St.tid+"|"+rk],x;
           for(x=0;x<5;x++)r.classList.remove("pr-f-"+x);
@@ -21284,7 +21284,7 @@ function PresScroll(p){
   var hayFiltro=Object.keys(filtros).some(function(k){return filtros[k];});
   var barra=tid&&h("div",{className:"pr-tb"},
     h("input",{className:"pr-inp pr-tb-q",placeholder:"Buscar en la tabla…",value:q,onChange:function(e){setQ(e.target.value);}}),
-    PRES_MARCAR&&h(React.Fragment,null,h("span",{className:"pr-tb-l"},"Resaltar"),
+    (PRES_MARCAR&&p.marcar!==false)&&h(React.Fragment,null,h("span",{className:"pr-tb-l"},"Resaltar"),
     PRES_COLORES.map(function(c){return h("button",{key:c[0],type:"button",className:"pr-tb-c"+(color===c[1]?" on":""),style:{background:c[1]},title:"Resaltar en "+c[0],onClick:function(){setColor(color===c[1]?null:c[1]);}});}),
     h("button",{type:"button",className:"pr-tb-b"+(color==="__x"?" on":""),title:"Quitar resaltado",onClick:function(){setColor(color==="__x"?null:"__x");}},"Borrar"),
     h("button",{type:"button",className:"pr-tb-b"+(modo==="fila"?" on":""),onClick:function(){setModo("fila");}},"Fila"),
@@ -21413,7 +21413,7 @@ function PresTablero(p){
             h("div",{style:{width:"38%",maxWidth:16,height:Math.max(2,b/maxMes*100)+"%",background:b>a?"#b03a2e":"#0D2F5C",borderRadius:"4px 4px 0 0"}})));})),
       h("div",{style:{display:"flex",gap:6,minWidth:560,marginTop:5}},PRES_MESES.map(function(m,i){return h("div",{key:i,style:{flex:1,textAlign:"center",fontSize:11,fontWeight:700,color:"#94a3b8"}},m);})))),
     h("div",{className:"pr-caja"},h("div",{className:"pr-tit"},"Por centro de costo · "+perTxt.toLowerCase()),
-      h(PresScroll,{id:"tablero"},h("table",{className:"pr-tabla"},
+      h(PresScroll,{id:"tablero",marcar:false},h("table",{className:"pr-tabla"},
         h("thead",null,h("tr",null,["Centro de costo","Presupuesto","O.C.","% usado","","Saldo","Facturado"].map(function(c,i){return h("th",{key:i},c);}))),
         h("tbody",null,lista.map(function(x){
           var a=meses.reduce(function(s,m){return s+x.pres[m];},0),b=meses.reduce(function(s,m){return s+x.oc[m];},0),f=meses.reduce(function(s,m){return s+x.fac[m];},0),q=presPct(b,a);
