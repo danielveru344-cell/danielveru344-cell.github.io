@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261215w";
+window.APP_BUILD = "20261215x";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -21194,7 +21194,8 @@ function PresScroll(p){
     if(!tid)return;var vivo=true;
     function cargar(){presMkCargar(anio).then(function(){if(vivo)setMkVer(function(v){return v+1;});},function(){});}
     cargar();var iv=setInterval(cargar,60000);
-    return function(){vivo=false;clearInterval(iv);};
+    function ev(){if(vivo)setMkVer(function(v){return v+1;});}window.addEventListener("pres-mk",ev);
+    return function(){vivo=false;clearInterval(iv);window.removeEventListener("pres-mk",ev);};
   },[tid,anio]);
   // Aplica orden, filtros, búsqueda, resaltados y notas sobre las filas ya dibujadas (y otra vez cada vez que cambian)
   React.useEffect(function(){
@@ -21449,6 +21450,7 @@ function PresTablaPresupuesto(p){
   var h=React.createElement,S=React.useState;
   var filas=(p.d.pres||[]).slice().sort(function(a,b){return (a.orden||0)-(b.orden||0);});
   var _b=S({}),bor=_b[0],setBor=_b[1];   // borrador: "ceco|mes" → valor
+  var BASE=React.useRef({});   // valor de cada casilla cuando se empezó a editar (para detectar si otra persona la cambió)
   var _o=S(false),ocup=_o[0],setOcup=_o[1];
   var _g=S(null),menuG=_g[0],setMenuG=_g[1];   // lista desplegable del grupo (M / C)
   var _t=S({}),txt=_t[0],setTxt=_t[1];   // lo que se está escribiendo en cada casilla (mientras se escribe no se le dan puntos)
@@ -21461,10 +21463,25 @@ function PresTablaPresupuesto(p){
     setOcup(true);
     try{
       var porCeco={};Object.keys(bor).forEach(function(k){var c=k.split("|");(porCeco[c[0]]=porCeco[c[0]]||{})[c[1]]=bor[k];});
+      // 1) Leer lo más reciente de la base y revisar que nadie haya cambiado esas mismas casillas
+      var frescos={},conf=[];
       for(var ceco in porCeco){var f=filas.filter(function(x){return x.ceco===ceco;})[0];if(!f)continue;
-        var v=Object.assign({},f.valores||{},porCeco[ceco]);
-        var r=await sb.from("pres_presupuesto").update({valores:v}).eq("id",f.id);if(r.error)throw r.error;}
-      setBor({});CAMBIOS_SIN_GUARDAR=null;p.recargar();
+        var fr=await sb.from("pres_presupuesto").select("id,valores").eq("id",f.id).maybeSingle();if(fr.error)throw fr.error;
+        if(!fr.data){conf.push(ceco+": ese centro de costo ya no existe");continue;}
+        frescos[ceco]=fr.data;
+        Object.keys(porCeco[ceco]).forEach(function(m){
+          var k=ceco+"|"+m,ahora=Math.round(presNum((fr.data.valores||{})[m])),antes=Math.round(BASE.current[k]!==undefined?BASE.current[k]:presNum((f.valores||{})[m]));
+          if(ahora!==antes)conf.push(ceco+" · "+PRES_MESES[m-1]+": otra persona lo dejó en "+ahora.toLocaleString("es-CO"));
+        });}
+      if(conf.length){alert("No se guardó nada porque otra persona cambió estas casillas mientras editabas:\n\n"+conf.join("\n")+"\n\nSe cargan los valores más recientes; tus cambios siguen marcados en amarillo para que decidas.");p.recargar();setOcup(false);return;}
+      // 2) Escribir mezclando solo las casillas cambiadas sobre lo más reciente (así no se pisa lo de otros meses) y verificar
+      for(var c2 in porCeco){if(!frescos[c2])continue;
+        var v=Object.assign({},frescos[c2].valores||{},porCeco[c2]);
+        var r=await sb.from("pres_presupuesto").update({valores:v}).eq("id",frescos[c2].id).select("valores");if(r.error)throw r.error;
+        var got=r.data&&r.data[0]&&r.data[0].valores;
+        if(!got)throw new Error("La base de datos no confirmó el guardado de "+c2+".");
+        Object.keys(porCeco[c2]).forEach(function(m){if(Math.round(presNum(got[m]))!==Math.round(porCeco[c2][m]))throw new Error("La verificación de "+c2+" no coincide. Vuelve a intentar.");});}
+      setBor({});BASE.current={};CAMBIOS_SIN_GUARDAR=null;p.recargar();
     }catch(e){alert("No se pudo guardar: "+((e&&e.message)||e));}
     setOcup(false);
   }
@@ -21488,7 +21505,7 @@ function PresTablaPresupuesto(p){
     return h("input",{key:m,className:"pr-celda"+(bor[k]!==undefined?" cambio":""),inputMode:"numeric",value:txt[k]!==undefined?txt[k]:Math.round(v).toLocaleString("es-CO"),disabled:!p.admin||ocup,
       onFocus:function(e){e.target.select();},
       onBlur:function(){setTxt(function(o){var c=Object.assign({},o);delete c[k];return c;});},
-      onChange:function(e){var raw=e.target.value,n=presNumPesos(raw);setTxt(function(o){var c=Object.assign({},o);c[k]=raw;return c;});setBor(function(b){var o=Object.assign({},b);if(Math.round(n)===Math.round(presNum((f.valores||{})[m])))delete o[k];else o[k]=n;return o;});}});};
+      onChange:function(e){var raw=e.target.value,n=presNumPesos(raw);if(BASE.current[k]===undefined)BASE.current[k]=presNum((f.valores||{})[m]);setTxt(function(o){var c=Object.assign({},o);c[k]=raw;return c;});setBor(function(b){var o=Object.assign({},b);if(Math.round(n)===Math.round(presNum((f.valores||{})[m])))delete o[k];else o[k]=n;return o;});}});};
   var normales=filas.filter(function(f){return f.grupo!=="inicial";}),inicial=filas.filter(function(f){return f.grupo==="inicial";})[0];
   var totalMes=function(lista,m){return lista.reduce(function(a,f){return a+val(f,m);},0);};
   var filaTot=function(lbl,lista){var v=PRES_MESES.map(function(x,i){return totalMes(lista,i+1);});return h("tr",{className:"tot",key:lbl},h("td",null,lbl),h("td",null),v.map(function(n,i){return h("td",{key:i},presN(n));}),h("td",{className:"pr-tt"},presN(v.reduce(function(a,b){return a+b;},0))));};
@@ -21497,7 +21514,7 @@ function PresTablaPresupuesto(p){
     h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap",marginBottom:10}},
       h("div",{className:"pr-tit",style:{margin:0}},"Presupuesto "+p.anio+" por centro de costo"),
       h("div",{style:{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}},zoomCtl,p.admin&&h("button",{className:"pr-btn",onClick:agregar},"＋ Centro de costo"),
-        cambios>0&&h("button",{className:"pr-btn",onClick:function(){setBor({});}},"Descartar"),
+        cambios>0&&h("button",{className:"pr-btn",onClick:function(){setBor({});BASE.current={};}},"Descartar"),
         p.admin&&h("button",{className:"pr-btn prim",disabled:!cambios||ocup,onClick:guardar},ocup?"Guardando…":"💾 Guardar"+(cambios?" ("+cambios+")":"")))),
     !normales.length?h("div",{style:{color:"#64748b",fontSize:13}},"Aún no hay presupuesto para "+p.anio+". Cárgalo desde el Excel con el botón de arriba."):
     h(PresScroll,{id:"presupuesto"},h("table",{className:"pr-tabla pr-fit",style:{fontSize:(10.5*zoom).toFixed(2)+"px",minWidth:Math.round(980*Math.max(1,zoom))+"px"}},
@@ -21631,7 +21648,8 @@ function PresCecoPick(p){
 }
 function PresCompraForm(p){
   var h=React.createElement,S=React.useState;
-  var base=p.lineas&&p.lineas[0]||{};
+  var _sn=S(function(){try{return JSON.parse(JSON.stringify(p.lineas||[]));}catch(e){return (p.lineas||[]).slice();}}),snap=_sn[0];   // cómo estaba la compra al abrirla (para detectar si otra persona la cambió)
+  var base=snap&&snap[0]||{};
   var _f=S({mes:base.mes||((new Date().getFullYear()===p.anio)?new Date().getMonth()+1:1),requi:base.requi||"",fecha:base.fecha||presISO(new Date()),proveedor:base.proveedor||"",cotizacion:base.cotizacion||"",
     oc:base.oc||"",caso_cafe:base.caso_cafe||"",lx:base.lx||"",solicitante:base.solicitante||"",fecha_radicacion:base.fecha_radicacion||"",fecha_soporte:base.fecha_soporte||"",factura:base.factura||""}),f=_f[0],setF=_f[1];
   var _l=S((p.lineas&&p.lineas.length?p.lineas:[{ceco:"",valor:""}]).map(function(x){return {ceco:x.ceco||"",valor:x.valor?Math.round(presNum(x.valor)).toLocaleString("es-CO"):""};})),lin=_l[0],setLin=_l[1];
@@ -21677,8 +21695,30 @@ function PresCompraForm(p){
       var filas=buenas.map(function(x){return {anio:p.anio,mes:+f.mes,grupo_id:gid,requi:f.requi.trim()||null,fecha:f.fecha||null,proveedor:f.proveedor.trim(),cotizacion:f.cotizacion.trim()||null,
         ceco:String(x.ceco).trim(),valor:presNum(x.valor),lx:f.lx.trim()||null,oc:f.oc.trim()||null,caso_cafe:f.caso_cafe.trim()||null,fecha_radicacion:f.fecha_radicacion||null,
         fecha_soporte:f.fecha_soporte.trim()||null,factura:f.factura.trim()||null,solicitante:f.solicitante.trim()||null,creado_por:p.quien};});
-      if(base.grupo_id){var d=await sb.from("pres_compras").delete().eq("grupo_id",base.grupo_id).eq("anio",p.anio);if(d.error)throw d.error;}
-      var r=await sb.from("pres_compras").insert(filas);if(r.error)throw r.error;
+      // 1) Si la compra ya existía, verificar que nadie la haya cambiado desde que se abrió
+      var K=function(x){return [x.id,x.mes,x.requi,x.fecha,x.proveedor,x.cotizacion,x.ceco,Math.round(presNum(x.valor)),x.lx,x.oc,x.caso_cafe,x.fecha_radicacion,x.fecha_soporte,x.factura,x.solicitante].map(function(v){return v==null?"":String(v);}).join("¦");};
+      var viejos=[];
+      if(base.grupo_id){
+        var ch=await sb.from("pres_compras").select("*").eq("grupo_id",base.grupo_id).eq("anio",p.anio);if(ch.error)throw ch.error;
+        viejos=ch.data||[];
+        if(viejos.map(K).sort().join("||")!==snap.map(K).sort().join("||")){
+          alert("Otra persona modificó esta compra mientras la tenías abierta.\n\nNo se guardó nada para no pisar su trabajo. Se va a mostrar lo más reciente; vuelve a hacer tu cambio.");
+          p.listo();return;
+        }
+      }
+      // 2) Primero se insertan las líneas nuevas; solo si todo salió bien se borran las anteriores (así nunca se pierde la compra)
+      var r=await sb.from("pres_compras").insert(filas).select("id");if(r.error)throw r.error;
+      var nuevos=(r.data||[]).map(function(x){return x.id;});
+      if(nuevos.length!==filas.length){if(nuevos.length)await sb.from("pres_compras").delete().in("id",nuevos);throw new Error("La base de datos no confirmó todas las líneas. No se cambió nada.");}
+      if(viejos.length){
+        var d=await sb.from("pres_compras").delete().in("id",viejos.map(function(x){return x.id;}));
+        if(d.error){await sb.from("pres_compras").delete().in("id",nuevos);throw d.error;}
+      }
+      // 3) Comprobar leyendo de nuevo que quedó exactamente lo que se escribió
+      var vf=await sb.from("pres_compras").select("id,valor,ceco").eq("grupo_id",gid).eq("anio",p.anio);
+      if(vf.error)throw vf.error;
+      var sumaEsp=filas.reduce(function(a,x){return a+x.valor;},0),sumaObt=(vf.data||[]).reduce(function(a,x){return a+presNum(x.valor);},0);
+      if((vf.data||[]).length!==filas.length||Math.round(sumaEsp)!==Math.round(sumaObt))throw new Error("La verificación después de guardar no coincide ("+(vf.data||[]).length+" líneas leídas de "+filas.length+"). Revisa la compra.");
       if(aut){try{await presEdGuardar(Object.assign({},aut,{estado:"usada",usada_ts:new Date().toISOString()}));}catch(e2){console.warn("No se pudo marcar la edición como usada",e2);}}
       p.listo();
     }catch(e){alert("No se pudo guardar: "+((e&&e.message)||e));setOcup(false);}
@@ -21838,6 +21878,16 @@ function PresupuestoApp(props){
   var ref=React.useRef(null);
   function recargar(forzar){setErr(null);presCargar(anio,forzar!==false).then(setD,function(e){setErr(String((e&&e.message)||e));});}
   React.useEffect(function(){setD(null);presCargar(anio,false).then(setD,function(e){setErr(String((e&&e.message)||e));});},[anio]);
+  // Tiempo real: cuando alguien guarda compras, presupuesto, resaltados o notas, a todos les aparece en 1–2 segundos. Respaldo: se revisa cada 30 s.
+  React.useEffect(function(){
+    var t=null,vivo=true,ch=null;
+    function refrescar(){if(t)return;t=setTimeout(function(){t=null;if(!vivo)return;var antes=JSON.stringify(PRES_CACHE[anio]||null);
+      presCargar(anio,true).then(function(x){if(vivo&&JSON.stringify(x)!==antes)setD(x);},function(){});},700);}
+    function marcas(pl){var k=String((pl&&pl.new&&pl.new.key)||(pl&&pl.old&&pl.old.key)||"");if(k&&k.indexOf(PRES_MK)!==0)return;presMkCargar(anio).then(function(){window.dispatchEvent(new Event("pres-mk"));},function(){});}
+    try{ch=sb.channel("pres-"+anio).on("postgres_changes",{event:"*",schema:"public",table:"pres_compras"},refrescar).on("postgres_changes",{event:"*",schema:"public",table:"pres_presupuesto"},refrescar).on("postgres_changes",{event:"*",schema:"public",table:"bitacora_kv"},marcas).subscribe();}catch(e){}
+    var iv=setInterval(refrescar,30000);
+    return function(){vivo=false;clearTimeout(t);clearInterval(iv);try{if(ch)sb.removeChannel(ch);}catch(e){}};
+  },[anio]);
   async function cargarExcel(ev){
     var file=ev.target.files&&ev.target.files[0];ev.target.value="";if(!file)return;
     try{
