@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261215v";
+window.APP_BUILD = "20261215w";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -21229,7 +21229,7 @@ function PresScroll(p){
             if(m.color&&hex.indexOf(m.color)>=0)r.classList.add("pr-f-"+hex.indexOf(m.color));
             Object.keys(m.cel||{}).forEach(function(k){var ix=hex.indexOf(m.cel[k]),c=r.cells[+k];if(c&&ix>=0)c.classList.add("pr-c-"+ix);});
           }
-          if(m&&m.nota){r.classList.add("pr-nota");r.setAttribute("title",m.nota+(m.por?"\n— "+m.por:""));r.setAttribute("data-nt","1");}
+          if(m&&m.nota){r.classList.add("pr-nota");r.setAttribute("title",m.nota+((m.notaPor||m.por)?"\n— "+(m.notaPor||m.por):""));r.setAttribute("data-nt","1");}
           else{if(tenia)r.removeAttribute("title");r.setAttribute("data-nt","");}
         });
         var cab=tb.tHead&&tb.tHead.rows[0];
@@ -21256,8 +21256,21 @@ function PresScroll(p){
   }
   function marcar(rk,c){
     var St=E.current,prev=(PRES_MARCAS[St.anio]||{})[St.tid+"|"+rk]||{},m=Object.assign({},prev);m.cel=Object.assign({},prev.cel||{});
-    if(St.modo==="fila"){if(St.color==="__x")delete m.color;else if(m.color===St.color)delete m.color;else m.color=St.color;}
-    else{if(St.color==="__x")delete m.cel[c];else if(m.cel[c]===St.color)delete m.cel[c];else m.cel[c]=St.color;}
+    m.celPor=Object.assign({},prev.celPor||{});
+    var yo=PRES_QUIEN||"";
+    function ajeno(a){return !!a&&a!==yo;}
+    function bloqueado(a){alert("Eso lo resaltó "+a+". Solo esa persona puede quitarlo o cambiarlo.");}
+    if(St.modo==="fila"){
+      if(m.color&&ajeno(prev.colorPor)){bloqueado(prev.colorPor);return;}
+      if(St.color==="__x"){if(!m.color)return;delete m.color;delete m.colorPor;}
+      else if(m.color===St.color){delete m.color;delete m.colorPor;}
+      else{m.color=St.color;m.colorPor=yo;}
+    }else{
+      if(m.cel[c]&&ajeno(m.celPor[c])){bloqueado(m.celPor[c]);return;}
+      if(St.color==="__x"){if(!m.cel[c])return;delete m.cel[c];delete m.celPor[c];}
+      else if(m.cel[c]===St.color){delete m.cel[c];delete m.celPor[c];}
+      else{m.cel[c]=St.color;m.celPor[c]=yo;}
+    }
     guardarMarca(rk,m);
   }
   function alClick(e){
@@ -21273,13 +21286,16 @@ function PresScroll(p){
     if(!St.color||!tr||!tb.tBodies[0]||tr.parentNode!==tb.tBodies[0]||presEsFijo(tr))return;
     e.stopPropagation();e.preventDefault();
     var rk=claveFila(tr),td=e.target.closest("td");
-    if(St.color==="__n"){setNota({rk:rk,texto:((PRES_MARCAS[St.anio]||{})[St.tid+"|"+rk]||{}).nota||""});return;}
+    if(St.color==="__n"){var pm=(PRES_MARCAS[St.anio]||{})[St.tid+"|"+rk]||{};
+      if(pm.nota&&pm.notaPor&&pm.notaPor!==(PRES_QUIEN||"")){alert("Esa nota la escribió "+pm.notaPor+". Solo esa persona puede cambiarla o borrarla.");return;}
+      setNota({rk:rk,texto:pm.nota||""});return;}
     marcar(rk,td?td.cellIndex:0);
   }
   function alDown(e){if(tid&&E.current.color&&e.target.closest&&e.target.closest("tbody"))e.preventDefault();}
   function guardarNota(){
     var St=E.current,prev=(PRES_MARCAS[St.anio]||{})[St.tid+"|"+nota.rk]||{},m=Object.assign({},prev),t=nota.texto.trim();
-    if(t)m.nota=t;else delete m.nota;guardarMarca(nota.rk,m);setNota(null);
+    if(prev.nota&&prev.notaPor&&prev.notaPor!==(PRES_QUIEN||"")){alert("Esa nota la escribió "+prev.notaPor+". Solo esa persona puede cambiarla.");setNota(null);return;}
+    if(t){m.nota=t;m.notaPor=PRES_QUIEN||"";}else{delete m.nota;delete m.notaPor;}guardarMarca(nota.rk,m);setNota(null);
   }
   var hayFiltro=Object.keys(filtros).some(function(k){return filtros[k];});
   var barra=tid&&h("div",{className:"pr-tb"},
