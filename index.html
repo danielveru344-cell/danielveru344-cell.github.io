@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261215u";
+window.APP_BUILD = "20261215v";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -21458,7 +21458,10 @@ function PresTablaPresupuesto(p){
     var nombre=(prompt("Nombre del centro de costo:")||"").trim();
     var grupo=confirm("¿Es de Calidad?\n\nAceptar = Calidad · Cancelar = Mantenimiento")?"calidad":"mtto";
     var r=await sb.from("pres_presupuesto").insert({anio:p.anio,ceco:ceco,nombre:nombre,cuenta:(filas[0]&&filas[0].cuenta)||"",grupo:grupo,orden:filas.filter(function(f){return f.grupo!=="inicial";}).length+1,valores:{}});
-    if(r.error){alert("No se pudo agregar: "+r.error.message);return;}p.recargar();
+    if(r.error){alert("No se pudo agregar: "+r.error.message);return;}
+    var nc=0;try{var q=await sb.from("pres_compras").select("id",{count:"exact",head:true}).eq("anio",p.anio).eq("ceco",ceco);nc=q.count||0;}catch(e){}
+    if(nc)alert("Listo: "+nc+" compra"+(nc===1?"":"s")+" que ya estaba"+(nc===1?"":"n")+" con el CECO "+ceco+" quedó"+(nc===1?"":"aron")+" cargada"+(nc===1?"":"s")+" a este centro de costo.");
+    p.recargar();
   }
   async function quitar(f){
     if(!confirm("¿Quitar "+f.ceco+" "+(f.nombre||"")+" del presupuesto "+p.anio+"?\n\nLas compras de ese CECO no se borran: quedan como \"sin presupuesto\"."))return;
@@ -21587,6 +21590,29 @@ function PresSolicitudesEdicion(p){
         otras.length>0&&h("div",{style:{marginTop:8}},h("div",{style:{fontSize:11,fontWeight:800,color:"#64748b",textTransform:"uppercase",letterSpacing:.5,marginBottom:6}},"Resueltas recientemente"),
           otras.map(function(r){return h("div",{key:r.id,style:{fontSize:12,color:"#475569",padding:"4px 0",borderTop:"1px solid #f0f3f7"}},(r.resumen||"Compra")+" · paso "+r.paso+" · "+(r.por_nombre||r.por)+" · ",h("b",{style:{color:col[r.estado]||"#475569"}},txt[r.estado]||r.estado),r.resuelto_por?" por "+r.resuelto_por:"");}))))),document.body);
 }
+// Selector de CECO: se puede buscar por código o nombre, pero solo se elige de la lista (no se puede escribir uno nuevo)
+function PresCecoPick(p){
+  var h=React.createElement,S=React.useState;
+  var _q=S(""),q=_q[0],setQ=_q[1],_o=S(false),abierto=_o[0],setAbierto=_o[1];
+  var sel=(p.cecos||[]).filter(function(c){return String(c.ceco)===String(p.value||"");})[0];
+  var etiqueta=p.value?(sel?sel.ceco+" "+(sel.nombre||""):p.value+" (sin presupuesto)"):"";
+  var norm=function(t){return String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");};
+  var nq=norm(q).trim();
+  var lista=(p.cecos||[]).filter(function(c){return !nq||norm(c.ceco+" "+(c.nombre||"")).indexOf(nq)>=0;});
+  function elegir(c){p.onPick(String(c.ceco));setQ("");setAbierto(false);}
+  if(p.disabled)return h("input",{className:"pr-inp",style:p.style,disabled:true,value:etiqueta,readOnly:true});
+  return h("div",{style:Object.assign({position:"relative",minWidth:0},p.wrapStyle||{})},
+    h("input",{className:"pr-inp",style:{width:"100%"},placeholder:p.value?etiqueta:"Buscar y elegir CECO…",value:abierto?q:etiqueta,
+      onFocus:function(e){setAbierto(true);setQ("");e.target.select();},
+      onChange:function(e){setQ(e.target.value);setAbierto(true);},
+      onBlur:function(){setTimeout(function(){setAbierto(false);setQ("");},180);},
+      onKeyDown:function(e){if(e.key==="Enter"){e.preventDefault();if(lista.length)elegir(lista[0]);}else if(e.key==="Escape"){setAbierto(false);setQ("");e.target.blur();}}}),
+    abierto&&h("div",{style:{position:"absolute",left:0,right:0,top:"100%",zIndex:60,background:"#fff",border:"1px solid #cfd8e3",borderRadius:10,boxShadow:"0 8px 24px rgba(13,47,92,.18)",maxHeight:220,overflowY:"auto",marginTop:2}},
+      lista.length?lista.map(function(c){return h("div",{key:c.ceco,onMouseDown:function(e){e.preventDefault();elegir(c);},
+        style:{padding:"7px 10px",cursor:"pointer",fontSize:13,borderBottom:"1px solid #eef2f6",background:String(c.ceco)===String(p.value)?"#eaf1fb":"#fff"}},
+        h("b",null,c.ceco)," ",h("span",{style:{color:"#5b6b7e"}},c.nombre||""));})
+      :h("div",{style:{padding:"9px 10px",fontSize:12.5,color:"#7a8797"}},"Sin resultados. Solo un administrador puede crear centros de costo.")));
+}
 function PresCompraForm(p){
   var h=React.createElement,S=React.useState;
   var base=p.lineas&&p.lineas[0]||{};
@@ -21656,12 +21682,11 @@ function PresCompraForm(p){
       h("div",{style:{marginTop:14,background:"#f6f8fb",borderRadius:14,padding:"12px 12px 8px"}},
         h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}},h("b",{style:{fontSize:13,color:"#0D2F5C"}},"Reparto por centro de costo"),h("b",{style:{fontSize:13,color:"#0D2F5C"}},presCOP(total))),
         lin.map(function(x,i){return h("div",{key:i,style:{display:"flex",gap:8,marginBottom:8,alignItems:"center"}},
-          h("input",{className:"pr-inp",style:Object.assign({flex:"1 1 60%"},LK),disabled:!ed1,list:"pres-cecos",placeholder:"CECO",value:x.ceco,onChange:function(e){var v=e.target.value;setLin(function(l){var n=l.slice();n[i]=Object.assign({},n[i],{ceco:v.split(" ")[0]});return n;});}}),
+          h(PresCecoPick,{cecos:cecos,value:x.ceco,disabled:!ed1,style:Object.assign({flex:"1 1 60%"},LK),wrapStyle:{flex:"1 1 60%"},onPick:function(v){setLin(function(l){var n=l.slice();n[i]=Object.assign({},n[i],{ceco:v});return n;});}}),
           h("input",{className:"pr-inp",style:Object.assign({flex:"1 1 40%",textAlign:"right"},LK),disabled:!ed1,inputMode:"numeric",placeholder:"Valor",value:x.valor,onChange:function(e){var v=e.target.value;setLin(function(l){var n=l.slice();n[i]=Object.assign({},n[i],{valor:v});return n;});},
             onBlur:function(){setLin(function(l){var n=l.slice();var v=presNum(n[i].valor);n[i]=Object.assign({},n[i],{valor:v?Math.round(v).toLocaleString("es-CO"):""});return n;});}}),
           ed1&&lin.length>1&&h("button",{className:"pr-btn rojo",style:{padding:"6px 9px"},onClick:function(){setLin(function(l){return l.filter(function(y,j){return j!==i;});});}},"✕"));}),
-        h("datalist",{id:"pres-cecos"},cecos.map(function(c){return h("option",{key:c.ceco,value:c.ceco+" "+c.nombre});})),
-        ed1&&h("button",{className:"pr-btn",onClick:function(){setLin(function(l){return l.concat([{ceco:"",valor:""}]);});}},"＋ Otro centro de costo")),
+                ed1&&h("button",{className:"pr-btn",onClick:function(){setLin(function(l){return l.concat([{ceco:"",valor:""}]);});}},"＋ Otro centro de costo")),
       h("div",{style:{marginTop:14,border:"1px dashed "+(etapa===2?"#0D2F5C":"#c9d6e8"),borderRadius:14,padding:"12px 12px 10px"}},
         h("div",{style:{fontSize:12,fontWeight:800,color:"#0D2F5C",marginBottom:4}},"Paso 2 · Orden de compra"+(etapa<2?" 🔒":etapa>2?(pd===2?" ✏️":" ✅"):"")),
         h("div",{style:{fontSize:11.5,color:"#64748b",marginBottom:8}},etapa<2?"Se desbloquea al guardar la compra.":etapa===2?"Registra la O.C. (el mes también se puede ajustar). Después de guardar no se edita.":"Ya registrado."),
