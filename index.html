@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261215k";
+window.APP_BUILD = "20261215l";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -20866,6 +20866,10 @@ function presVisible(u){if(!u)return false;if(!PRES_ACTIVO)return u.username==="
 function presEsAdmin(u){if(!u)return false;if(u.username==="admin")return true;return !String(u.cargo||"").trim();}
 function presNum(v){if(v==null||v==="")return 0;if(typeof v==="number")return isFinite(v)?v:0;var s=String(v).replace(/[^\d,.\-]/g,"");if(/,\d{1,2}$/.test(s))s=s.replace(/\./g,"").replace(",",".");else s=s.replace(/[.,](?=\d{3}(\D|$))/g,"").replace(",",".");var n=parseFloat(s);return isFinite(n)?n:0;}
 function presCOP(n){n=Math.round(n||0);return (n<0?"−$ ":"$ ")+Math.abs(n).toLocaleString("es-CO");}
+function presNumPesos(t){t=String(t==null?"":t).trim();if(!t)return 0;var neg=/^[−-]/.test(t),sg=neg?-1:1,c=t.replace(/[^\d.,]/g,""),m;
+  m=c.match(/^(\d[\d.]*),(\d{1,2})$/);if(m)return sg*parseFloat(m[1].replace(/\./g,"")+"."+m[2]);   // 1.234.567,89
+  m=c.match(/^(\d+)\.(\d{1,2})$/);if(m)return sg*parseFloat(m[1]+"."+m[2]);                           // 1234567.89
+  return sg*(parseInt(c.replace(/[.,]/g,""),10)||0);}                                                  // 1.234.567 o 1234567
 function presN(n){return Math.round(n||0).toLocaleString("es-CO");}   // número completo, sin símbolo (tablas compactas)
 function presM(n){return presCOP(n);}   // cifra completa, sin abreviar (antes: "12 M", "1,75 mil M")
 function presPct(a,b){return b?Math.round(a/b*100):null;}
@@ -21232,7 +21236,7 @@ function PresSimulaciones(p){
   var perTxt=per==="anio"?"Año "+p.anio:per==="acum"?"Enero a "+PRES_MESES_LARGO[mesHoy].toLowerCase():PRES_MESES_LARGO[+per]+" "+p.anio;
   var filas=lista.map(function(x){
     var a=Math.round(meses.reduce(function(s,m){return s+x.pres[m];},0)),b=Math.round(meses.reduce(function(s,m){return s+x.oc[m];},0));
-    var nv=presNum(sim[x.ceco]);
+    var nv=presNumPesos(sim[x.ceco]);
     return {x:x,pres:a,oc:b,nuevo:nv,saldo:a-b,saldoSim:a-b-nv};
   });
   var tot={pres:0,oc:0,nuevo:0,saldo:0,saldoSim:0};filas.forEach(function(f){["pres","oc","nuevo","saldo","saldoSim"].forEach(function(k){tot[k]+=f[k];});});
@@ -21330,6 +21334,7 @@ function PresTablaPresupuesto(p){
   var filas=(p.d.pres||[]).slice().sort(function(a,b){return (a.orden||0)-(b.orden||0);});
   var _b=S({}),bor=_b[0],setBor=_b[1];   // borrador: "ceco|mes" → valor
   var _o=S(false),ocup=_o[0],setOcup=_o[1];
+  var _t=S({}),txt=_t[0],setTxt=_t[1];   // lo que se está escribiendo en cada casilla (mientras se escribe no se le dan puntos)
   var _z=S(function(){try{var v=parseFloat(localStorage.getItem("pres_zoom"));if(v>=0.8&&v<=1.6)return v;}catch(e){}return 1.1;}),zoom=_z[0],setZoom=_z[1];   // tamaño de la tabla (se recuerda en este equipo)
   function cambiarZoom(d){var v=Math.max(0.8,Math.min(1.6,Math.round((zoom+d)*10)/10));setZoom(v);try{localStorage.setItem("pres_zoom",String(v));}catch(e){}}
   var val=function(f,m){var k=f.ceco+"|"+m;return bor[k]!==undefined?bor[k]:presNum((f.valores||{})[m]);};
@@ -21360,8 +21365,10 @@ function PresTablaPresupuesto(p){
   }
   async function cambiarGrupo(f,g){var r=await sb.from("pres_presupuesto").update({grupo:g}).eq("id",f.id);if(r.error){alert(r.error.message);return;}p.recargar();}
   var celda=function(f,m){var k=f.ceco+"|"+m,v=val(f,m);
-    return h("input",{key:m,className:"pr-celda"+(bor[k]!==undefined?" cambio":""),inputMode:"numeric",value:Math.round(v).toLocaleString("es-CO"),disabled:!p.admin||ocup,
-      onChange:function(e){var n=presNum(e.target.value);setBor(function(b){var o=Object.assign({},b);if(Math.round(n)===Math.round(presNum((f.valores||{})[m])))delete o[k];else o[k]=n;return o;});}});};
+    return h("input",{key:m,className:"pr-celda"+(bor[k]!==undefined?" cambio":""),inputMode:"numeric",value:txt[k]!==undefined?txt[k]:Math.round(v).toLocaleString("es-CO"),disabled:!p.admin||ocup,
+      onFocus:function(e){e.target.select();},
+      onBlur:function(){setTxt(function(o){var c=Object.assign({},o);delete c[k];return c;});},
+      onChange:function(e){var raw=e.target.value,n=presNumPesos(raw);setTxt(function(o){var c=Object.assign({},o);c[k]=raw;return c;});setBor(function(b){var o=Object.assign({},b);if(Math.round(n)===Math.round(presNum((f.valores||{})[m])))delete o[k];else o[k]=n;return o;});}});};
   var normales=filas.filter(function(f){return f.grupo!=="inicial";}),inicial=filas.filter(function(f){return f.grupo==="inicial";})[0];
   var totalMes=function(lista,m){return lista.reduce(function(a,f){return a+val(f,m);},0);};
   var filaTot=function(lbl,lista){var v=PRES_MESES.map(function(x,i){return totalMes(lista,i+1);});return h("tr",{className:"tot",key:lbl},h("td",null,lbl),h("td",null),v.map(function(n,i){return h("td",{key:i},presN(n));}),h("td",{className:"pr-tt"},presN(v.reduce(function(a,b){return a+b;},0))));};
