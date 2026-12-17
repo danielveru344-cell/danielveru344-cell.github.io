@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261215o";
+window.APP_BUILD = "20261215p";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -13524,6 +13524,7 @@ function SCard(p){return/*#__PURE__*/React.createElement("div",{className:"card"
 // ── Listas del panel de administración (equipos, áreas, técnicos…): carga masiva con vista previa, edición y deshacer ──
 // El "código" de un equipo es lo que va antes del primer " - " (ej. EP-322-1). Sin código, se compara el texto completo.
 function btkEqCodigo(t){var m=String(t||"").trim().match(/^([A-Za-z0-9]{1,8}(?:-[A-Za-z0-9]+)+)\s*[-–]\s*\S/);return m?m[1].toUpperCase():null;}
+function btkEqSinTildes(t){return String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();}
 function btkEqNorm(t){return String(t||"").replace(/\s+/g," ").trim();}
 function btkEqClave(t){return btkEqCodigo(t)||btkEqNorm(t).toUpperCase();}
 // Para comparar lo pegado: el código sin guiones, así "AT-AP-500-2" y "AT-AP500-2" se reconocen como el mismo equipo
@@ -13549,6 +13550,7 @@ function EqManager(_ref7){
   var _r=useState(null),rev=_r[0],setRev=_r[1];
   var _e=useState(null),ed=_e[0],setEd=_e[1];
   var _t=useState(0),tick=_t[0],setTick=_t[1];
+  var _q=useState(""),q=_q[0],setQ=_q[1];   // buscador de la lista
   var BK="btk_bak_"+title,bak=lg(BK,null);
   function flash(m,ok){setMsg({m:m,ok:ok!==false});setTimeout(function(){setMsg(null);},4200);}
   // Antes de cada cambio se guarda una copia de la lista anterior (en este equipo) para poder deshacer
@@ -13575,6 +13577,8 @@ function EqManager(_ref7){
   function clearAll(){var r=prompt("Esto borra TODA la lista de "+title+" ("+items.length+" ítems).\nAntes usa 'Copiar lista' para tener un respaldo.\n\nPara confirmar escribe: BORRAR");if((r||"").trim().toUpperCase()!=="BORRAR")return;guardar([]);flash("Lista vaciada. Puedes usar Deshacer.");}
   var btnStyle={background:col+"18",color:col,border:"1.5px solid "+col+"44"};
   var peq={fontSize:11.5,color:"#5b6b82"};
+  var qn=btkEqSinTildes(q.trim());
+  var vis=items.map(function(x,i){return {x:x,i:i};}).filter(function(o){return !qn||btkEqSinTildes(o.x).indexOf(qn)>=0;});
   var nLin=bulk.split("\n").map(btkEqLimpiar).filter(function(l){return l.length>0;}).length;
   var vista=rev&&h("div",{style:{border:"1.5px solid "+col+"44",borderRadius:10,background:"#fff",padding:10,display:"flex",flexDirection:"column",gap:8}},
     h("div",{style:{fontWeight:800,fontSize:12,color:col}},"Vista previa — todavía no se ha cambiado nada"),
@@ -13596,16 +13600,20 @@ function EqManager(_ref7){
         items.length>0&&h("button",{className:"btn btn-sm",style:btnStyle,onClick:copiar},"Copiar lista"),
         h("button",{className:"btn btn-sm",style:btnStyle,onClick:function(){setShowBulk(function(b){return !b;});setRev(null);}},showBulk?"✕ Cerrar":"⬆ Carga masiva"),
         items.length>0&&h("button",{className:"btn btn-sm",style:{background:"#FFDEDE",color:"#C0001A",border:"1.5px solid #f5b8b8"},onClick:clearAll},"Borrar todo"))),
+    items.length>0&&h("div",{style:{padding:"8px 14px",borderBottom:"1px solid rgba(13,47,92,0.08)",display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}},
+      h("input",{className:"inp",style:{flex:1,minWidth:160,fontSize:13},placeholder:"Buscar por código o nombre…",value:q,onChange:function(e){setQ(e.target.value);}}),
+      q&&h("button",{className:"btn btn-sm",onClick:function(){setQ("");}},"Limpiar"),
+      q&&h("span",{style:peq},vis.length+" de "+items.length)),
     showBulk&&h("div",{style:{padding:"12px 14px",borderBottom:"1px solid rgba(13,47,92,0.08)",background:"#fafafa",display:"flex",flexDirection:"column",gap:8}},
       h("div",{style:{fontFamily:"Montserrat",fontWeight:800,fontSize:10,color:col,textTransform:"uppercase",letterSpacing:1}},"Carga masiva — un ítem por línea"),
       h("div",{style:peq},"Pega la lista y toca Revisar: verás qué es nuevo, qué ya existe y qué tiene el mismo código con otro texto, y decides antes de aplicar. Nada se borra."),
       h("textarea",{className:"inp",rows:6,style:{resize:"vertical",fontSize:12,fontFamily:"monospace"},placeholder:placeholder||"Ítem 1\nÍtem 2\n...",value:bulk,onChange:function(e){setBulk(e.target.value);if(rev)setRev(null);}}),
       !rev&&h("button",{className:"btn btn-sm",style:btnStyle,onClick:revisar},"Revisar ("+nLin+" líneas)"),
       vista),
-    h("div",{style:{maxHeight:240,overflowY:"auto"}},items.length===0?h("div",{style:{padding:"16px",color:"#8a96a8",fontSize:13,textAlign:"center"}},emptyMsg||"Sin ítems"):items.map(function(x,i){
+    h("div",{style:{maxHeight:360,overflowY:"auto"}},items.length===0?h("div",{style:{padding:"16px",color:"#8a96a8",fontSize:13,textAlign:"center"}},emptyMsg||"Sin ítems"):vis.length===0?h("div",{style:{padding:"16px",color:"#8a96a8",fontSize:13,textAlign:"center"}},"Sin resultados para «"+q+"»"):vis.map(function(o){var x=o.x,i=o.i;
       if(ed&&ed.i===i)return h("div",{key:i,className:"list-row",style:{gap:6}},h("input",{className:"inp",autoFocus:true,style:{flex:1,minWidth:0,fontSize:13},value:ed.texto,onChange:function(e){var v=e.target.value;setEd(function(o){return Object.assign({},o,{texto:v});});},onKeyDown:function(e){if(e.key==="Enter")guardarEd();if(e.key==="Escape")setEd(null);}}),h("button",{className:"btn btn-sm",style:btnStyle,onClick:guardarEd},"Guardar"),h("button",{className:"btn btn-sm",onClick:function(){setEd(null);}},"Cancelar"));
       return h("div",{key:i,className:"list-row"},h("span",{style:{fontSize:13,flex:1,minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}},x),
-        h("button",{onClick:function(){setEd({i:i,texto:x});},className:"del-btn",style:{color:col,borderColor:col+"55"}},"Editar"),
+        h("button",{type:"button",className:"btn btn-sm",style:btnStyle,onClick:function(){setEd({i:i,texto:x});}},"Editar"),
         h("button",{onClick:function(){removeOne(x);},className:"del-btn"},h(Ico,{d:IC.trash,sz:12}),"Quitar"));})),
     h("div",{style:{padding:"10px 14px",borderTop:"1px solid rgba(13,47,92,0.08)",display:"flex",gap:8,flexWrap:"wrap"}},
       h("input",{className:"inp",style:{flex:1,minWidth:140,fontSize:13},placeholder:"Agregar individual...",value:single,onChange:function(e){setSingle(e.target.value);},onKeyDown:function(e){if(e.key==="Enter")addOne();}}),
