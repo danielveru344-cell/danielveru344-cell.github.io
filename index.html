@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261215p";
+window.APP_BUILD = "20261215q";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -20961,7 +20961,7 @@ var PRES_MESES_LARGO=["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","
 var PRES_GRUPOS={mtto:"Mantenimiento",calidad:"Calidad"};
 // Módulo en construcción: mientras PRES_ACTIVO sea false, solo lo ve la cuenta "admin"; para mostrarlo a los administradores, poner true
 var PRES_ACTIVO=true;
-function presVisible(u){if(!u)return false;if(!PRES_ACTIVO)return u.username==="admin";return presEsAdmin(u);}
+function presVisible(u){if(!u)return false;if(!PRES_ACTIVO)return u.username==="admin";return accNivel(u,"presupuesto")!=="ninguno";}
 // Administradores = la cuenta admin y los usuarios SIN cargo (los que tienen un cargo, aunque sea Administrador o Coordinador, no)
 function presEsAdmin(u){if(!u)return false;if(u.username==="admin")return true;return !String(u.cargo||"").trim();}
 function presNum(v){if(v==null||v==="")return 0;if(typeof v==="number")return isFinite(v)?v:0;var s=String(v).replace(/[^\d,.\-]/g,"");if(/,\d{1,2}$/.test(s))s=s.replace(/\./g,"").replace(",",".");else s=s.replace(/[.,](?=\d{3}(\D|$))/g,"").replace(",",".");var n=parseFloat(s);return isFinite(n)?n:0;}
@@ -21138,7 +21138,7 @@ function presColor(p){return p==null?"#94a3b8":p>100?"#b03a2e":p>=90?"#c9973a":"
 //    buscar, ordenar y filtrar por columna, resaltar filas o celdas y dejar notas (lo resaltado y las notas lo ven todos los administradores) ──
 var PRES_MK="pres_mk_";
 var PRES_COLORES=[["amarillo","#fff3b0"],["verde","#cdecd6"],["azul","#cfe3fb"],["naranja","#fde0bf"],["rojo","#f7c9c4"]];
-var PRES_ANIO_ACT=new Date().getFullYear(),PRES_QUIEN="",PRES_ORD=0;
+var PRES_ANIO_ACT=new Date().getFullYear(),PRES_QUIEN="",PRES_ORD=0,PRES_MARCAR=false;   // PRES_MARCAR: puede resaltar y dejar notas (operar y administrar)
 var PRES_MARCAS={};   // año → { "tabla|fila": {color, cel:{columna:color}, nota, por, ts, t, r} }
 async function presMkCargar(anio){var r=await sb.from("bitacora_kv").select("key,value").like("key",PRES_MK+anio+"|%");if(r.error)throw r.error;
   var m={};(r.data||[]).forEach(function(x){if(x.value&&x.value.t)m[x.value.t+"|"+x.value.r]=x.value;});PRES_MARCAS[anio]=m;return m;}
@@ -21284,12 +21284,12 @@ function PresScroll(p){
   var hayFiltro=Object.keys(filtros).some(function(k){return filtros[k];});
   var barra=tid&&h("div",{className:"pr-tb"},
     h("input",{className:"pr-inp pr-tb-q",placeholder:"Buscar en la tabla…",value:q,onChange:function(e){setQ(e.target.value);}}),
-    h("span",{className:"pr-tb-l"},"Resaltar"),
+    PRES_MARCAR&&h(React.Fragment,null,h("span",{className:"pr-tb-l"},"Resaltar"),
     PRES_COLORES.map(function(c){return h("button",{key:c[0],type:"button",className:"pr-tb-c"+(color===c[1]?" on":""),style:{background:c[1]},title:"Resaltar en "+c[0],onClick:function(){setColor(color===c[1]?null:c[1]);}});}),
     h("button",{type:"button",className:"pr-tb-b"+(color==="__x"?" on":""),title:"Quitar resaltado",onClick:function(){setColor(color==="__x"?null:"__x");}},"Borrar"),
     h("button",{type:"button",className:"pr-tb-b"+(modo==="fila"?" on":""),onClick:function(){setModo("fila");}},"Fila"),
     h("button",{type:"button",className:"pr-tb-b"+(modo==="celda"?" on":""),onClick:function(){setModo("celda");}},"Celda"),
-    h("button",{type:"button",className:"pr-tb-b"+(color==="__n"?" on":""),title:"Agregar o editar la nota de una fila",onClick:function(){setColor(color==="__n"?null:"__n");}},"Nota"),
+    h("button",{type:"button",className:"pr-tb-b"+(color==="__n"?" on":""),title:"Agregar o editar la nota de una fila",onClick:function(){setColor(color==="__n"?null:"__n");}},"Nota")),
     (q||orden||hayFiltro)&&h("button",{type:"button",className:"pr-tb-b",onClick:function(){setQ("");setOrden(null);setFiltros({});}},"Quitar filtros y orden"),
     vis&&vis.n!==vis.m&&h("span",{className:"pr-tb-l"},vis.n+" de "+vis.m+" filas"),
     color&&h("span",{className:"pr-tb-i"},color==="__n"?"Toca una fila para escribir su nota. Toca otra vez Nota para terminar.":"Toca una "+(modo==="celda"?"celda":"fila")+" para "+(color==="__x"?"quitar el resaltado":"resaltarla")+". Vuelve a tocar el botón para terminar."));
@@ -21675,7 +21675,7 @@ function PresCompras(p){
       h("select",{className:"pr-sel",value:est,onChange:function(e){setEst(e.target.value);}},[["","Todos los estados"],["Sin O.C.","Sin O.C."],["Sin radicar","Sin radicar"],["Radicada","Radicadas"]].map(function(o){return h("option",{key:o[0],value:o[0]},o[1]);})),
       h("input",{className:"pr-sel",style:{flex:"1 1 160px",fontWeight:500},placeholder:"Buscar proveedor, requisición, O.C., factura…",value:q,onChange:function(e){setQ(e.target.value);}}),
       p.admin&&h("button",{className:"pr-btn"+(porAprobar?" prim":""),onClick:function(){setVerSol(true);}},"✋ Solicitudes"+(porAprobar?" ("+porAprobar+")":"")),
-      p.admin&&h("button",{className:"pr-btn prim",onClick:function(){setForm({lineas:null});}},"＋ Nueva compra")),
+      p.opera&&h("button",{className:"pr-btn prim",onClick:function(){setForm({lineas:null});}},"＋ Nueva compra")),
     h("div",{style:{fontSize:12.5,color:"#475569",marginBottom:10}},h("b",null,lista.length)," compras · ",h("b",null,presCOP(totalLista)),ceco?" en "+ceco:""),
     lista.length>0&&(function(){
       // Mismo formato del Excel de cada mes: una fila por línea de compra
@@ -21683,7 +21683,7 @@ function PresCompras(p){
       var tot=filas.reduce(function(a,f){return a+presNum(f.l.valor);},0);
       var ff=function(iso){if(!iso)return "";var q=String(iso).slice(0,10).split("-");return q.length===3?q[2]+"/"+q[1]+"/"+q[0]:String(iso);};
       var m$=function(n){return "$ "+Math.round(n||0).toLocaleString("en-US");};
-      var H=["N° Requi","Fecha","Proveedor / Descripción","Cotización / Remisión","Centro de costo","Valor","LX","O.C","Caso Café","Fecha de radicación","Factura","Solicitante","Estado"].concat(p.admin?[""]:[]);
+      var H=["N° Requi","Fecha","Proveedor / Descripción","Cotización / Remisión","Centro de costo","Valor","LX","O.C","Caso Café","Fecha de radicación","Factura","Solicitante","Estado"].concat(p.opera?[""]:[]);
       return h(PresScroll,{className:"pr-xlw",id:"compras",keyCols:[0,1,2,3,4]},h("table",{className:"pr-xl"},
         h("thead",null,h("tr",null,H.map(function(c,i){return h("th",{key:i},c);}))),
         h("tbody",null,filas.map(function(f){var l=f.l,g=f.g,e=f.e,d=function(k){return l[k]||g[k]||"";};
@@ -21701,7 +21701,7 @@ function PresCompras(p){
             h("td",null,d("factura")),
             h("td",null,d("solicitante")),
             h("td",null,h("span",{className:"pr-est",style:{color:e.c,background:e.b}},e.t)),
-            p.admin&&h("td",null,h("button",{className:"pr-btn",style:{padding:"2px 7px"},title:"Editar esta compra",onClick:function(){setForm({lineas:g.lineas});}},"✎"),h("button",{className:"pr-btn rojo",style:{padding:"2px 7px",marginLeft:4},title:"Borrar esta compra",onClick:function(){borrar(g);}},"✕")));
+            p.opera&&h("td",null,h("button",{className:"pr-btn",style:{padding:"2px 7px"},title:"Editar esta compra",onClick:function(){setForm({lineas:g.lineas});}},"✎"),p.admin&&h("button",{className:"pr-btn rojo",style:{padding:"2px 7px",marginLeft:4},title:"Borrar esta compra",onClick:function(){borrar(g);}},"✕")));
         }),
         h("tr",{className:"xl-tot"},h("td",{colSpan:5,style:{textAlign:"right"}},"Total"),h("td",null,m$(tot)),h("td",{colSpan:H.length-6})))));
     })(),
@@ -21739,10 +21739,10 @@ function PresPorCeco(p){
 // ── Módulo ──
 function PresupuestoApp(props){
   var h=React.createElement,S=React.useState;
-  var me=props.initialUser,admin=presEsAdmin(me),quien=me&&(me.nombre||me.username)||"";
+  var me=props.initialUser,nivelPres=accNivel(me,"presupuesto"),admin=nivelPres==="admin",opera=admin||nivelPres==="operar",quien=me&&(me.nombre||me.username)||"";
   var _s=S("tablero"),sub=_s[0],setSub=_s[1];
   // El módulo recuerda el último año que estabas viendo (antes siempre abría en el año actual y parecía que no se había guardado el nuevo)
-  var _a=S(function(){try{var v=parseInt(localStorage.getItem("pres_anio"),10);if(v>=2000&&v<=2100)return v;}catch(e){}return new Date().getFullYear();}),anio=_a[0],setAnio=function(v){try{localStorage.setItem("pres_anio",String(v));}catch(e){}_a[1](v);}; PRES_ANIO_ACT=anio;PRES_QUIEN=quien; var _d=S(null),d=_d[0],setD=_d[1];
+  var _a=S(function(){try{var v=parseInt(localStorage.getItem("pres_anio"),10);if(v>=2000&&v<=2100)return v;}catch(e){}return new Date().getFullYear();}),anio=_a[0],setAnio=function(v){try{localStorage.setItem("pres_anio",String(v));}catch(e){}_a[1](v);}; PRES_ANIO_ACT=anio;PRES_QUIEN=quien;PRES_MARCAR=opera; var _d=S(null),d=_d[0],setD=_d[1];
   var _e=S(null),err=_e[0],setErr=_e[1];
   var _c=S(""),ceco=_c[0],setCeco=_c[1];
   var _cg=S(""),msg=_cg[0],setMsg=_cg[1];
@@ -21767,7 +21767,7 @@ function PresupuestoApp(props){
   var cuerpo=err?h("div",{className:"pr-caja",style:{color:"#a4161a"}},/relation|does not exist|schema cache/i.test(err)?"Falta crear las tablas del módulo en Supabase (archivo supabase/presupuesto.sql).":"No se pudo cargar: "+err):
     !d?h("div",{style:{padding:30,textAlign:"center",color:"#64748b"}},"Cargando…"):
     sub==="tablero"?h(PresTablero,{d:d,anio:anio,verCeco:verCeco}):
-    sub==="compras"?h(PresCompras,{d:d,anio:anio,admin:admin,quien:quien,me:me,recargar:recargar,key:"c"+anio}):
+    sub==="compras"?h(PresCompras,{d:d,anio:anio,admin:admin,opera:opera,quien:quien,me:me,recargar:recargar,key:"c"+anio}):
     sub==="ceco"?h(PresPorCeco,{d:d,anio:anio,ceco:ceco,setCeco:setCeco}):
     sub==="simulaciones"?h(PresSimulaciones,{d:d,anio:anio,key:"s"+anio}):
     h(PresTablaPresupuesto,{d:d,anio:anio,admin:admin,recargar:recargar,key:"p"+anio});
@@ -21867,11 +21867,12 @@ var ACC_MODULOS=[
   {id:"mantenimientos",label:"Mantenimientos",icono:"🔧",
    ayuda:{ninguno:"No ve el módulo",ver:"Consulta órdenes, inspecciones, registro y cumplimiento",operar:"Además asigna, reprograma y marca ejecutadas",admin:"Además importa y borra cronogramas y administra los formatos"}},
   {id:"solicitudes",label:"Solicitudes de Mantenimiento",icono:"📝",
-   ayuda:{ninguno:"No ve el módulo",ver:"Solo consulta el estado de las solicitudes",operar:"Además crea solicitudes",admin:"Además gestiona: asigna técnicos, rechaza y cierra"}}
+   ayuda:{ninguno:"No ve el módulo",ver:"Solo consulta el estado de las solicitudes",operar:"Además crea solicitudes",admin:"Además gestiona: asigna técnicos, rechaza y cierra"}},
+  {id:"presupuesto",label:"Presupuesto",icono:"💰", ayuda:{ninguno:"No ve el módulo",ver:"Consulta el tablero, las compras, los centros de costo y las simulaciones, sin editar",operar:"Además crea y edita compras (solo en Compras)",admin:"Además edita el presupuesto y los centros de costo, borra compras y aprueba solicitudes de edición"}}
 ];
 var ACC_NIVELES=[["ninguno","Sin acceso"],["ver","Consultar"],["operar","Operar"],["admin","Administrar"]];
 var ACC_ORDEN={ninguno:0,ver:1,operar:2,admin:3};
-var ACC_CARGOS=["Administrador","Coordinador","Supervisor","Almacenista","Solicitante Producción","Técnico de Mantenimiento","Técnico Electricista","Técnico de Metrología","Técnico de Apoyo Crítico","Auxiliar de Mantenimiento Locativo"];
+var ACC_CARGOS=["Administrador","Coordinador","Supervisor","Almacenista","Solicitante Producción","Técnico de Mantenimiento","Técnico Electricista","Técnico de Metrología","Técnico de Apoyo Crítico","Auxiliar de Mantenimiento Locativo","Auxiliar Administrativo"];
 // Punto de partida al crear un usuario según su cargo (se puede ajustar módulo por módulo)
 var ACC_PERFILES={
   "Administrador":{permisos:{almacen:"admin",bitacora:"admin",mantenimientos:"admin",solicitudes:"admin",usuarios:true},asignable:false},
@@ -21883,7 +21884,8 @@ var ACC_PERFILES={
   "Técnico Electricista":{permisos:{almacen:"ver",bitacora:"operar",mantenimientos:"ver",solicitudes:"operar",usuarios:false},asignable:true},
   "Técnico de Metrología":{permisos:{almacen:"ver",bitacora:"operar",mantenimientos:"ver",solicitudes:"operar",usuarios:false},asignable:true},
   "Técnico de Apoyo Crítico":{permisos:{almacen:"ver",bitacora:"operar",mantenimientos:"ver",solicitudes:"operar",usuarios:false},asignable:true},
-  "Auxiliar de Mantenimiento Locativo":{permisos:{almacen:"ver",bitacora:"operar",mantenimientos:"ver",solicitudes:"operar",usuarios:false},asignable:true}
+  "Auxiliar de Mantenimiento Locativo":{permisos:{almacen:"ver",bitacora:"operar",mantenimientos:"ver",solicitudes:"operar",usuarios:false},asignable:true},
+  "Auxiliar Administrativo":{permisos:{almacen:"ninguno",bitacora:"ninguno",mantenimientos:"ninguno",solicitudes:"ninguno",presupuesto:"operar",usuarios:false},asignable:false}
 };
 function accPerfil(cargo){
   var p=ACC_PERFILES[cargo];
@@ -21897,12 +21899,15 @@ function accLegado(u){
   return{almacen:"ver",bitacora:"operar",mantenimientos:"ver",solicitudes:"admin",usuarios:false};
 }
 function accPermisos(u){
-  if(!u)return{almacen:"ninguno",bitacora:"ninguno",mantenimientos:"ninguno",solicitudes:"ninguno",usuarios:false};
-  if(u.username==="admin")return{almacen:"admin",bitacora:"admin",mantenimientos:"admin",solicitudes:"admin",usuarios:true};   // la cuenta raíz nunca se queda sin acceso
+  if(!u)return{almacen:"ninguno",bitacora:"ninguno",mantenimientos:"ninguno",solicitudes:"ninguno",presupuesto:"ninguno",usuarios:false};
+  if(u.username==="admin")return{almacen:"admin",bitacora:"admin",mantenimientos:"admin",solicitudes:"admin",presupuesto:"admin",usuarios:true};   // la cuenta raíz nunca se queda sin acceso
   var base=accLegado(u),p=(u.permisos&&typeof u.permisos==="object")?u.permisos:null;
-  if(!p)return base;
+  // Presupuesto: lo que se le haya dado al usuario; si no, solo los administradores (sin cargo) lo tienen completo
+  var pres=(p&&ACC_ORDEN[p.presupuesto]!==undefined)?p.presupuesto:(presEsAdmin(u)?"admin":"ninguno");
+  if(!p)return Object.assign({},base,{presupuesto:pres});
   var out=Object.assign({},base);
   ACC_MODULOS.forEach(function(m){if(ACC_ORDEN[p[m.id]]!==undefined)out[m.id]=p[m.id];});
+  out.presupuesto=pres;
   if(typeof p.usuarios==="boolean")out.usuarios=p.usuarios;
   return out;
 }
