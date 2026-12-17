@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261216b";
+window.APP_BUILD = "20261216c";
 // Ventanas emergentes (crear compra, solicitud, etc.): un clic fuera de la ventana —o soltar el mouse afuera después de seleccionar texto
 // adentro— ya no las cierra si tienen campos para escribir. Se cierran con la ✕ o con los botones de la propia ventana.
 (function(){
@@ -21424,6 +21424,22 @@ function PresSimulaciones(p){
       !filas.length&&h("div",{style:{color:"#64748b",fontSize:13,padding:"10px 0"}},"No hay presupuesto cargado para "+p.anio+" en este grupo.")),
     h("div",{style:{fontSize:11.5,color:"#94a3b8"}},"Es solo una simulación: lo que escribas no se guarda ni cambia el presupuesto ni las compras."));
 }
+// Botoncito para copiar "CECO nombre" al portapapeles
+function PresCopiar(p){
+  var h=React.createElement,_c=React.useState(false),ok=_c[0],setOk=_c[1];
+  function copiar(e){
+    e.stopPropagation();e.preventDefault();
+    var txt=p.texto;
+    function listo(){setOk(true);setTimeout(function(){setOk(false);},1500);}
+    function plan2(){try{var t=document.createElement("textarea");t.value=txt;t.style.cssText="position:fixed;opacity:0;top:0;left:0";document.body.appendChild(t);t.select();var r=document.execCommand("copy");document.body.removeChild(t);if(r)listo();else alert("No se pudo copiar.");}catch(x){alert("No se pudo copiar.");}}
+    try{if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(listo,plan2);else plan2();}catch(x){plan2();}
+  }
+  var svg=ok
+    ?h("svg",{width:13,height:13,viewBox:"0 0 24 24",fill:"none",stroke:"#2f6f53",strokeWidth:3,strokeLinecap:"round",strokeLinejoin:"round"},h("path",{d:"M5 12.5l4.5 4.5L19 7.5"}))
+    :h("svg",{width:13,height:13,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:2,strokeLinecap:"round",strokeLinejoin:"round"},h("rect",{x:9,y:9,width:11,height:11,rx:2.5}),h("path",{d:"M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15"}));
+  return h("button",{type:"button",onClick:copiar,onMouseDown:function(e){e.stopPropagation();},title:ok?"Copiado":"Copiar CECO y nombre","aria-label":"Copiar CECO y nombre",
+    style:{flex:"none",display:"inline-flex",alignItems:"center",justifyContent:"center",width:22,height:22,padding:0,borderRadius:7,border:"1px solid "+(ok?"#bfe3cf":"#dbe3ee"),background:ok?"#eaf7f0":"#f6f8fb",color:"#64748b",cursor:"pointer",transition:"all .15s"}},svg);
+}
 function PresTablero(p){
   var h=React.createElement,S=React.useState;
   var _g=S("mtto"),grupo=_g[0],setGrupo=_g[1];
@@ -21467,7 +21483,9 @@ function PresTablero(p){
         h("tbody",null,lista.map(function(x){
           var a=meses.reduce(function(s,m){return s+x.pres[m];},0),b=meses.reduce(function(s,m){return s+x.oc[m];},0),f=meses.reduce(function(s,m){return s+x.fac[m];},0),q=presPct(b,a);
           return h("tr",{key:x.ceco,className:"clic",onClick:function(){p.verCeco(x.ceco);}},
-            h("td",{style:{maxWidth:300,overflow:"hidden",textOverflow:"ellipsis"},title:x.nombre},h("b",null,x.ceco)," ",h("span",{style:{color:"#64748b"}},x.nombre)),
+            h("td",{style:{maxWidth:320},title:x.nombre},h("div",{style:{display:"flex",alignItems:"center",gap:8,minWidth:0}},
+              h("span",{style:{overflow:"hidden",textOverflow:"ellipsis",minWidth:0}},h("b",null,x.ceco)," ",h("span",{style:{color:"#64748b"}},x.nombre)),
+              h(PresCopiar,{texto:x.ceco+(x.nombre?" "+x.nombre:"")}))),
             h("td",null,presCOP(a)),h("td",null,presCOP(b)),h("td",{style:{fontWeight:800,color:presColor(q)}},q==null?"—":q+" %"),
             h("td",{style:{width:80}},h("div",{className:"pr-barra"},h("i",{style:{width:Math.min(100,q||0)+"%",background:presColor(q)}}))),
             h("td",{style:{color:a-b>=0?"#2f6f53":"#b03a2e",fontWeight:700}},presCOP(a-b)),h("td",null,presCOP(f)));
