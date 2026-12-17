@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261216a";
+window.APP_BUILD = "20261216b";
 // Ventanas emergentes (crear compra, solicitud, etc.): un clic fuera de la ventana —o soltar el mouse afuera después de seleccionar texto
 // adentro— ya no las cierra si tienen campos para escribir. Se cierran con la ✕ o con los botones de la propia ventana.
 (function(){
@@ -21695,6 +21695,7 @@ function PresCompraForm(p){
   var h=React.createElement,S=React.useState;
   var _sn=S(function(){try{return JSON.parse(JSON.stringify(p.lineas||[]));}catch(e){return (p.lineas||[]).slice();}}),snap=_sn[0];   // cómo estaba la compra al abrirla (para detectar si otra persona la cambió)
   var base=snap&&snap[0]||{};
+  var _ct=S(false),contrato=_ct[0],setContrato=_ct[1],_mc=S([]),mesesC=_mc[0],setMesesC=_mc[1];   // contrato: la misma requisición en varios meses
   var _f=S({mes:base.mes||((new Date().getFullYear()===p.anio)?new Date().getMonth()+1:1),requi:base.requi||"",fecha:base.fecha||presISO(new Date()),proveedor:base.proveedor||"",cotizacion:base.cotizacion||"",
     oc:base.oc||"",caso_cafe:base.caso_cafe||"",lx:base.lx||"",solicitante:base.solicitante||"",fecha_radicacion:base.fecha_radicacion||"",fecha_soporte:base.fecha_soporte||"",factura:base.factura||""}),f=_f[0],setF=_f[1];
   var _l=S((p.lineas&&p.lineas.length?p.lineas:[{ceco:"",valor:""}]).map(function(x){return {ceco:x.ceco||"",valor:x.valor?Math.round(presNum(x.valor)).toLocaleString("es-CO"):""};})),lin=_l[0],setLin=_l[1];
@@ -21734,12 +21735,26 @@ function PresCompraForm(p){
     if(!f.proveedor.trim()){alert("Escribe el proveedor o la descripción.");return;}
     var buenas=lin.filter(function(x){return x.ceco&&presNum(x.valor);});
     if(!buenas.length){alert("Agrega al menos un centro de costo con su valor.");return;}
+    if(nueva&&contrato){
+      if(!f.requi.trim()){alert("En un contrato escribe el número de requisición: es el mismo para todos los meses.");return;}
+      if(!mesesC.length){alert("Elige al menos un mes del contrato.");return;}
+      if(!confirm("Se van a crear "+mesesC.length+" compras con la requisición "+f.requi.trim()+", una por mes ("+mesesC.slice().sort(function(a,b){return a-b;}).map(function(m){return PRES_MESES_LARGO[m-1];}).join(", ")+"), cada una por "+presCOP(total)+".\n\n¿Continuar?"))return;
+    }
     setOcup(true);
     try{
       var gid=base.grupo_id||("g"+Date.now().toString(36)+Math.random().toString(36).slice(2,6));
       var filas=buenas.map(function(x){return {anio:p.anio,mes:+f.mes,grupo_id:gid,requi:f.requi.trim()||null,fecha:f.fecha||null,proveedor:f.proveedor.trim(),cotizacion:f.cotizacion.trim()||null,
         ceco:String(x.ceco).trim(),valor:presNum(x.valor),lx:f.lx.trim()||null,oc:f.oc.trim()||null,caso_cafe:f.caso_cafe.trim()||null,fecha_radicacion:f.fecha_radicacion||null,
         fecha_soporte:f.fecha_soporte.trim()||null,factura:f.factura.trim()||null,solicitante:f.solicitante.trim()||null,creado_por:p.quien};});
+      // Contrato: una compra por cada mes elegido, con la misma información (cada una sigue sus propios pasos 2 y 3). Todo en una sola operación.
+      if(nueva&&contrato){
+        var ms=mesesC.slice().sort(function(a,b){return a-b;}),todas=[];
+        ms.forEach(function(m,ix){var g=ix===0?gid:("g"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)+ix);filas.forEach(function(x){todas.push(Object.assign({},x,{mes:m,grupo_id:g}));});});
+        var ri=await sb.from("pres_compras").insert(todas).select("id");if(ri.error)throw ri.error;
+        var idsI=(ri.data||[]).map(function(x){return x.id;});
+        if(idsI.length!==todas.length){if(idsI.length)await sb.from("pres_compras").delete().in("id",idsI);throw new Error("La base de datos no confirmó todas las líneas del contrato. No se creó nada.");}
+        p.listo();return;
+      }
       // Guardado atómico en la base de datos (función SQL): todo o nada, y sin que dos guardados se crucen
       var hecho=false;
       var rp=await sb.rpc("pres_guardar_compra",{p_anio:p.anio,p_grupo:gid,p_ids:(snap||[]).map(function(x){return x.id;}).filter(function(x){return x!=null;}),p_filas:filas});
@@ -21788,9 +21803,17 @@ function PresCompraForm(p){
     h("div",{onClick:function(e){e.stopPropagation();},style:{width:640,maxWidth:"100%",maxHeight:"92vh",overflowY:"auto",background:"#fff",borderRadius:20,boxShadow:"0 20px 50px rgba(13,47,92,.25)",padding:"18px 18px 16px"}},
       h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}},h("div",{className:"pr-tit",style:{margin:0}},(base.grupo_id?"Compra":"Nueva compra")+(pd?" · edición autorizada del paso "+pd:etapa===4?" · completa ✅":" · paso "+etapa+" de 3")),
         h("button",{onClick:p.cerrar,style:{border:"none",background:"#f1f5f9",width:32,height:32,borderRadius:16,cursor:"pointer",fontSize:14,color:"#5b6b82"}},"✕")),
+      nueva&&h("label",{style:{display:"flex",alignItems:"center",gap:8,marginBottom:10,fontSize:13,fontWeight:700,color:"#0D2F5C",cursor:"pointer"}},
+        h("input",{type:"checkbox",checked:contrato,onChange:function(e){var on=e.target.checked;setContrato(on);if(on)setMesesC(function(m){return m.length?m:[+f.mes];});}}),"Es contrato (la misma requisición en varios meses)"),
       h("div",{style:{display:"flex",gap:10,flexWrap:"wrap"}},
-        h("label",{style:{display:"block",flex:"1 1 140px"}},h("span",{className:"pr-lbl"},"Mes de la O.C."),h("select",Object.assign({className:"pr-inp",value:f.mes,onChange:function(e){var v=e.target.value;setF(function(o){return Object.assign({},o,{mes:v,mesManual:true});});}},(etapa>=4&&pd!==2)?{disabled:true,title:"Compra completa: para cambiar el mes pide la edición",style:{background:"#f1f5f9",cursor:"not-allowed",opacity:.8}}:{title:"Puedes elegir el mes libremente"}),PRES_MESES_LARGO.map(function(m,i){return h("option",{key:i,value:i+1},m);}))),
+        h("label",{style:{display:(nueva&&contrato)?"none":"block",flex:"1 1 140px"}},h("span",{className:"pr-lbl"},"Mes de la O.C."),h("select",Object.assign({className:"pr-inp",value:f.mes,onChange:function(e){var v=e.target.value;setF(function(o){return Object.assign({},o,{mes:v,mesManual:true});});}},(etapa>=4&&pd!==2)?{disabled:true,title:"Compra completa: para cambiar el mes pide la edición",style:{background:"#f1f5f9",cursor:"not-allowed",opacity:.8}}:{title:"Puedes elegir el mes libremente"}),PRES_MESES_LARGO.map(function(m,i){return h("option",{key:i,value:i+1},m);}))),
         campo("N° Requisición","requi",null,B1),campo("Fecha","fecha","date",Object.assign({onChange:function(e){var v=e.target.value;setF(function(o){var n=Object.assign({},o,{fecha:v});if(nueva&&!o.mesManual&&v&&+v.slice(0,4)===p.anio)n.mes=+v.slice(5,7);return n;});}},B1))),
+      nueva&&contrato&&h("div",{style:{marginTop:10,background:"#f6f8fb",borderRadius:12,padding:"10px 12px"}},
+        h("div",{className:"pr-lbl"},"Meses del contrato ("+mesesC.length+")"),
+        h("div",{style:{display:"flex",gap:6,flexWrap:"wrap",marginTop:4}},PRES_MESES_LARGO.map(function(nm,i){var on=mesesC.indexOf(i+1)>=0;
+          return h("button",{key:i,type:"button",onClick:function(){setMesesC(function(l){return l.indexOf(i+1)>=0?l.filter(function(x){return x!==i+1;}):l.concat([i+1]);});},
+            style:{padding:"6px 10px",borderRadius:20,border:"1px solid "+(on?"#0D2F5C":"#d8e0ea"),background:on?"#0D2F5C":"#fff",color:on?"#fff":"#0D2F5C",fontWeight:700,fontSize:12,cursor:"pointer"}},nm.slice(0,3));})),
+        h("div",{style:{fontSize:12,color:"#64748b",marginTop:6}},"Se crea una compra por cada mes con la misma información"+(mesesC.length?". Total del contrato: "+presCOP(total*mesesC.length):"")+".")),
       h("div",{style:{display:"flex",gap:10,flexWrap:"wrap",marginTop:10}},campo("Proveedor / descripción","proveedor",null,B1),campo("Cotización / remisión","cotizacion",null,B1)),
       h("div",{style:{display:"flex",gap:10,flexWrap:"wrap",marginTop:10}},campo("Solicitante","solicitante",null,Object.assign({list:"pres-sol"},B1))),
       h("datalist",{id:"pres-lx"},["OK","N/A","Pendiente"].map(function(x){return h("option",{key:x,value:x});})),
