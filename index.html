@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261215g";
+window.APP_BUILD = "20261215h";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -20866,6 +20866,7 @@ function presVisible(u){if(!u)return false;if(!PRES_ACTIVO)return u.username==="
 function presEsAdmin(u){if(!u)return false;if(u.username==="admin")return true;return !String(u.cargo||"").trim();}
 function presNum(v){if(v==null||v==="")return 0;if(typeof v==="number")return isFinite(v)?v:0;var s=String(v).replace(/[^\d,.\-]/g,"");if(/,\d{1,2}$/.test(s))s=s.replace(/\./g,"").replace(",",".");else s=s.replace(/[.,](?=\d{3}(\D|$))/g,"").replace(",",".");var n=parseFloat(s);return isFinite(n)?n:0;}
 function presCOP(n){n=Math.round(n||0);return (n<0?"−$ ":"$ ")+Math.abs(n).toLocaleString("es-CO");}
+function presN(n){return Math.round(n||0).toLocaleString("es-CO");}   // número completo, sin símbolo (tablas compactas)
 function presM(n){return presCOP(n);}   // cifra completa, sin abreviar (antes: "12 M", "1,75 mil M")
 function presPct(a,b){return b?Math.round(a/b*100):null;}
 function presISO(v){
@@ -21020,7 +21021,7 @@ var PRES_CSS=".pr-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax
 ".pr-barra{height:8px;background:#eef2f7;border-radius:99px;overflow:hidden}.pr-barra i{display:block;height:100%;border-radius:99px}"+
 ".pr-compra{border:1px solid #e6ebf2;border-radius:14px;padding:12px 14px;margin-bottom:10px;background:#fff}.pr-chip{display:inline-block;font-size:11px;font-weight:700;background:#eef3f9;color:#0D2F5C;border-radius:20px;padding:2px 9px;margin:2px 4px 2px 0}"+
 ".pr-sc-top{overflow-x:auto;overflow-y:hidden;height:15px;margin:0 0 4px}.pr-sc-top>div{height:1px}.pr-sc-main{overflow-x:auto;-webkit-overflow-scrolling:touch}.pr-sc.desborda .pr-sc-main{cursor:grab}.pr-sc-main.arrastrando{cursor:grabbing !important;user-select:none}@media (min-width:768px){.pr-sc-top{position:sticky;top:0;z-index:4;background:rgba(255,255,255,.94)}}"+
-".pr-xlw{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #e3eaf3;border-radius:16px;background:#fff;margin-bottom:16px;box-shadow:0 2px 10px rgba(13,47,92,.06)}.pr-xl{border-collapse:separate;border-spacing:0;width:100%;font-size:12.5px;color:#334155}.pr-xl th{background:linear-gradient(180deg,#f4f8fd 0%,#e8eff8 100%);border-bottom:2px solid #c9d6e8;border-right:1px solid rgba(13,47,92,.06);padding:10px 9px;text-align:center;font-weight:800;font-size:10.5px;line-height:1.25;color:#0D2F5C;text-transform:uppercase;letter-spacing:.5px;min-width:56px}.pr-xl th:last-child,.pr-xl td:last-child{border-right:none}.pr-xl td{border-bottom:1px solid #eef2f7;border-right:1px solid #f4f7fb;padding:8px 9px;text-align:center;white-space:nowrap;background:#fff;font-variant-numeric:tabular-nums}.pr-xl th:first-child,.pr-xl td:first-child{padding-left:16px}.pr-xl th:last-child,.pr-xl td:last-child{padding-right:16px}.pr-xl td.xl-l{text-align:left;max-width:300px;overflow:hidden;text-overflow:ellipsis}.pr-xl tbody tr:nth-child(even) td{background:#fafcff}.pr-xl tbody tr:hover td{background:#eef4fc}.pr-xl tbody tr:last-child td{border-bottom:none}.pr-xl tr.xl-tot td{background:#f1f6fc;font-weight:800;color:#0D2F5C;border-top:2px solid #c9d6e8;border-bottom:none}.pr-tabla.hov tbody tr:hover td{background:#f4f8fd}.pr-tc{border-collapse:collapse;width:100%;font-size:11.5px}.pr-tc th{padding:8px 7px;font-size:10px;color:#64748b;text-transform:uppercase;letter-spacing:.3px;border-bottom:1px solid #e6ebf2;white-space:nowrap;background:#fbfcfe}.pr-tc td{padding:6px 7px;border-bottom:1px solid #f0f3f7;white-space:nowrap;vertical-align:middle;color:#334155}.pr-tc tbody tr:hover td{background:#f4f8fd}.pr-tc .pr-chip{margin:0 4px 0 0}"+
+".pr-fit{table-layout:fixed;width:100%;min-width:980px;font-size:10.5px}.pr-fit th,.pr-fit td{padding:5px 3px;white-space:nowrap}.pr-fit th{font-size:9.5px}.pr-fit td:first-child,.pr-fit th:first-child{padding-left:8px}.pr-fit .pr-celda{width:100%;box-sizing:border-box;font-size:10px;padding:3px 2px;text-align:right}.pr-fit .pr-sel{width:100%;padding:3px 2px;font-size:10px}.pr-xlw{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #e3eaf3;border-radius:16px;background:#fff;margin-bottom:16px;box-shadow:0 2px 10px rgba(13,47,92,.06)}.pr-xl{border-collapse:separate;border-spacing:0;width:100%;font-size:12.5px;color:#334155}.pr-xl th{background:linear-gradient(180deg,#f4f8fd 0%,#e8eff8 100%);border-bottom:2px solid #c9d6e8;border-right:1px solid rgba(13,47,92,.06);padding:10px 9px;text-align:center;font-weight:800;font-size:10.5px;line-height:1.25;color:#0D2F5C;text-transform:uppercase;letter-spacing:.5px;min-width:56px}.pr-xl th:last-child,.pr-xl td:last-child{border-right:none}.pr-xl td{border-bottom:1px solid #eef2f7;border-right:1px solid #f4f7fb;padding:8px 9px;text-align:center;white-space:nowrap;background:#fff;font-variant-numeric:tabular-nums}.pr-xl th:first-child,.pr-xl td:first-child{padding-left:16px}.pr-xl th:last-child,.pr-xl td:last-child{padding-right:16px}.pr-xl td.xl-l{text-align:left;max-width:300px;overflow:hidden;text-overflow:ellipsis}.pr-xl tbody tr:nth-child(even) td{background:#fafcff}.pr-xl tbody tr:hover td{background:#eef4fc}.pr-xl tbody tr:last-child td{border-bottom:none}.pr-xl tr.xl-tot td{background:#f1f6fc;font-weight:800;color:#0D2F5C;border-top:2px solid #c9d6e8;border-bottom:none}.pr-tabla.hov tbody tr:hover td{background:#f4f8fd}.pr-tc{border-collapse:collapse;width:100%;font-size:11.5px}.pr-tc th{padding:8px 7px;font-size:10px;color:#64748b;text-transform:uppercase;letter-spacing:.3px;border-bottom:1px solid #e6ebf2;white-space:nowrap;background:#fbfcfe}.pr-tc td{padding:6px 7px;border-bottom:1px solid #f0f3f7;white-space:nowrap;vertical-align:middle;color:#334155}.pr-tc tbody tr:hover td{background:#f4f8fd}.pr-tc .pr-chip{margin:0 4px 0 0}"+
 "@media (min-width:768px){.pres-root .app-topbar{width:208px !important}.pres-root .app-content{margin-left:208px !important;width:calc(100% - 208px) !important;padding:24px 16px 64px !important}}"+
 ".pr-est{font-size:10.5px;font-weight:800;border-radius:20px;padding:2px 9px;white-space:nowrap}"+
 ".pr-inp{width:100%;padding:8px 10px;border-radius:9px;border:1px solid #d8e0ea;font-family:inherit;font-size:13px;box-sizing:border-box}.pr-celda{width:104px;padding:5px 6px;border-radius:7px;border:1px solid #e2e8f0;text-align:right;font-family:inherit;font-size:12px}.pr-celda.cambio{background:#fff8e1;border-color:#f0c36d}"+
@@ -21206,7 +21207,7 @@ function PresTablaPresupuesto(p){
       onChange:function(e){var n=presNum(e.target.value);setBor(function(b){var o=Object.assign({},b);if(Math.round(n)===Math.round(presNum((f.valores||{})[m])))delete o[k];else o[k]=n;return o;});}});};
   var normales=filas.filter(function(f){return f.grupo!=="inicial";}),inicial=filas.filter(function(f){return f.grupo==="inicial";})[0];
   var totalMes=function(lista,m){return lista.reduce(function(a,f){return a+val(f,m);},0);};
-  var filaTot=function(lbl,lista){var v=PRES_MESES.map(function(x,i){return totalMes(lista,i+1);});return h("tr",{className:"tot",key:lbl},h("td",null,lbl),h("td",null),v.map(function(n,i){return h("td",{key:i},presM(n));}),h("td",null,presM(v.reduce(function(a,b){return a+b;},0))),h("td",null));};
+  var filaTot=function(lbl,lista){var v=PRES_MESES.map(function(x,i){return totalMes(lista,i+1);});return h("tr",{className:"tot",key:lbl},h("td",null,lbl),h("td",null),v.map(function(n,i){return h("td",{key:i},presN(n));}),h("td",null,presN(v.reduce(function(a,b){return a+b;},0))),h("td",null));};
   return h("div",{className:"pr-caja"},
     h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap",marginBottom:10}},
       h("div",{className:"pr-tit",style:{margin:0}},"Presupuesto "+p.anio+" por centro de costo"),
@@ -21214,17 +21215,18 @@ function PresTablaPresupuesto(p){
         cambios>0&&h("button",{className:"pr-btn",onClick:function(){setBor({});}},"Descartar"),
         h("button",{className:"pr-btn prim",disabled:!cambios||ocup,onClick:guardar},ocup?"Guardando…":"💾 Guardar"+(cambios?" ("+cambios+")":"")))),
     !normales.length?h("div",{style:{color:"#64748b",fontSize:13}},"Aún no hay presupuesto para "+p.anio+". Cárgalo desde el Excel con el botón de arriba."):
-    h(PresScroll,null,h("table",{className:"pr-tabla"},
+    h(PresScroll,null,h("table",{className:"pr-tabla pr-fit"},
+      h("colgroup",null,h("col",{key:"c",style:{width:"13.5%"}}),h("col",{key:"g",style:{width:"6%"}}),PRES_MESES.map(function(x,i){return h("col",{key:"m"+i,style:{width:"5.6%"}});}),h("col",{key:"t",style:{width:"9%"}}),h("col",{key:"a",style:{width:"3%"}})),
       h("thead",null,h("tr",null,["Centro de costo","Grupo"].concat(PRES_MESES,["Total",""]).map(function(c,i){return h("th",{key:i},c);}))),
       h("tbody",null,normales.map(function(f){var tot=PRES_MESES.reduce(function(a,x,i){return a+val(f,i+1);},0);
-          return h("tr",{key:f.id},h("td",null,h("b",null,f.ceco)," ",h("span",{style:{color:"#64748b",fontSize:11.5}},f.nombre)),
+          return h("tr",{key:f.id},h("td",{title:f.ceco+" "+f.nombre,style:{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",textAlign:"left"}},h("b",null,f.ceco)," ",h("span",{style:{color:"#64748b",fontSize:10}},f.nombre)),
             h("td",null,p.admin?h("select",{className:"pr-sel",style:{padding:"4px 6px",fontSize:11.5},value:f.grupo,onChange:function(e){cambiarGrupo(f,e.target.value);}},h("option",{value:"mtto"},"Mtto"),h("option",{value:"calidad"},"Calidad")):PRES_GRUPOS[f.grupo]),
-            PRES_MESES.map(function(x,i){return h("td",{key:i},celda(f,i+1));}),h("td",{style:{fontWeight:800}},presM(tot)),
+            PRES_MESES.map(function(x,i){return h("td",{key:i},celda(f,i+1));}),h("td",{style:{fontWeight:800}},presN(tot)),
             h("td",null,p.admin&&h("button",{className:"pr-btn rojo",style:{padding:"4px 8px"},title:"Quitar del presupuesto",onClick:function(){quitar(f);}},"✕")));}),
         filaTot("Total presupuesto",normales),filaTot("Mantenimiento",normales.filter(function(f){return f.grupo==="mtto";})),filaTot("Calidad",normales.filter(function(f){return f.grupo==="calidad";})),
         inicial&&h("tr",{key:"ini"},h("td",null,h("b",null,"Presupuesto inicial")),h("td",null,"Referencia"),PRES_MESES.map(function(x,i){return h("td",{key:i},celda(inicial,i+1));}),
-          h("td",{style:{fontWeight:800}},presM(PRES_MESES.reduce(function(a,x,i){return a+val(inicial,i+1);},0))),h("td",null))))),
-    h("div",{style:{fontSize:11.5,color:"#94a3b8",marginTop:8}},"Los valores en amarillo aún no se han guardado. El presupuesto inicial es solo de referencia: el saldo se calcula con el presupuesto por centro de costo."));
+          h("td",{style:{fontWeight:800}},presN(PRES_MESES.reduce(function(a,x,i){return a+val(inicial,i+1);},0))),h("td",null))))),
+    h("div",{style:{fontSize:11.5,color:"#94a3b8",marginTop:8}},"Valores en pesos (COP). Los valores en amarillo aún no se han guardado. El presupuesto inicial es solo de referencia: el saldo se calcula con el presupuesto por centro de costo."));
 }
 
 // ── Formulario de compra (una requisición repartida entre varios CECO) ──
