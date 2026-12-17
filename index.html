@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261215f";
+window.APP_BUILD = "20261215g";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -21469,7 +21469,8 @@ function PresupuestoApp(props){
   var h=React.createElement,S=React.useState;
   var me=props.initialUser,admin=presEsAdmin(me),quien=me&&(me.nombre||me.username)||"";
   var _s=S("tablero"),sub=_s[0],setSub=_s[1];
-  var _a=S(new Date().getFullYear()),anio=_a[0],setAnio=_a[1];
+  // El módulo recuerda el último año que estabas viendo (antes siempre abría en el año actual y parecía que no se había guardado el nuevo)
+  var _a=S(function(){try{var v=parseInt(localStorage.getItem("pres_anio"),10);if(v>=2000&&v<=2100)return v;}catch(e){}return new Date().getFullYear();}),anio=_a[0],setAnio=function(v){try{localStorage.setItem("pres_anio",String(v));}catch(e){}_a[1](v);};
   var _d=S(null),d=_d[0],setD=_d[1];
   var _e=S(null),err=_e[0],setErr=_e[1];
   var _c=S(""),ceco=_c[0],setCeco=_c[1];
