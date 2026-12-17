@@ -1263,7 +1263,21 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261215y";
+window.APP_BUILD = "20261215z";
+// Ventanas emergentes (crear compra, solicitud, etc.): un clic fuera de la ventana —o soltar el mouse afuera después de seleccionar texto
+// adentro— ya no las cierra si tienen campos para escribir. Se cierran con la ✕ o con los botones de la propia ventana.
+(function(){
+  function esFondoConCampos(el){
+    try{
+      if(!el||el.nodeType!==1||el===document.body||el===document.documentElement)return false;
+      var cs=getComputedStyle(el);if(cs.position!=="fixed")return false;
+      var r=el.getBoundingClientRect();if(r.width<innerWidth*0.9||r.height<innerHeight*0.9)return false;
+      return !!el.querySelector("input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]),textarea,select");
+    }catch(e){return false;}
+  }
+  function bloquear(e){if(esFondoConCampos(e.target)){e.stopPropagation();if(e.type==="click")e.preventDefault();}}
+  ["click","mousedown","mouseup","pointerdown","pointerup","touchstart","touchend"].forEach(function(t){document.addEventListener(t,bloquear,true);});
+})();
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
