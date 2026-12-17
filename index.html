@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261215x";
+window.APP_BUILD = "20261215y";
 // ExcelJS y SheetJS (~1,8 MB) se cargan en diferido para que la app abra más rápido; antes de usarlas, la función espera a que estén listas.
 // Librerías pesadas: no se descargan al abrir la app; se piden la primera vez que hacen falta
 // (y en segundo plano unos segundos después de abrir, para que al imprimir o importar ya estén listas).
@@ -21463,6 +21463,19 @@ function PresTablaPresupuesto(p){
     setOcup(true);
     try{
       var porCeco={};Object.keys(bor).forEach(function(k){var c=k.split("|");(porCeco[c[0]]=porCeco[c[0]]||{})[c[1]]=bor[k];});
+      // Guardado atómico en la base de datos (función SQL): todo o nada, revisando conflictos dentro de la misma operación
+      var hecho=false,pay=[];
+      for(var ce0 in porCeco){var f0=filas.filter(function(x){return x.ceco===ce0;})[0];if(!f0)continue;
+        var esp={};Object.keys(porCeco[ce0]).forEach(function(m){var k=ce0+"|"+m;esp[m]=BASE.current[k]!==undefined?BASE.current[k]:presNum((f0.valores||{})[m]);});
+        pay.push({id:f0.id,ceco:ce0,cambios:porCeco[ce0],esperado:esp});}
+      var rp=await sb.rpc("pres_guardar_presupuesto",{p_cambios:pay});
+      if(rp.error){
+        var em=String(rp.error.message||"");
+        if(/CONFLICTO/.test(em)){var det=em.replace(/^.*CONFLICTO\|?/,"").replace(/\|/g," · ");alert("No se guardó nada porque otra persona cambió una casilla mientras editabas ("+det+").\n\nSe cargan los valores más recientes; tus cambios siguen marcados en amarillo para que decidas.");p.recargar();setOcup(false);return;}
+        if(rp.error.code==="PGRST202"||/Could not find the function|does not exist|schema cache/i.test(em)){hecho=false;}
+        else throw rp.error;
+      }else{hecho=true;}
+      if(hecho){setBor({});BASE.current={};CAMBIOS_SIN_GUARDAR=null;p.recargar();setOcup(false);return;}
       // 1) Leer lo más reciente de la base y revisar que nadie haya cambiado esas mismas casillas
       var frescos={},conf=[];
       for(var ceco in porCeco){var f=filas.filter(function(x){return x.ceco===ceco;})[0];if(!f)continue;
@@ -21695,6 +21708,20 @@ function PresCompraForm(p){
       var filas=buenas.map(function(x){return {anio:p.anio,mes:+f.mes,grupo_id:gid,requi:f.requi.trim()||null,fecha:f.fecha||null,proveedor:f.proveedor.trim(),cotizacion:f.cotizacion.trim()||null,
         ceco:String(x.ceco).trim(),valor:presNum(x.valor),lx:f.lx.trim()||null,oc:f.oc.trim()||null,caso_cafe:f.caso_cafe.trim()||null,fecha_radicacion:f.fecha_radicacion||null,
         fecha_soporte:f.fecha_soporte.trim()||null,factura:f.factura.trim()||null,solicitante:f.solicitante.trim()||null,creado_por:p.quien};});
+      // Guardado atómico en la base de datos (función SQL): todo o nada, y sin que dos guardados se crucen
+      var hecho=false;
+      var rp=await sb.rpc("pres_guardar_compra",{p_anio:p.anio,p_grupo:gid,p_ids:(snap||[]).map(function(x){return x.id;}).filter(function(x){return x!=null;}),p_filas:filas});
+      if(rp.error){
+        var em=String(rp.error.message||"");
+        if(/CONFLICTO/.test(em)){alert("Otra persona modificó esta compra mientras la tenías abierta.\n\nNo se guardó nada para no pisar su trabajo. Se va a mostrar lo más reciente; vuelve a hacer tu cambio.");p.listo();return;}
+        if(rp.error.code==="PGRST202"||/Could not find the function|does not exist|schema cache/i.test(em)){hecho=false;}   // la función aún no está creada en Supabase: se usa el guardado por pasos
+        else throw rp.error;
+      }else{
+        var rd=rp.data||{};
+        if(+rd.n!==filas.length||Math.round(+rd.suma)!==Math.round(filas.reduce(function(a,x){return a+x.valor;},0)))throw new Error("La verificación después de guardar no coincide. Revisa la compra.");
+        hecho=true;
+      }
+      if(!hecho){
       // 1) Si la compra ya existía, verificar que nadie la haya cambiado desde que se abrió
       var K=function(x){return [x.id,x.mes,x.requi,x.fecha,x.proveedor,x.cotizacion,x.ceco,Math.round(presNum(x.valor)),x.lx,x.oc,x.caso_cafe,x.fecha_radicacion,x.fecha_soporte,x.factura,x.solicitante].map(function(v){return v==null?"":String(v);}).join("¦");};
       var viejos=[];
@@ -21719,6 +21746,7 @@ function PresCompraForm(p){
       if(vf.error)throw vf.error;
       var sumaEsp=filas.reduce(function(a,x){return a+x.valor;},0),sumaObt=(vf.data||[]).reduce(function(a,x){return a+presNum(x.valor);},0);
       if((vf.data||[]).length!==filas.length||Math.round(sumaEsp)!==Math.round(sumaObt))throw new Error("La verificación después de guardar no coincide ("+(vf.data||[]).length+" líneas leídas de "+filas.length+"). Revisa la compra.");
+      }
       if(aut){try{await presEdGuardar(Object.assign({},aut,{estado:"usada",usada_ts:new Date().toISOString()}));}catch(e2){console.warn("No se pudo marcar la edición como usada",e2);}}
       p.listo();
     }catch(e){alert("No se pudo guardar: "+((e&&e.message)||e));setOcup(false);}
