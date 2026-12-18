@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261216d";
+window.APP_BUILD = "20261218a";
 // Ventanas emergentes (crear compra, solicitud, etc.): un clic fuera de la ventana —o soltar el mouse afuera después de seleccionar texto
 // adentro— ya no las cierra si tienen campos para escribir. Se cierran con la ✕ o con los botones de la propia ventana.
 (function(){
@@ -13682,13 +13682,24 @@ var cargoActivo=initialUser&&initialUser.cargo||tecObj&&tecObj.cargo||"";var isL
 var _useState43=useState(function(){return _bk0&&_bk0.current?Object.assign(emptyCard(),_bk0.current):emptyCard();}),_useState44=_slicedToArray(_useState43,2),current=_useState44[0],setCurrent=_useState44[1];// tarjeta activa
 // Resetear área solo si cambia el tecObj (no si ya tenemos cargo del initialUser)
 var _prevTec=React.useRef(null);useEffect(function(){var _pt=_prevTec.current;_prevTec.current=tecObj;if(!tecObj||initialUser&&initialUser.cargo)return;if(!_pt)return;var newBase=isLocativo?locList:isMetrologia?metEqs.length>0?metEqs:eqList:eqList;setCurrent(function(c){return Object.assign({},c,{area:"",otraArea:"",desc:"",hi:"",hf:"",pendiente:false,id:gid()});});setReal([]);},[tecObj]);useEffect(function(){try{if(real.length||current.desc&&current.desc.trim()||current.area||current.hf){ls(_bkKey,{ts:Date.now(),real:real,current:current,tipo:tipo,operarioTurno:operarioTurno,operarioTurnoNombre:operarioTurnoNombre,fecha:fecha,turno:turno});}else localStorage.removeItem(_bkKey);}catch(eB){}},[real,current,tipo,operarioTurno,operarioTurnoNombre,fecha,turno]);// La hora de inicio se asigna sola y no se edita: la 1.ª actividad arranca a la hora de entrada del turno (o donde terminó el último reporte de hoy); desde la 2.ª, donde termina la anterior
+// Hora fin más tardía de los seguimientos de pendientes que este técnico hizo ese día (opcionalmente dentro de un rango): cuentan como trabajo del día
+function segMaxHf(ini,fin){var mx="",nom=tecNombreActivo;
+  (allEntries||[]).forEach(function(e){(e.pendientes||[]).forEach(function(p){(p.seguimientos||[]).forEach(function(sg){
+    if(!sg||!sg.hf||!sg.ts||sg.tecnico!==nom)return;
+    var d="";try{d=new Date(sg.ts).toLocaleDateString("en-CA",{timeZone:"America/Bogota"});}catch(x){return;}
+    if(d!==fecha)return;if(ini&&sg.hf<ini)return;if(fin&&sg.hf>fin)return;
+    if(sg.hf>mx)mx=sg.hf;});});});
+  return mx;}
 var hiAuto=(function(){
-  if(real.length>0)return real[real.length-1].hf||"";
+  if(real.length>0){var ult=real[real.length-1].hf||"";var mt0=String(turno||"").match(/(\d{1,2}):(\d{2})\s*[-–]\s*(\d{1,2}):(\d{2})/);
+    var sgm=mt0?segMaxHf(ult,("0"+mt0[3]).slice(-2)+":"+mt0[4]):segMaxHf(ult,"");   // seguimiento hecho después de la última actividad
+    return sgm&&sgm>ult?sgm:ult;}
   var m=String(turno||"").match(/(\d{1,2}):(\d{2})\s*[-–]\s*(\d{1,2}):(\d{2})/);
   if(!m)return "";
   var ini=("0"+m[1]).slice(-2)+":"+m[2],fin=("0"+m[3]).slice(-2)+":"+m[4],sug=ini;
   if(fin>ini){var lab=tecCode?"M"+tecCode+" · "+tecNombreActivo:tecNombreActivo,mx="";
     (allEntries||[]).forEach(function(e){if(e.fecha===fecha&&e.tecnico===lab)(e.realizadas||[]).forEach(function(r){if(r.hf&&r.hf>mx&&r.hf>=ini&&r.hf<=fin)mx=r.hf;});});
+    var sg1=segMaxHf(ini,fin);if(sg1&&sg1>mx)mx=sg1;   // también cuentan los seguimientos de pendientes hechos hoy
     if(mx&&mx>sug)sug=mx;}
   if(fecha===todayS()&&sug>nowT())return "";   // todavía no llega esa hora: no se fija y se puede escribir
   return sug;
