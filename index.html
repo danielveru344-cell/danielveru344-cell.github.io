@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261221k";
+window.APP_BUILD = "20261221l";
 // Ventanas emergentes (crear compra, solicitud, etc.): un clic fuera de la ventana —o soltar el mouse afuera después de seleccionar texto
 // adentro— ya no las cierra si tienen campos para escribir. Se cierran con la ✕ o con los botones de la propia ventana.
 (function(){
@@ -13953,6 +13953,29 @@ function btkEjemplos(entries,cat){
   var a=top[0]||limp[0]||(cat[0]&&cat[0].nombre)||"",b=top[1]||limp[1]||a;
   return {a:btkBonito(a),b:btkBonito(b)};
 }
+// Selector de equipo con búsqueda (en vez de un desplegable largo que se sale de la pantalla)
+function BtkEquipoPick(p){
+  var h=React.createElement,S=React.useState,NV="#0D2F5C";
+  var _a=S(false),ab=_a[0],setAb=_a[1],_t=S(""),tx=_t[0],setTx=_t[1];
+  var q=btkN(tx).split(" ").filter(Boolean);
+  var res=p.cat.filter(function(c){return q.every(function(w){return c.n.indexOf(w)>=0;});});
+  function elegir(v){p.onChange(v);setAb(false);setTx("");}
+  var it=function(k,txt,v,sel){return h("button",{key:k,type:"button",onMouseDown:function(e){e.preventDefault();},onClick:function(){elegir(v);},
+    style:{display:"block",width:"100%",boxSizing:"border-box",textAlign:"left",border:"none",borderBottom:"1px solid #f0f3f7",background:sel?"#eef3f9":"#fff",color:NV,padding:"9px 11px",fontSize:13,fontWeight:sel?800:600,cursor:"pointer",whiteSpace:"normal",wordBreak:"break-word"}},txt);};
+  return h("div",{style:{width:"100%",boxSizing:"border-box"}},
+    h("div",{style:{position:"relative"}},
+      h("input",{style:{width:"100%",boxSizing:"border-box",padding:"9px 34px 9px 11px",borderRadius:10,border:"1px solid #d8e0ea",fontFamily:"inherit",fontSize:13,color:NV,background:"#fff",textOverflow:"ellipsis"},
+        placeholder:p.value?"":"Todos los equipos (ranking) · escribe para buscar",value:ab?tx:(p.value||""),autoComplete:"off",
+        onFocus:function(e){setAb(true);setTx("");e.target.select();},onChange:function(e){setTx(e.target.value);setAb(true);},
+        onBlur:function(){setTimeout(function(){setAb(false);},120);},
+        onKeyDown:function(e){if(e.key==="Enter"){e.preventDefault();if(res.length)elegir(res[0].nombre);}else if(e.key==="Escape"){setAb(false);}}}),
+      (p.value||tx)&&h("button",{type:"button",title:"Quitar equipo",onMouseDown:function(e){e.preventDefault();},onClick:function(){elegir("");},style:{position:"absolute",right:6,top:"50%",transform:"translateY(-50%)",border:"none",background:"#f1f5f9",width:22,height:22,borderRadius:11,cursor:"pointer",color:"#5b6b82",fontSize:11}},"✕")),
+    ab&&h("div",{style:{marginTop:4,border:"1px solid #d8e0ea",borderRadius:10,maxHeight:220,overflowY:"auto",background:"#fff"}},
+      it("todos","Todos los equipos (ranking)","",!p.value),
+      res.slice(0,60).map(function(c){return it(c.n,c.nombre,c.nombre,p.value===c.nombre);}),
+      !res.length&&h("div",{style:{padding:"10px 11px",fontSize:12.5,color:"#8a96a8"}},"No hay equipos con ese nombre."),
+      res.length>60&&h("div",{style:{padding:"8px 11px",fontSize:11.5,color:"#8a96a8"}},"Hay "+(res.length-60)+" más: escribe para afinar.")));
+}
 function ConsultaView(props){
   var h=React.createElement,S=React.useState,entries=props.entries||[];
   var hoy=new Date().toLocaleDateString("en-CA",{timeZone:"America/Bogota"}),NV="#0D2F5C";
@@ -13997,10 +14020,10 @@ function ConsultaView(props){
         h("input",{style:Object.assign({flex:1,minWidth:0},inp),placeholder:"Ej: ¿cuáles fueron los paros de "+ej+" ayer?",value:q,onChange:function(e){setQ(e.target.value);},autoComplete:"off"}),
         h("button",{type:"submit",style:bt(true)},"Preguntar")),
       h("div",{style:{display:"flex",gap:6,flexWrap:"wrap",marginTop:10}},ejemplos.map(function(t){return h("button",{key:t,type:"button",onClick:function(){preguntar(t);},style:{border:"none",background:"#eef3f9",color:NV,borderRadius:20,padding:"4px 11px",fontSize:11.5,fontWeight:600,cursor:"pointer"}},t);}))),
-    h("div",{style:{background:"#fff",border:"1.5px solid rgba(13,47,92,0.10)",borderRadius:16,padding:"14px 16px",marginBottom:14,boxSizing:"border-box",maxWidth:"100%",overflow:"hidden"}},
+    h("div",{style:{background:"#fff",border:"1.5px solid rgba(13,47,92,0.10)",borderRadius:16,padding:"14px 16px",marginBottom:14,boxSizing:"border-box",maxWidth:"100%"}},
       h("div",{style:{fontFamily:"Montserrat",fontWeight:800,fontSize:13,color:NV,marginBottom:10}},"⏱️ Resumen rápido por equipo"),
       h("div",{style:{display:"flex",flexDirection:"column",gap:8}},
-        h("select",{style:Object.assign({},inp,{width:"100%",maxWidth:"100%",boxSizing:"border-box",textOverflow:"ellipsis"}),value:eqSel,onChange:function(e){setEqSel(e.target.value);}},[h("option",{key:"",value:""},"Todos los equipos (ranking)")].concat(cat.map(function(c){return h("option",{key:c.n,value:c.nombre},c.nombre);}))),
+        h(BtkEquipoPick,{cat:cat,value:eqSel,onChange:setEqSel}),
         h("div",{style:{display:"flex",gap:8}},
           h("select",{style:Object.assign({},inp,{flex:"1 1 0",minWidth:0,maxWidth:"100%",boxSizing:"border-box"}),value:perSel,onChange:function(e){setPerSel(e.target.value);}},[["hoy","Hoy"],["ayer","Ayer"],["7d","Últimos 7 días"],["30d","Últimos 30 días"],["mes","Este mes"],["mesp","Mes pasado"],["anio","Este año"],["todo","Todo el historial"],["custom","Fechas…"]].map(function(o){return h("option",{key:o[0],value:o[0]},o[1]);})),
           h("button",{type:"button",style:Object.assign({},bt(true),{flex:"0 0 auto",whiteSpace:"nowrap"}),onClick:resumen},"Ver resumen")),
