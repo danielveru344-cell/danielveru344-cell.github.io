@@ -956,10 +956,11 @@ html body .mtto-toolbar>div>div.mtto-tabs2.mtto-tabs2{order:10 !important;flex:1
   display:flex;overflow-x:auto;scroll-snap-type:x mandatory;
   -webkit-overflow-scrolling:touch;scrollbar-width:none;
   width:100%;max-width:390px;margin:0 auto;
+  overscroll-behavior-x:contain;
 }
 .module-pager::-webkit-scrollbar{display:none;}
 .module-page{
-  flex:0 0 100%;min-width:0;scroll-snap-align:start;
+  flex:0 0 100%;min-width:0;scroll-snap-align:start;scroll-snap-stop:always;   /* un deslizamiento mueve solo una página, aunque se haga rápido */
   display:flex;flex-direction:column;gap:13px;
 }
 .module-dots{display:flex;justify-content:center;gap:7px;margin-top:18px;}
@@ -1263,7 +1264,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261221l";
+window.APP_BUILD = "20261221m";
 // Ventanas emergentes (crear compra, solicitud, etc.): un clic fuera de la ventana —o soltar el mouse afuera después de seleccionar texto
 // adentro— ya no las cierra si tienen campos para escribir. Se cierran con la ✕ o con los botones de la propia ventana.
 (function(){
