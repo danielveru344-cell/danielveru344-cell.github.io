@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261221d";
+window.APP_BUILD = "20261221e";
 // Ventanas emergentes (crear compra, solicitud, etc.): un clic fuera de la ventana —o soltar el mouse afuera después de seleccionar texto
 // adentro— ya no las cierra si tienen campos para escribir. Se cierran con la ✕ o con los botones de la propia ventana.
 (function(){
@@ -15034,6 +15034,7 @@ function parseFMAN009(arrayBuffer,nombreArchivo){
     // se hace en los meses del área, para que las dos esclusas salgan juntas con ella.
     if(padre&&!e.marcas.some(function(mk){return padre.marcas.some(function(m){return m.mes===mk.mes;});})){
       reubicadas.push({nombre:e.nombre,area:padre.nombre,antes:e.marcas.map(function(x){return x.mes;}),ahora:padre.marcas.map(function(x){return x.mes;})});
+      e.marcasPropias=e.marcas;   // además de ir con el área, conserva una hoja propia en su mes del Excel
       e.marcas=padre.marcas.map(function(m){return{mes:m.mes,frecuencia:m.frecuencia};});
     }
     var slot=e.tipo==="personal"?"c41":"c56";
@@ -15071,6 +15072,14 @@ function parseFMAN009(arrayBuffer,nombreArchivo){
           area_codigo:f.codigo||null,area_nombre:f.nombre,   // una esclusa sola se imprime en C41 (y su nombre también va en Área)
           esclusa_c41:f.nombre,esclusa_c56:null,filas_cronograma:1});
       }
+    });
+  });
+  esclusas.forEach(function(e){
+    if(!e.marcasPropias||!e.padre)return;
+    e.marcasPropias.forEach(function(mk){
+      hojas.push({anio:anio,mes:mk.mes,frecuencia:mk.frecuencia,orden:e.fila,
+        area_codigo:e.padre.codigo||null,area_nombre:e.padre.nombre,
+        esclusa_c41:e.tipo==="personal"?e.nombre:null,esclusa_c56:e.tipo==="material"?e.nombre:null,filas_cronograma:1});
     });
   });
   combinadas.forEach(function(c){
@@ -16621,8 +16630,8 @@ function InspeccionesTab(props){
             desdeMes>=numDesde&&h("span",null," con consecutivo desde ",h("b",null,"L2054")," (o el siguiente disponible)"),
             ". Lo que ya esté importado no se repite."),
           (previa.reubicadas||[]).length>0&&h("div",{style:{background:"#EAF4FF",border:"1px solid #9CC4F0",borderRadius:10,padding:"8px 10px",fontSize:12,color:"#1F4E85",lineHeight:1.6}},
-            h("b",null,"Esclusas que no coincidían con los meses de su área y se hicieron en los meses del área:"),
-            previa.reubicadas.map(function(x,ix){return h("div",{key:ix},x.nombre," → ",x.area," (",x.ahora.map(function(m){return MTTO_MESES_C[m-1];}).join(", "),")");})),
+            h("b",null,"Esclusas que no coincidían con los meses de su área: van con el área en los meses del área y además tienen hoja propia en su mes:"),
+            previa.reubicadas.map(function(x,ix){return h("div",{key:ix},x.nombre," → ",x.area," (área: ",x.ahora.map(function(m){return MTTO_MESES_C[m-1];}).join(", ")," · propia: ",x.antes.map(function(m){return MTTO_MESES_C[m-1];}).join(", "),")");})),
           previa.sueltas.length>0&&h("details",{open:true,style:{background:"#FFF4E0",border:"1px solid #F0C27A",borderRadius:10,padding:"8px 10px"}},
             h("summary",{style:{cursor:"pointer",fontWeight:700,fontSize:12.5,color:"#8A4B00"}},"⚠ Revisa antes de importar: "+previa.sueltas.length+" esclusas quedan solas en algún mes (se imprimirán en su propia hoja). Si alguna debería ir con su área, cancela y corrige el nombre en el Excel."),
             h("div",{style:{maxHeight:180,overflowY:"auto",marginTop:6,fontSize:12,color:"var(--gray)",lineHeight:1.6}},
