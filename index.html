@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261221a";
+window.APP_BUILD = "20261221b";
 // Ventanas emergentes (crear compra, solicitud, etc.): un clic fuera de la ventana —o soltar el mouse afuera después de seleccionar texto
 // adentro— ya no las cierra si tienen campos para escribir. Se cierran con la ✕ o con los botones de la propia ventana.
 (function(){
@@ -16602,8 +16602,8 @@ function InspeccionesTab(props){
             desdeMes<numDesde&&h("span",null,": ",h("b",null,previa.hojas.filter(function(x){return x.mes>=desdeMes&&x.mes<numDesde;}).length)," de meses anteriores (sin consecutivo) y ",h("b",null,previa.hojas.filter(function(x){return x.mes>=numDesde;}).length)," con consecutivo desde ",h("b",null,"L2054")," (o el siguiente disponible)"),
             desdeMes>=numDesde&&h("span",null," con consecutivo desde ",h("b",null,"L2054")," (o el siguiente disponible)"),
             ". Lo que ya esté importado no se repite."),
-          previa.sueltas.length>0&&h("details",null,
-            h("summary",{style:{cursor:"pointer",fontWeight:700,fontSize:12.5}},"Ver las "+previa.sueltas.length+" esclusas que quedan solas en algún mes"),
+          previa.sueltas.length>0&&h("details",{open:true,style:{background:"#FFF4E0",border:"1px solid #F0C27A",borderRadius:10,padding:"8px 10px"}},
+            h("summary",{style:{cursor:"pointer",fontWeight:700,fontSize:12.5,color:"#8A4B00"}},"⚠ Revisa antes de importar: "+previa.sueltas.length+" esclusas quedan solas en algún mes (se imprimirán en su propia hoja). Si alguna debería ir con su área, cancela y corrige el nombre en el Excel."),
             h("div",{style:{maxHeight:180,overflowY:"auto",marginTop:6,fontSize:12,color:"var(--gray)",lineHeight:1.6}},
               previa.sueltas.map(function(s){return h("div",{key:s.fila},s.nombre," · sola en ",s.meses.map(function(m){return MTTO_MESES_C[m-1];}).join(", "));}))),
           h("button",{className:"ios-btn ios-btn-blue",disabled:importando,onClick:confirmarImport,style:{padding:"13px",fontSize:14}},importando?"Importando…":"Importar inspecciones"),
