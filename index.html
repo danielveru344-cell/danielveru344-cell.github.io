@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261221j";
+window.APP_BUILD = "20261221k";
 // Ventanas emergentes (crear compra, solicitud, etc.): un clic fuera de la ventana —o soltar el mouse afuera después de seleccionar texto
 // adentro— ya no las cierra si tienen campos para escribir. Se cierran con la ✕ o con los botones de la propia ventana.
 (function(){
@@ -13990,20 +13990,23 @@ function ConsultaView(props){
   var inp={padding:"9px 11px",borderRadius:10,border:"1px solid #d8e0ea",fontFamily:"inherit",fontSize:13,color:NV,background:"#fff"};
   var bt=function(on){return {padding:"9px 14px",borderRadius:10,border:"1px solid "+(on?NV:"#d8e0ea"),background:on?NV:"#fff",color:on?"#fff":NV,fontFamily:"Montserrat",fontWeight:700,fontSize:12.5,cursor:"pointer"};};
   return h("div",{style:{padding:"2px 0 90px"}},
-    h("div",{style:{background:"#fff",border:"1.5px solid rgba(13,47,92,0.10)",borderRadius:16,padding:"14px 16px",marginBottom:14}},
+    h("div",{style:{background:"#fff",border:"1.5px solid rgba(13,47,92,0.10)",borderRadius:16,padding:"14px 16px",marginBottom:14,boxSizing:"border-box",maxWidth:"100%"}},
       h("div",{style:{fontFamily:"Montserrat",fontWeight:800,fontSize:15,color:NV,marginBottom:2}},"🔎 Pregúntale a la bitácora"),
       h("div",{style:{fontSize:12,color:"#64748b",marginBottom:10}},"Escribe como hablas: equipo, fecha y lo que quieres saber. Los números salen de los reportes guardados."),
       h("form",{onSubmit:function(e){e.preventDefault();preguntar(q);},style:{display:"flex",gap:8}},
         h("input",{style:Object.assign({flex:1,minWidth:0},inp),placeholder:"Ej: ¿cuáles fueron los paros de "+ej+" ayer?",value:q,onChange:function(e){setQ(e.target.value);},autoComplete:"off"}),
         h("button",{type:"submit",style:bt(true)},"Preguntar")),
       h("div",{style:{display:"flex",gap:6,flexWrap:"wrap",marginTop:10}},ejemplos.map(function(t){return h("button",{key:t,type:"button",onClick:function(){preguntar(t);},style:{border:"none",background:"#eef3f9",color:NV,borderRadius:20,padding:"4px 11px",fontSize:11.5,fontWeight:600,cursor:"pointer"}},t);}))),
-    h("div",{style:{background:"#fff",border:"1.5px solid rgba(13,47,92,0.10)",borderRadius:16,padding:"14px 16px",marginBottom:14}},
-      h("div",{style:{fontFamily:"Montserrat",fontWeight:800,fontSize:13,color:NV,marginBottom:8}},"⏱️ Resumen rápido por equipo"),
-      h("div",{style:{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}},
-        h("select",{style:Object.assign({flex:"1 1 220px",minWidth:0},inp),value:eqSel,onChange:function(e){setEqSel(e.target.value);}},[h("option",{key:"",value:""},"Todos los equipos (ranking)")].concat(cat.map(function(c){return h("option",{key:c.n,value:c.nombre},c.nombre);}))),
-        h("select",{style:inp,value:perSel,onChange:function(e){setPerSel(e.target.value);}},[["hoy","Hoy"],["ayer","Ayer"],["7d","Últimos 7 días"],["30d","Últimos 30 días"],["mes","Este mes"],["mesp","Mes pasado"],["anio","Este año"],["todo","Todo el historial"],["custom","Fechas…"]].map(function(o){return h("option",{key:o[0],value:o[0]},o[1]);})),
-        perSel==="custom"&&h("input",{type:"date",style:inp,value:desde,onChange:function(e){setDesde(e.target.value);}}),perSel==="custom"&&h("input",{type:"date",style:inp,value:hasta,onChange:function(e){setHasta(e.target.value);}}),
-        h("button",{type:"button",style:bt(false),onClick:resumen},"Ver resumen"))),
+    h("div",{style:{background:"#fff",border:"1.5px solid rgba(13,47,92,0.10)",borderRadius:16,padding:"14px 16px",marginBottom:14,boxSizing:"border-box",maxWidth:"100%",overflow:"hidden"}},
+      h("div",{style:{fontFamily:"Montserrat",fontWeight:800,fontSize:13,color:NV,marginBottom:10}},"⏱️ Resumen rápido por equipo"),
+      h("div",{style:{display:"flex",flexDirection:"column",gap:8}},
+        h("select",{style:Object.assign({},inp,{width:"100%",maxWidth:"100%",boxSizing:"border-box",textOverflow:"ellipsis"}),value:eqSel,onChange:function(e){setEqSel(e.target.value);}},[h("option",{key:"",value:""},"Todos los equipos (ranking)")].concat(cat.map(function(c){return h("option",{key:c.n,value:c.nombre},c.nombre);}))),
+        h("div",{style:{display:"flex",gap:8}},
+          h("select",{style:Object.assign({},inp,{flex:"1 1 0",minWidth:0,maxWidth:"100%",boxSizing:"border-box"}),value:perSel,onChange:function(e){setPerSel(e.target.value);}},[["hoy","Hoy"],["ayer","Ayer"],["7d","Últimos 7 días"],["30d","Últimos 30 días"],["mes","Este mes"],["mesp","Mes pasado"],["anio","Este año"],["todo","Todo el historial"],["custom","Fechas…"]].map(function(o){return h("option",{key:o[0],value:o[0]},o[1]);})),
+          h("button",{type:"button",style:Object.assign({},bt(true),{flex:"0 0 auto",whiteSpace:"nowrap"}),onClick:resumen},"Ver resumen")),
+        perSel==="custom"&&h("div",{style:{display:"flex",gap:8}},
+          h("input",{type:"date",style:Object.assign({},inp,{flex:"1 1 0",minWidth:0,boxSizing:"border-box"}),value:desde,onChange:function(e){setDesde(e.target.value);}}),
+          h("input",{type:"date",style:Object.assign({},inp,{flex:"1 1 0",minWidth:0,boxSizing:"border-box"}),value:hasta,onChange:function(e){setHasta(e.target.value);}})))),
     aviso&&h("div",{style:{position:"fixed",bottom:80,left:"50%",transform:"translateX(-50%)",background:NV,color:"#fff",padding:"8px 14px",borderRadius:20,fontSize:12.5,zIndex:50}},aviso),
     msgs.length>0&&h("div",{style:{display:"flex",justifyContent:"flex-end",marginBottom:8}},h("button",{type:"button",onClick:function(){setMsgs([]);},style:{border:"none",background:"none",color:"#8a96a8",fontSize:12,cursor:"pointer",fontWeight:700}},"Limpiar respuestas")),
     msgs.map(function(m){return h("div",{key:m.id},
