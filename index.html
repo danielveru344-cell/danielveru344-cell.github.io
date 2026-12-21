@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261218c";
+window.APP_BUILD = "20261221a";
 // Ventanas emergentes (crear compra, solicitud, etc.): un clic fuera de la ventana —o soltar el mouse afuera después de seleccionar texto
 // adentro— ya no las cierra si tienen campos para escribir. Se cierran con la ✕ o con los botones de la propia ventana.
 (function(){
@@ -14935,10 +14935,13 @@ var INSP_STOP={ESCLUSA:1,PERSONAL:1,PERSONALES:1,MATERIAL:1,MATERIALES:1,MATERIA
 function inspNorm(s){return String(s==null?"":s).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase().replace(/\s+/g," ").trim();}
 function inspTokens(b){return b.split(/[^A-Z0-9]+/).filter(function(t){return t&&!INSP_STOP[t];}).sort().join(" ");}
 function inspQuitarEsclusa(b){
+  // La palabra ESCLUSA puede ir después de un prefijo ("DISPONIBLE ESCLUSA PERSONAL ENVASE BLISTER 1"): se quita ella y su tipo, y el prefijo se conserva
+  var ix=b.search(/(^|\s)ESCLUSA\b/),pre="";
+  if(ix>0){pre=b.slice(0,ix).trim()+" ";b=b.slice(ix).trim();}
   var x=b.replace(/^ESCLUSA\s+/,"");
   x=x.replace(/^(DE\s+)?(PERSONAL(ES)?|MATERIAL(ES)?|MATERIAS PRIMAS?|INGRESO MATERIALES|ENTRADA MATERIAS PRIMA|INGRESO|ENTRADA|SALIDA)\s+/,"");
   x=x.replace(/^(DE\s+)?(PERSONAL(ES)?|MATERIAL(ES)?)\s+/,"");
-  return x.trim();
+  return (pre+x).replace(/\s+/g," ").trim();
 }
 function inspTipoEsclusa(b){
   if(/\bPERSONAL(ES)?\b/.test(b))return "personal";
@@ -14947,8 +14950,10 @@ function inspTipoEsclusa(b){
 }
 function inspNombreAreaDeEsclusa(nombre){
   var x=String(nombre).replace(/\s*\([^)]*\)\s*$/,"").trim();
+  var ix=x.search(/(^|\s)ESCLUSA\b/i),pre="";
+  if(ix>0){pre=x.slice(0,ix).trim()+" ";x=x.slice(ix).trim();}
   x=x.replace(/^ESCLUSA\s+/i,"").replace(/^(DE\s+)?(PERSONAL(ES)?|MATERIAL(ES)?)\s+/i,"");
-  return x.trim()||String(nombre);
+  return (pre+x).trim()||String(nombre);
 }
 // "MUESTREO 1 (117)" -> nombre completo, código y nota que haya quedado escrita después del paréntesis
 function inspPartirNombre(texto){
@@ -14989,7 +14994,7 @@ function parseFMAN009(arrayBuffer){
     var p=inspPartirNombre(nombre);
     filas.push({fila:r+1,nombre:p.nombre,codigo:p.codigo,nota:p.nota,base:p.base,marcas:marcas,
                 clave:marcas.map(function(x){return x.mes+x.frecuencia;}).join(","),
-                esEsclusa:/^ESCLUSA\b/.test(p.base)});
+                esEsclusa:/(^|\s)ESCLUSA\b/.test(p.base)});   // también cuando lleva prefijo: "DISPONIBLE ESCLUSA PERSONAL ..."
   }
   var areas=filas.filter(function(f){return !f.esEsclusa;});
   var esclusas=filas.filter(function(f){return f.esEsclusa;});
