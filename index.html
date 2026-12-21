@@ -1264,7 +1264,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261221p";
+window.APP_BUILD = "20261221q";
 // Ventanas emergentes (crear compra, solicitud, etc.): un clic fuera de la ventana —o soltar el mouse afuera después de seleccionar texto
 // adentro— ya no las cierra si tienen campos para escribir. Se cierran con la ✕ o con los botones de la propia ventana.
 (function(){
@@ -13512,7 +13512,7 @@ var d=new Date(iso);return d.toLocaleDateString("en-CA",{timeZone:"America/Bogot
 function btkAlmuerzoDe(turno,ini){var m=String(turno||"").match(/(\d{1,2}):(\d{2})\s*[-–a]+\s*(\d{1,2}):(\d{2})/);if(!m)return null;var a=+m[1]*60+(+m[2]),b=+m[3]*60+(+m[4]);if(!(a===420&&b===1020))return null;var q=String(ini||"12:00").split(":"),w=(+q[0])*60+(+q[1]||0);if(!(w>=660&&w<=900))w=720;return {a:w,b:w+60};}
 function btkHM(min){return ("0"+Math.floor(min/60)).slice(-2)+":"+("0"+(min%60)).slice(-2);}
 function btkCruzaAlmuerzo(turno,hi,hf,ini){var al=btkAlmuerzoDe(turno,ini);if(!al||!hi||!hf)return false;var p=function(t){var q=String(t).split(":");return (+q[0])*60+(+q[1]);};return p(hi)<al.b&&al.a<p(hf);}
-// ── Supabase ──────────────────────────────────────────────────────────────────
+var KS={e:"btk_v1",eq:"btk_eq",tec:"btk_tec",p:"btk_pw",met:"btk_met",loc:"btk_loc",tur:"btk_tur"};function lg(k,d){try{var v=localStorage.getItem(k);return v!==null?JSON.parse(v):d;}catch(e){return d;}}function ls(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}// ── Supabase ──────────────────────────────────────────────────────────────────
 var SB_URL=window._SUPA_URL;var SB_KEY=window._SUPA_KEY;var SB_H={"apikey":SB_KEY,"Authorization":"Bearer "+SB_KEY,"Content-Type":"application/json"};function btkGet(_x){return _btkGet.apply(this,arguments);}function _btkGet(){_btkGet=_asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee23(k){var r,d,_t12;return _regenerator().w(function(_context23){while(1)switch(_context23.p=_context23.n){case 0:_context23.p=0;_context23.n=1;return fetch(SB_URL+"/rest/v1/bitacora_kv?key=eq."+k,{headers:SB_H});case 1:r=_context23.v;if(r.ok){_context23.n=2;break;}return _context23.a(2,null);case 2:_context23.n=3;return r.json();case 3:d=_context23.v;return _context23.a(2,d.length>0?d[0].value:null);case 4:_context23.p=4;_t12=_context23.v;return _context23.a(2,null);}},_callee23,null,[[0,4]]);}));return _btkGet.apply(this,arguments);}function btkSet(_x2,_x3){return _btkSet.apply(this,arguments);}// Persiste en localStorage Y Supabase
 function _btkSet(){_btkSet=_asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee24(k,v){var _t13;return _regenerator().w(function(_context24){while(1)switch(_context24.p=_context24.n){case 0:_context24.p=0;_context24.n=1;return fetch(SB_URL+"/rest/v1/bitacora_kv",{method:"POST",headers:_objectSpread(_objectSpread({},SB_H),{},{"Prefer":"resolution=merge-duplicates,return=minimal"}),body:JSON.stringify({key:k,value:v})});case 1:_context24.n=3;break;case 2:_context24.p=2;_t13=_context24.v;case 3:return _context24.a(2);}},_callee24,null,[[0,2]]);}));return _btkSet.apply(this,arguments);}function save(k,v){if(k===KS.e&&typeof btkArch==="function"){btkArch().then(function(){var w=btkSinArchivados(v);ls(k,w);btkSet(k,w);});return;}ls(k,v);btkSet(k,v);}
 // ── Bitácora: escritura segura ──────────────────────────────────────────────
