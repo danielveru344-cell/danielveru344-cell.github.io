@@ -1264,7 +1264,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261221s";
+window.APP_BUILD = "20261221t";
 // Ventanas emergentes (crear compra, solicitud, etc.): un clic fuera de la ventana —o soltar el mouse afuera después de seleccionar texto
 // adentro— ya no las cierra si tienen campos para escribir. Se cierran con la ✕ o con los botones de la propia ventana.
 (function(){
@@ -20524,7 +20524,7 @@ function indImprimir(nodo,titulo,detalle){
   // Encabezado global del resumen (tarjetas de preventivos, solicitudes y bitácora): lo firma el coordinador, que responde por esas cifras
   var tilesG=copia.querySelector(".rs-tiles");
   if(tilesG){var fg=document.createElement("div");fg.className="ind-firma-glob";fg.setAttribute("style","width:340px;margin:18px 0 14px 6px;break-inside:avoid");
-    fg.innerHTML='<div style="height:30px;border-bottom:1.2px solid #0D2F5C"></div><div style="font-size:10.5px;color:#334155;text-align:center;margin-top:3px;font-weight:700">Firma · '+SM_FIRMA_COORD+'</div><div style="font-size:9.5px;color:#64748b;text-align:center">Coordinador de mantenimiento · responsable del resumen general</div>';
+    fg.innerHTML='<div style="height:30px;border-bottom:1.2px solid #0D2F5C"></div><div style="font-size:10.5px;color:#334155;text-align:center;margin-top:3px;font-weight:700">Firma · '+SM_FIRMA_COORD+'</div><div style="font-size:9.5px;color:#64748b;text-align:center">Coordinador de mantenimiento · responsable del seguimiento general</div>';
     tilesG.parentNode.insertBefore(fg,tilesG.nextSibling);}
   var esc=function(t){return String(t||"").replace(/[&<>]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;"}[c];});};
   var ahora=new Date().toLocaleString("es-CO",{day:"2-digit",month:"long",year:"numeric",hour:"2-digit",minute:"2-digit"});
