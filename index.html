@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261221b";
+window.APP_BUILD = "20261221c";
 // Ventanas emergentes (crear compra, solicitud, etc.): un clic fuera de la ventana —o soltar el mouse afuera después de seleccionar texto
 // adentro— ya no las cierra si tienen campos para escribir. Se cierran con la ✕ o con los botones de la propia ventana.
 (function(){
@@ -14966,14 +14966,26 @@ function inspPartirNombre(texto){
 
 // Lee el cronograma F-MAN-009 y arma las hojas (una hoja = una inspección que se imprime en un F-MAN-010).
 // Una esclusa se pega a su área si su nombre apunta a ella y caen en los mismos meses; si no, va sola.
-function parseFMAN009(arrayBuffer){
+// Año de un cronograma cuando el Excel no trae "AÑO: 2027" en el formato esperado: busca un año suelto en las primeras filas,
+// luego en el nombre de la hoja y del archivo. Si no hay ninguno, avisa en vez de asumir el año actual (así no se carga en el año equivocado).
+function cronAnioFallback(rows,wb,nombre){
+  var ok=function(y){return y>=2020&&y<=2099;},m;
+  for(var i=0;i<Math.min(14,(rows||[]).length);i++){
+    var t=((rows[i]||[]).map(function(c){return c==null?"":String(c);}).join(" ")).replace(/\s+/g," ");
+    m=t.match(/(?:^|[^0-9])(20\d\d)(?:[^0-9]|$)/);if(m&&ok(parseInt(m[1],10)))return parseInt(m[1],10);
+  }
+  var cand=((wb&&wb.SheetNames)||[]).join(" ")+" "+(nombre||"");
+  m=cand.match(/(?:^|[^0-9])(20\d\d)(?:[^0-9]|$)/);if(m&&ok(parseInt(m[1],10)))return parseInt(m[1],10);
+  throw new Error("No encontré el año del cronograma dentro del archivo ni en su nombre. Renombra el archivo con el año (por ejemplo \"Cronograma 2027.xlsx\") e inténtalo de nuevo.");
+}
+function parseFMAN009(arrayBuffer,nombreArchivo){
   var wb=XLSX.read(arrayBuffer,{type:"array"});
   var nombreHoja=wb.SheetNames.indexOf("F-MAN-009")>=0?"F-MAN-009":wb.SheetNames[0];
   var ws=wb.Sheets[nombreHoja];
   var rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:null});
   var c0=ws["!ref"]?XLSX.utils.decode_range(ws["!ref"]).s.c:0;
   var cN=1-c0;   // columna B (nombre del área)
-  var anio=new Date().getFullYear(),version="";
+  var anio=0,version="";
   for(var i=0;i<8;i++){
     var texto=(rows[i]||[]).map(function(c){return c==null?"":String(c);}).join(" ");
     var m=texto.match(/A[ÑN]O:\s*(\d{4})/i);if(m)anio=parseInt(m[1],10);
@@ -15070,7 +15082,7 @@ function parseFMAN009(arrayBuffer){
     if(juntas>0)agrupadas++;
     if(solas.length)sueltas.push({nombre:e.nombre,fila:e.fila,meses:solas});
   });
-  return{anio:anio,version:version,filas:filas.length,areas:areas.length,esclusas:esclusas.length,
+  return{anio:anio||cronAnioFallback(rows,wb,nombreArchivo),version:version,filas:filas.length,areas:areas.length,esclusas:esclusas.length,
          agrupadas:agrupadas,combinadas:combinadas.length,sueltas:sueltas,conflictos:conflictos,hojas:hojas};
 }
 
@@ -16488,7 +16500,7 @@ function InspeccionesTab(props){
     if(!file)return;
     try{
       await asegurarLibs(["XLSX"]);
-      var parsed=parseFMAN009(await file.arrayBuffer());
+      var parsed=parseFMAN009(await file.arrayBuffer(),file.name);
       if(!parsed.hojas.length){flash("No se encontraron inspecciones en el archivo.",false);return;}
       var def=parsed.anio>hoyAnio?1:(parsed.anio===hoyAnio?Math.min(12,hoyMes+1):1);   // la numeración arranca el mes que viene
       setDesdeMes(1);setNumDesde(def);setHistorico(true);setPrevia(parsed);   // se carga el año completo
@@ -16638,12 +16650,12 @@ function aguaNorm(s){return String(s==null?"":s).normalize("NFD").replace(/[\u03
 // Orden fijo de los sistemas en la app y en los formatos
 function aguaOrdenSistema(s){var n=parseInt(String(s||"").replace(/\D/g,""),10)||0;return -n;}   // 1200, 600, 120
 // Lee uno de los cronogramas (xls, xlsx). Devuelve {anio, sistema, formato, actividades:[{mes,semana,actividad,frecuencia,orden}]}
-function parseCronogramaAgua(arrayBuffer){
+function parseCronogramaAgua(arrayBuffer,nombreArchivo){
   var wb=XLSX.read(arrayBuffer,{type:"array"});
   var ws=wb.Sheets[wb.SheetNames[0]];
   var rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:null,raw:true});
   var texto=function(v){return v==null?"":String(v).trim();};
-  var anio=new Date().getFullYear(),sistema="",formato="",filaSemanas=-1,c0=-1;
+  var anio=0,sistema="",formato="",filaSemanas=-1,c0=-1;
   rows.forEach(function(row,r){
     (row||[]).forEach(function(v,c){
       var t=texto(v),n=aguaNorm(t);
@@ -16676,7 +16688,7 @@ function parseCronogramaAgua(arrayBuffer){
     if(!marcas.length)continue;   // título de sección o actividad sin programar este año
     marcas.forEach(function(m){acts.push({mes:m.mes,semana:m.semana,actividad:nombre.replace(/\s+/g," "),frecuencia:m.frecuencia,orden:orden});});
   }
-  return {anio:anio,sistema:sistema,formato:formato||"",actividades:acts};
+  return {anio:anio||cronAnioFallback(rows,wb,nombreArchivo),sistema:sistema,formato:formato||"",actividades:acts};
 }
 async function aguaCargarAnio(anio){
   var filas=(await mttoLeerTabla("mtto_agua",anio)).slice();   // lectura compartida (una sola consulta para todas las pantallas)
@@ -16815,7 +16827,7 @@ function AguaTab(props){
     await asegurarLibs(["XLSX"]);
     var cronos=[],errores=[];
     for(var i=0;i<files.length;i++){
-      try{var c=parseCronogramaAgua(await files[i].arrayBuffer());c.archivo=files[i].name;
+      try{var c=parseCronogramaAgua(await files[i].arrayBuffer(),files[i].name);c.archivo=files[i].name;
         if(!c.actividades.length)errores.push(files[i].name+": no trae actividades programadas");else cronos.push(c);}
       catch(e){errores.push(files[i].name+": "+((e&&e.message)||e));}
     }
@@ -16951,7 +16963,7 @@ var VOL_SQL="create table if not exists public.mtto_volumetrico(\n"+
 function volEsErrorTablaFaltante(e){var m=String((e&&(e.message||e.code))||e||"");return /mtto_volumetrico|42P01|does not exist|schema cache|PGRST205/i.test(m);}
 function volNorm(s){return String(s==null?"":s).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase().replace(/\s+/g," ").trim();}
 // Lee el F-MT-016. Devuelve {anio, actividades:[{mes,tipo,area,codigo,material,clase,lote,marca,frecuencia,orden}]}
-function parseCronogramaVol(arrayBuffer){
+function parseCronogramaVol(arrayBuffer,nombreArchivo){
   var wb=XLSX.read(arrayBuffer,{type:"array",cellStyles:true});
   var hoja=wb.SheetNames.filter(function(n){return /VOLUM/i.test(n);})[0]||wb.SheetNames[0];
   var ws=wb.Sheets[hoja];
@@ -16961,7 +16973,7 @@ function parseCronogramaVol(arrayBuffer){
   var esVerde=function(r,c){var cel=ws[XLSX.utils.encode_cell({r:r+rango.s.r,c:c+rango.s.c})];var rgb=cel&&cel.s&&cel.s.fgColor&&cel.s.fgColor.rgb;
     if(!rgb)return false;rgb=String(rgb).slice(-6);var R=parseInt(rgb.slice(0,2),16),G=parseInt(rgb.slice(2,4),16),B=parseInt(rgb.slice(4,6),16);return G>=150&&R<=150&&B<=150;};
   var tx=function(v){return v==null?"":String(v).replace(/\s+/g," ").trim();};
-  var anio=new Date().getFullYear(),filaCab=-1,cCod=-1,cEnero=-1;
+  var anio=0,filaCab=-1,cCod=-1,cEnero=-1;
   rows.forEach(function(row,r){(row||[]).forEach(function(v,c){var n=volNorm(v);
     var ma=n.match(/^A[NÑ]O:?\s*(\d{4})/);if(ma)anio=parseInt(ma[1],10);
     if(filaCab<0&&(n==="CODIGO")){filaCab=r;cCod=c;}
@@ -16985,7 +16997,7 @@ function parseCronogramaVol(arrayBuffer){
       });
     }
   }
-  return {anio:anio,actividades:acts};
+  return {anio:anio||cronAnioFallback(rows,wb,nombreArchivo),actividades:acts};
 }
 async function volCargarAnio(anio){
   var filas=(await mttoLeerTabla("mtto_volumetrico",anio)).slice();   // lectura compartida (una sola consulta para todas las pantallas)
@@ -17076,7 +17088,7 @@ function VolTab(props){
   async function leerArchivo(ev){
     var f=ev.target.files&&ev.target.files[0];ev.target.value="";if(!f)return;
     await asegurarLibs(["XLSX"]);
-    try{var c=parseCronogramaVol(await f.arrayBuffer());c.archivo=f.name;
+    try{var c=parseCronogramaVol(await f.arrayBuffer(),f.name);c.archivo=f.name;
       if(!c.actividades.length){flash("El archivo no trae actividades programadas (a, b o tt).",false);return;}
       c.anioArchivo=c.anio;c.anio=anio;   // por defecto, al año que se está viendo (se puede cambiar en la ventana)
       setHistorico(true);setPrevia(c);}
@@ -17183,12 +17195,12 @@ var CEX_SQL="create table if not exists public.mtto_cal_externa(\n"+
 function cexEsErrorTablaFaltante(e){var m=String((e&&(e.message||e.code))||e||"");return /mtto_cal_externa|42P01|does not exist|schema cache|PGRST205/i.test(m);}
 function cexNorm(s){return String(s==null?"":s).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase().replace(/\s+/g," ").trim();}
 // Lee el F-MT-014. Devuelve {anio, actividades:[{mes,tipo,ubicacion,codigo,instrumento,marca,frecuencia,orden,ejecutada}]}
-function parseCronogramaCex(arrayBuffer){
+function parseCronogramaCex(arrayBuffer,nombreArchivo){
   var wb=XLSX.read(arrayBuffer,{type:"array"});
   var ws=wb.Sheets[wb.SheetNames.filter(function(n){return /MT-014/i.test(n);})[0]||wb.SheetNames[0]];
   var rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:null,raw:true});
   var tx=function(v){return v==null?"":String(v).replace(/\s+/g," ").trim();};
-  var anio=new Date().getFullYear(),filaCab=-1,cCod=-1,cEnero=-1;
+  var anio=0,filaCab=-1,cCod=-1,cEnero=-1;
   rows.forEach(function(row,r){(row||[]).forEach(function(v,c){var n=cexNorm(v);
     if(/^A[NÑ]O:?$/.test(n)){var y=parseInt(tx(row[c+1]),10);if(y>2000)anio=y;}
     var ma=n.match(/^A[NÑ]O:?\s*(\d{4})/);if(ma)anio=parseInt(ma[1],10);
@@ -17210,7 +17222,7 @@ function parseCronogramaCex(arrayBuffer){
       });
     }
   }
-  return {anio:anio,actividades:acts};
+  return {anio:anio||cronAnioFallback(rows,wb,nombreArchivo),actividades:acts};
 }
 async function cexCargarAnio(anio){
   var filas=(await mttoLeerTabla("mtto_cal_externa",anio)).slice();   // lectura compartida (una sola consulta para todas las pantallas)
@@ -17301,7 +17313,7 @@ function CexTab(props){
   async function leerArchivo(ev){
     var f=ev.target.files&&ev.target.files[0];ev.target.value="";if(!f)return;
     await asegurarLibs(["XLSX"]);
-    try{var c=parseCronogramaCex(await f.arrayBuffer());c.archivo=f.name;
+    try{var c=parseCronogramaCex(await f.arrayBuffer(),f.name);c.archivo=f.name;
       if(!c.actividades.length){flash("El archivo no trae actividades programadas (a, b o tt).",false);return;}
       c.anioArchivo=c.anio;c.anio=anio;   // por defecto, al año que se está viendo (se puede cambiar en la ventana)
       setHistorico(true);setPrevia(c);}
@@ -17409,12 +17421,12 @@ var CIN_SQL="create table if not exists public.mtto_cal_interna(\n"+
 function cinEsErrorTablaFaltante(e){var m=String((e&&(e.message||e.code))||e||"");return /mtto_cal_interna|42P01|does not exist|schema cache|PGRST205/i.test(m);}
 function cinNorm(s){return String(s==null?"":s).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase().replace(/\s+/g," ").trim();}
 // Lee el F-MT-013. Devuelve {anio, actividades:[{mes,tipo,ubicacion,codigo,instrumento,marca,frecuencia,orden,ejecutada}]}
-function parseCronogramaCin(arrayBuffer){
+function parseCronogramaCin(arrayBuffer,nombreArchivo){
   var wb=XLSX.read(arrayBuffer,{type:"array"});
   var ws=wb.Sheets[wb.SheetNames.filter(function(n){return /MT-013/i.test(n);})[0]||wb.SheetNames[0]];
   var rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:null,raw:true});
   var tx=function(v){return v==null?"":String(v).replace(/\s+/g," ").trim();};
-  var anio=new Date().getFullYear(),filaCab=-1,cCod=-1,cEnero=-1;
+  var anio=0,filaCab=-1,cCod=-1,cEnero=-1;
   rows.forEach(function(row,r){(row||[]).forEach(function(v,c){var n=cinNorm(v);
     if(/^A[NÑ]O:?$/.test(n)){var y=parseInt(tx(row[c+1]),10);if(y>2000)anio=y;}
     var ma=n.match(/^A[NÑ]O:?\s*(\d{4})/);if(ma)anio=parseInt(ma[1],10);
@@ -17436,7 +17448,7 @@ function parseCronogramaCin(arrayBuffer){
       });
     }
   }
-  return {anio:anio,actividades:acts};
+  return {anio:anio||cronAnioFallback(rows,wb,nombreArchivo),actividades:acts};
 }
 async function cinCargarAnio(anio){
   var filas=(await mttoLeerTabla("mtto_cal_interna",anio)).slice();   // lectura compartida (una sola consulta para todas las pantallas)
@@ -17527,7 +17539,7 @@ function CinTab(props){
   async function leerArchivo(ev){
     var f=ev.target.files&&ev.target.files[0];ev.target.value="";if(!f)return;
     await asegurarLibs(["XLSX"]);
-    try{var c=parseCronogramaCin(await f.arrayBuffer());c.archivo=f.name;
+    try{var c=parseCronogramaCin(await f.arrayBuffer(),f.name);c.archivo=f.name;
       if(!c.actividades.length){flash("El archivo no trae actividades programadas (a, b o tt).",false);return;}
       c.anioArchivo=c.anio;c.anio=anio;   // por defecto, al año que se está viendo (se puede cambiar en la ventana)
       setHistorico(true);setPrevia(c);}
