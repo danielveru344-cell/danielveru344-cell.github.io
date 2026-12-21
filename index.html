@@ -1263,7 +1263,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261221i";
+window.APP_BUILD = "20261221j";
 // Ventanas emergentes (crear compra, solicitud, etc.): un clic fuera de la ventana —o soltar el mouse afuera después de seleccionar texto
 // adentro— ya no las cierra si tienen campos para escribir. Se cierran con la ✕ o con los botones de la propia ventana.
 (function(){
@@ -13784,7 +13784,7 @@ function btkPeriodo(txt,hoy){
   if(!r)r={desde:null,hasta:null,etq:"todo el historial",def:true};
   r.resto=t;return r;
 }
-var BTK_STOP=" cuales cual cuantos cuantas cuanto cuanta fueron fue fueron los las del de la el en que se hizo hicieron tiempo tiempos paro paros fallo fallos falla fallas ajuste ajustes preventivo preventivos otro otros quien quienes por con y a un una todo todos todas dame dime muestrame mostrar ver resumen detalle detalles reporte informe lo para sobre al como mas menos mayor top ranking equipos equipo area areas tuvo tuvieron hubo hay estuvo estuvieron acumulo acumulado acumulada horas hora minutos esa ese esos eso hicieron realizo realizaron trabajo trabajos turno intervino intervinieron ";
+var BTK_STOP=" cuales cual cuantos cuantas cuanto cuanta fueron fue fueron los las del de la el en que se hizo hicieron tiempo tiempos paro paros fallo fallos falla fallas ajuste ajustes preventivo preventivos otro otros quien quienes por con y a un una todo todos todas dame dime muestrame mostrar ver resumen detalle detalles reporte informe lo para sobre al como mas menos mayor top ranking equipos equipo area areas tuvo tuvieron hubo hay estuvo estuvieron acumulo acumulado acumulada horas hora minutos esa ese esos eso hicieron realizo realizaron trabajo trabajos turno intervino intervinieron abiertos abierto tiene tienen acumularon acumulan estuvo estuvieron registrados registrado detenido detenida parado parada quedo quedaron ";
 function btkTokens(s){return btkN(s).split(/[^a-z0-9]+/).filter(Boolean);}
 function btkTokEq(a,b){return a===b||(a.length>=5&&b.length>=5&&a.replace(/s$/,"")===b.replace(/s$/,""));}
 function btkCatalogo(entries){
@@ -13814,7 +13814,7 @@ function btkEntender(texto,cat,hoy){
         if(qNum.length&&!qNum.every(function(x){return cn.indexOf(x)>=0;}))return null;
         var sc=ct.filter(function(x){return qTxt.some(function(q){return btkTokEq(x,q);});}).length;return sc?{c:c,sc:sc}:null;}).filter(Boolean);
       if(cand.length){var mx2=Math.max.apply(null,cand.map(function(o){return o.sc;}));f.areas=cand.filter(function(o){return o.sc===mx2;}).map(function(o){return o.c.nombre;});f.parcial=true;}
-      else{f.noEncontrado=qt.join(" ");}
+      else if(!/\b(mas|mayor|mayores|top|ranking|peor|peores|equipos)\b/.test(n)){f.noEncontrado=qt.join(" ");}
     }
   }
   if(f.areas)f.intent="equipo";
@@ -13943,6 +13943,16 @@ function BtkResultado(p){
       h("div",{style:{fontFamily:"Montserrat",fontWeight:800,fontSize:10.5,color:"#C45200",textTransform:"uppercase",letterSpacing:.5,marginBottom:4}},"Pendientes abiertos ahora · "+res.abiertos.length),
       res.abiertos.slice(0,15).map(function(a,i){return h("div",{key:i,style:{fontSize:12.5,color:"#334155",padding:"3px 0",lineHeight:1.45}},h("b",null,btkFechaTxt(a.fecha)),(multi?" · "+a.eq:"")+" · "+a.tecnico+(a.prio?" · prioridad "+a.prio:"")+(a.segs?" · "+a.segs+" seguimiento"+(a.segs>1?"s":""):"")+" — "+a.desc);})));
 }
+// Equipos de ejemplo para las preguntas sugeridas: los de producción con más fallos (no contratistas, locativo, etc.)
+function btkBonito(n){return String(n||"").replace(/\s*\([^)]*\)\s*/g," ").replace(/\s+/g," ").trim().toLowerCase().replace(/(^|\s)([a-z\u00e1\u00e9\u00ed\u00f3\u00fa\u00f1])/g,function(m,a,b){return a+b.toUpperCase();});}
+function btkEjemplos(entries,cat){
+  var mal=/contrat|locativ|aseo|limpie|oficina|general|proveedor|extern|visita|otra |otro |capacit|reuni|infraestructura|jardin|portería|porteria/i;
+  var n={};(entries||[]).forEach(function(e){if(e.tipo!=="fallo")return;(e.realizadas||[]).forEach(function(r){var k=btkClaveEq(r);if(k&&!mal.test(btkN(k)))n[k]=(n[k]||0)+1;});});
+  var top=Object.keys(n).sort(function(a,b){return n[b]-n[a];});
+  var limp=cat.map(function(c){return c.nombre;}).filter(function(x){return !mal.test(btkN(x));});
+  var a=top[0]||limp[0]||(cat[0]&&cat[0].nombre)||"",b=top[1]||limp[1]||a;
+  return {a:btkBonito(a),b:btkBonito(b)};
+}
 function ConsultaView(props){
   var h=React.createElement,S=React.useState,entries=props.entries||[];
   var hoy=new Date().toLocaleDateString("en-CA",{timeZone:"America/Bogota"}),NV="#0D2F5C";
@@ -13974,8 +13984,9 @@ function ConsultaView(props){
     var res=btkConsultar(entries,f);
     setMsgs(function(m){return [{id:Date.now()+Math.random(),q:"Resumen · "+(eqSel||"todos los equipos")+" · "+f.etq,res:res}].concat(m);});
   }
-  var ej=cat.length?cat[0].nombre:"el equipo";
-  var ejemplos=["Paros de "+ej+" ayer","Fallos de "+ej+" este mes","¿Qué equipos tuvieron más paros esta semana?","Resumen de la semana pasada"];
+  var eje=React.useMemo(function(){return btkEjemplos(entries,cat);},[entries,cat]);
+  var ej=eje.a||"la encartonadora 4";
+  var ejemplos=eje.a?["¿Cuánto tiempo estuvo en fallo "+eje.a+" este mes?","¿Qué se hizo en "+eje.a+" ayer y quién intervino?","Ajustes de "+eje.b+" en los últimos 30 días","¿Qué equipos acumularon más tiempo en fallo esta semana?","¿Qué pendientes tiene abiertos "+eje.b+"?"]:["¿Qué equipos acumularon más tiempo en fallo esta semana?","Resumen de fallos de la semana pasada"];
   var inp={padding:"9px 11px",borderRadius:10,border:"1px solid #d8e0ea",fontFamily:"inherit",fontSize:13,color:NV,background:"#fff"};
   var bt=function(on){return {padding:"9px 14px",borderRadius:10,border:"1px solid "+(on?NV:"#d8e0ea"),background:on?NV:"#fff",color:on?"#fff":NV,fontFamily:"Montserrat",fontWeight:700,fontSize:12.5,cursor:"pointer"};};
   return h("div",{style:{padding:"2px 0 90px"}},
@@ -13983,7 +13994,7 @@ function ConsultaView(props){
       h("div",{style:{fontFamily:"Montserrat",fontWeight:800,fontSize:15,color:NV,marginBottom:2}},"🔎 Pregúntale a la bitácora"),
       h("div",{style:{fontSize:12,color:"#64748b",marginBottom:10}},"Escribe como hablas: equipo, fecha y lo que quieres saber. Los números salen de los reportes guardados."),
       h("form",{onSubmit:function(e){e.preventDefault();preguntar(q);},style:{display:"flex",gap:8}},
-        h("input",{style:Object.assign({flex:1,minWidth:0},inp),placeholder:"Ej: ¿cuáles fueron los paros de "+ej.toLowerCase()+" ayer?",value:q,onChange:function(e){setQ(e.target.value);},autoComplete:"off"}),
+        h("input",{style:Object.assign({flex:1,minWidth:0},inp),placeholder:"Ej: ¿cuáles fueron los paros de "+ej+" ayer?",value:q,onChange:function(e){setQ(e.target.value);},autoComplete:"off"}),
         h("button",{type:"submit",style:bt(true)},"Preguntar")),
       h("div",{style:{display:"flex",gap:6,flexWrap:"wrap",marginTop:10}},ejemplos.map(function(t){return h("button",{key:t,type:"button",onClick:function(){preguntar(t);},style:{border:"none",background:"#eef3f9",color:NV,borderRadius:20,padding:"4px 11px",fontSize:11.5,fontWeight:600,cursor:"pointer"}},t);}))),
     h("div",{style:{background:"#fff",border:"1.5px solid rgba(13,47,92,0.10)",borderRadius:16,padding:"14px 16px",marginBottom:14}},
