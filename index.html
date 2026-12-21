@@ -1264,7 +1264,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261221q";
+window.APP_BUILD = "20261221r";
 // Ventanas emergentes (crear compra, solicitud, etc.): un clic fuera de la ventana —o soltar el mouse afuera después de seleccionar texto
 // adentro— ya no las cierra si tienen campos para escribir. Se cierran con la ✕ o con los botones de la propia ventana.
 (function(){
@@ -19704,6 +19704,8 @@ async function smCargarPlantillaFMan006(){
   var buf=await plantillaPorDefecto("/assets/fman006_template.xlsx","F-MAN-006");
   var w=new ExcelJS.Workbook();await w.xlsx.load(buf);return w;
 }
+// Quien firma "Asigna" en el F-MAN-006 (Coordinador de mantenimiento): se usa tanto al asignar como al reasignar de técnico a técnico
+var SM_FIRMA_ASIGNA="Jose Sandoval";
 function smFman006V2(wb,ws,s,nombreAsigna,Mpre){
   var M={};
   if(Mpre)M=Mpre;   // varias solicitudes en un mismo libro: el mapa de celdas ya se leyó una vez
@@ -19732,7 +19734,7 @@ function smFman006V2(wb,ws,s,nombreAsigna,Mpre){
   poner("fecha",fecha);
   poner("equipo",equipo);
   poner("firma",up(s.solicitante));
-  poner("asigna",up(nombreAsigna));
+  poner("asigna",up(SM_FIRMA_ASIGNA));   // siempre firma el coordinador de mantenimiento, sin importar quién descargue
   poner("asignado",up(s.asignado_a));
   // Descripción: 4 renglones; se escoge la letra más grande con la que cabe todo el texto
   var texto=oraciones(s.descripcion),palabras=texto?texto.split(" "):[];
