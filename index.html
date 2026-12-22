@@ -1264,7 +1264,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261221t";
+window.APP_BUILD = "20261222a";
 // Ventanas emergentes (crear compra, solicitud, etc.): un clic fuera de la ventana —o soltar el mouse afuera después de seleccionar texto
 // adentro— ya no las cierra si tienen campos para escribir. Se cierran con la ✕ o con los botones de la propia ventana.
 (function(){
@@ -20702,6 +20702,26 @@ function indSolFoto(sols,persona,ini,fin){
   });
   return {asig:asig,cerr:cerr,viejas:viejas,nuevas:nuevas};
 }
+// Totales generales de solicitudes (sin depender de filtros de grupo ni de personas): nuevas = creadas en la semana (fecha de envío),
+// asignadas = asignadas en la semana, cerradas en la semana, y lo abierto al cierre (asignadas + sin asignar)
+function indSolGlobal(sols,ini,fin){
+  var t0=ini.getTime(),t1=fin.getTime(),r={nuevas:0,asignadas:0,cerr:0,asig:0,sinAsig:0,viejas:0};
+  var ms=function(x){var t=x?new Date(x).getTime():null;return t&&!isNaN(t)?t:null;};
+  (sols||[]).forEach(function(s){
+    var tE=ms(s.enviado_en),tAs=ms(s.asignado_en||s.enviado_en),tC=ms(s.cerrado_en),tR=ms(s.rechazado_en);
+    var tiene=!!String(s.asignado_a||"").trim();
+    if(tE&&tE>=t0&&tE<t1)r.nuevas++;
+    if(tiene&&s.estado!=="rechazada"&&tAs&&tAs>=t0&&tAs<t1)r.asignadas++;
+    if(s.estado==="cerrada"&&tC&&tC>=t0&&tC<t1)r.cerr++;
+    var asigAlCorte=tiene&&tAs&&tAs<t1,tIni=asigAlCorte?tAs:tE;
+    if(!tIni||tIni>=t1)return;
+    if(s.estado==="cerrada"&&(tC==null||tC<t1))return;
+    if(s.estado==="rechazada"&&(tR==null||tR<t1))return;
+    if(asigAlCorte)r.asig++;else r.sinAsig++;
+    if((t1-tIni)/864e5>30)r.viejas++;
+  });
+  return r;
+}
 function IndSolSemanal(p){
   var h=React.createElement,S=React.useState;
   var _q=S(""),busca=_q[0],setBusca=_q[1];
@@ -21009,6 +21029,7 @@ function IndResumen(p){
   var tot={prev:0,venc:0,sol:0,viejas:0,rep:0,esp:0,lleg:0,cerrS:0};
   enGrupo.forEach(function(f){tot.prev+=f.prev.act.asig;tot.venc+=f.prev.act.viejas;tot.sol+=f.sol.act.asig;tot.lleg+=f.sol.act.nuevas;tot.cerrS+=f.sol.act.cerr;tot.viejas+=f.sol.act.viejas;tot.rep+=f.bit.repAct;tot.esp+=f.bit.espAct;});
   var pctBit=tot.esp?Math.round(tot.rep/tot.esp*100):null;
+  var gS=indSolGlobal(sols,lunAct,finAct);   // encabezado: totales reales, no cambian con el filtro de grupo
   var iniciales=function(n){return String(n).split(/\s+/).filter(Boolean).slice(0,2).map(function(w){return w.charAt(0).toUpperCase();}).join("");};
   var colorAv=function(n){var c=["#5b84b1","#3f8f6b","#8a7bb8","#c9973a","#c0645c","#4a9aa8","#7a8aa0"];var v=0;for(var i=0;i<n.length;i++)v=(v*31+n.charCodeAt(i))%997;return c[v%c.length];};
   var flecha=function(){return null;};   // sin flechitas
@@ -21050,7 +21071,7 @@ function IndResumen(p){
     // resumen general
     h("div",{className:"rs-tiles"},
       [["🔧","Preventivos abiertos",tot.prev,tot.venc?tot.venc+" de meses anteriores":"ninguno de meses anteriores","#0D2F5C","#eef3f9"],
-       ["📨","Solicitudes sin cerrar",tot.sol,h("div",null,h("div",null,"Semana "+semAct+": llegaron ",h("b",null,tot.lleg)," · cerradas ",h("b",null,tot.cerrS)," · sin cerrar ",h("b",null,tot.sol)),h("div",null,tot.viejas?tot.viejas+" con más de 30 días":"ninguna con +30 días")),"#7c4a1e","#f8efdc"],
+       ["📨","Solicitudes sin cerrar",gS.asig+gS.sinAsig,h("div",null,h("div",null,"Semana "+semAct+": nuevas ",h("b",null,gS.nuevas)," · asignadas ",h("b",null,gS.asignadas)," · cerradas ",h("b",null,gS.cerr)),h("div",null,gS.asig+" asignadas + "+gS.sinAsig+" sin asignar"),h("div",null,gS.viejas?gS.viejas+" con más de 30 días":"ninguna con +30 días")),"#7c4a1e","#f8efdc"],
        ["📓","Bitácora · tiempo reportado",pctBit==null?"—":pctBit+" %","semana "+semAct+" completa ("+indRangoSemana(lunAct)+")","#2f6f53","#e6f2ec"]].map(function(k,i){
         return h("div",{key:i,className:"rs-tile",style:{background:k[5]}},h("div",{className:"rs-tile-ic"},k[0]),
           h("div",null,h("div",{className:"rs-tile-lbl",style:{color:k[4]}},k[1]),h("div",{className:"rs-tile-val",style:{color:k[4]}},k[2]),h("div",{className:"rs-tile-sub"},k[3])));})),
