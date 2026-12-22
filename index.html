@@ -1264,7 +1264,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261222a";
+window.APP_BUILD = "20261222b";
 // Ventanas emergentes (crear compra, solicitud, etc.): un clic fuera de la ventana —o soltar el mouse afuera después de seleccionar texto
 // adentro— ya no las cierra si tienen campos para escribir. Se cierran con la ✕ o con los botones de la propia ventana.
 (function(){
@@ -21071,7 +21071,7 @@ function IndResumen(p){
     // resumen general
     h("div",{className:"rs-tiles"},
       [["🔧","Preventivos abiertos",tot.prev,tot.venc?tot.venc+" de meses anteriores":"ninguno de meses anteriores","#0D2F5C","#eef3f9"],
-       ["📨","Solicitudes sin cerrar",gS.asig+gS.sinAsig,h("div",null,h("div",null,"Semana "+semAct+": nuevas ",h("b",null,gS.nuevas)," · asignadas ",h("b",null,gS.asignadas)," · cerradas ",h("b",null,gS.cerr)),h("div",null,gS.asig+" asignadas + "+gS.sinAsig+" sin asignar"),h("div",null,gS.viejas?gS.viejas+" con más de 30 días":"ninguna con +30 días")),"#7c4a1e","#f8efdc"],
+       ["📨","Solicitudes sin cerrar",gS.asig+gS.sinAsig,h("div",null,h("div",null,"Semana "+semAct+": nuevas ",h("b",null,gS.nuevas)," · cerradas ",h("b",null,gS.cerr)),h("div",null,gS.asig+" asignadas + "+gS.sinAsig+" sin asignar"),h("div",null,gS.viejas?gS.viejas+" con más de 30 días":"ninguna con +30 días")),"#7c4a1e","#f8efdc"],
        ["📓","Bitácora · tiempo reportado",pctBit==null?"—":pctBit+" %","semana "+semAct+" completa ("+indRangoSemana(lunAct)+")","#2f6f53","#e6f2ec"]].map(function(k,i){
         return h("div",{key:i,className:"rs-tile",style:{background:k[5]}},h("div",{className:"rs-tile-ic"},k[0]),
           h("div",null,h("div",{className:"rs-tile-lbl",style:{color:k[4]}},k[1]),h("div",{className:"rs-tile-val",style:{color:k[4]}},k[2]),h("div",{className:"rs-tile-sub"},k[3])));})),
