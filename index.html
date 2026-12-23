@@ -1264,7 +1264,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261223r";
+window.APP_BUILD = "20261223s";
 // Ventanas emergentes (crear compra, solicitud, etc.): un clic fuera de la ventana —o soltar el mouse afuera después de seleccionar texto
 // adentro— ya no las cierra si tienen campos para escribir. Se cierran con la ✕ o con los botones de la propia ventana.
 (function(){
@@ -22596,6 +22596,31 @@ function PresPorCeco(p){
       h("tbody",null,lineas.map(function(l){return h("tr",{key:l.id},h("td",{style:{maxWidth:280,overflow:"hidden",textOverflow:"ellipsis"}},l.proveedor||"—"),h("td",null,PRES_MESES[l.mes-1]),h("td",null,l.requi||"—"),h("td",null,l.oc||"—"),h("td",null,presCOP(presNum(l.valor))),h("td",null,l.factura||"—"),h("td",null,presFecha(l.fecha_radicacion)));}))))));
 }
 
+// Botón para activar las notificaciones (alertas de compras) desde Presupuesto
+function PresNotifBanner(){
+  var h=React.createElement,S=React.useState;
+  var _p=S(typeof Notification!=="undefined"?Notification.permission:"denied"),perm=_p[0],setPerm=_p[1];
+  var _o=S(false),ok=_o[0],setOk=_o[1];
+  React.useEffect(function(){   // si ya están permitidas, se asegura que este equipo quede suscrito y marcado
+    if(perm!=="granted")return;
+    window.OneSignalDeferred=window.OneSignalDeferred||[];
+    window.OneSignalDeferred.push(async function(OS){try{await OS.User.PushSubscription.optIn();await OS.User.addTag("pres_alertas","1");}catch(e){}});
+  },[perm]);
+  function activar(){
+    window.OneSignalDeferred=window.OneSignalDeferred||[];
+    window.OneSignalDeferred.push(async function(OS){
+      try{await OS.Notifications.requestPermission();await OS.User.PushSubscription.optIn();await OS.User.addTag("pres_alertas","1");setOk(true);}catch(e){}
+      try{setPerm(Notification.permission);}catch(e){}
+    });
+  }
+  if(perm==="granted")return null;
+  var caja={display:"flex",alignItems:"center",gap:12,borderRadius:14,padding:"11px 14px",marginBottom:12};
+  if(perm==="denied")return h("div",{style:Object.assign({},caja,{background:"#fbe9e7",color:"#8a2a1f",fontSize:12.5,fontWeight:600})},"🔕 Las notificaciones están bloqueadas en este navegador, por eso no te llegarán las alertas de compras. Tócalas en el candado junto a la dirección web y permítelas.");
+  return h("div",{onClick:activar,style:Object.assign({},caja,{background:"linear-gradient(135deg,#0D2F5C,#1a4a82)",color:"#fff",cursor:"pointer"})},
+    h("span",{style:{fontSize:22}},"🔔"),
+    h("span",{style:{flex:1}},h("div",{style:{fontWeight:800,fontSize:14}},"Activar notificaciones"),h("div",{style:{fontSize:12,opacity:.8,marginTop:2}},"Para recibir las alertas de compras: requisiciones sin O.C. y O.C. sin facturar.")),
+    h("span",{style:{fontWeight:800,fontSize:12,background:"rgba(255,255,255,.18)",borderRadius:10,padding:"6px 10px"}},ok?"Listo":"Activar"));
+}
 // ── Módulo ──
 function PresupuestoApp(props){
   var h=React.createElement,S=React.useState;
@@ -22642,11 +22667,11 @@ function PresupuestoApp(props){
     sub==="simulaciones"?h(PresSimulaciones,{d:d,anio:anio,key:"s"+anio}):
     h(PresTablaPresupuesto,{d:d,anio:anio,admin:admin,recargar:recargar,key:"p"+anio});
   var hoy=new Date().getFullYear();
-  var barra=h("div",{style:{display:"flex",gap:8,alignItems:"center",justifyContent:"flex-end",flexWrap:"wrap",marginBottom:12}},
+  var barra=h(React.Fragment,null,opera&&h(PresNotifBanner,null),h("div",{style:{display:"flex",gap:8,alignItems:"center",justifyContent:"flex-end",flexWrap:"wrap",marginBottom:12}},
     h("select",{className:"pr-sel",value:anio,onChange:function(e){if(typeof confirmarSalida==="function"&&!confirmarSalida())return;setAnio(+e.target.value);}},[hoy-1,hoy,hoy+1].map(function(y){return h("option",{key:y,value:y},y);})),
     d&&h("button",{className:"pr-btn",onClick:function(){presExportar(anio,d);}},"⬇ Descargar Excel"),
     admin&&h("button",{className:"pr-btn",onClick:function(){ref.current&&ref.current.click();}},"⬆ Cargar Excel"),
-    h("input",{ref:ref,type:"file",accept:".xlsx,.xls",style:{display:"none"},onChange:cargarExcel}));
+    h("input",{ref:ref,type:"file",accept:".xlsx,.xls",style:{display:"none"},onChange:cargarExcel})));
   var cambiarSub=function(id){if(typeof confirmarSalida==="function"&&!confirmarSalida())return;setSub(id);};
   return h("div",{className:"app-root pres-root",style:{minHeight:"100vh",background:"var(--lighter)"}},
     h("div",{className:"app-topbar",style:{position:"sticky",top:0,zIndex:50}},
