@@ -1264,7 +1264,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261223q";
+window.APP_BUILD = "20261223r";
 // Ventanas emergentes (crear compra, solicitud, etc.): un clic fuera de la ventana —o soltar el mouse afuera después de seleccionar texto
 // adentro— ya no las cierra si tienen campos para escribir. Se cierran con la ✕ o con los botones de la propia ventana.
 (function(){
@@ -24012,6 +24012,16 @@ function sesionGuardar(user){try{localStorage.setItem(SESION_KEY,JSON.stringify(
 function sesionBorrar(){try{localStorage.removeItem(SESION_KEY);}catch(e){}}
 function RootApp(){var s=React.useState(null);var mod=s[0];var setMod=s[1];var u=React.useState(null);var rootUser=u[0];var setRootUser=u[1];window.__currentUser=rootUser;try{if(!document.getElementById("bck-oculto-css")){var _st=document.createElement("style");_st.id="bck-oculto-css";_st.textContent=".bck-oculto #bck-btn,.bck-oculto #bck-panel{display:none !important;}";document.head.appendChild(_st);}document.body.classList.toggle("bck-oculto",!!accDeptoRestringido(rootUser));}catch(e){}
 var rs=React.useState(function(){return !!sesionLeer();});var restaurando=rs[0];var setRestaurando=rs[1];
+// Alertas de compras por push: se marca este equipo si el usuario administra u opera Presupuesto, y se le pide al servidor que avise (máximo un aviso al día)
+React.useEffect(function(){
+  if(!rootUser)return;
+  var avisar=false;try{var nv=accNivel(rootUser,"presupuesto");avisar=nv==="admin"||nv==="operar";}catch(e){}
+  window.OneSignalDeferred=window.OneSignalDeferred||[];
+  window.OneSignalDeferred.push(async function(OS){try{if(avisar)await OS.User.addTag("pres_alertas","1");else await OS.User.removeTag("pres_alertas");}catch(e){}});
+  if(!avisar)return;
+  var t=setTimeout(function(){try{fetch(SUPA_URL+"/functions/v1/pres-alertas",{method:"POST",headers:{"Content-Type":"application/json",apikey:SUPA_KEY,Authorization:"Bearer "+SUPA_KEY},body:"{}"}).catch(function(){});}catch(e){}},4000);
+  return function(){clearTimeout(t);};
+},[rootUser&&rootUser.username]);
 React.useEffect(function(){var ses=sesionLeer();if(!ses){setRestaurando(false);return;}
   var vivo=true,intentos=0;
   (function pedir(){sb.from("usuarios").select("*").eq("username",ses.username).eq("activo",true).limit(1).then(function(r){
