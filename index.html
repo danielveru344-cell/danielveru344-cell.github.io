@@ -1264,7 +1264,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261223e";
+window.APP_BUILD = "20261223f";
 // Ventanas emergentes (crear compra, solicitud, etc.): un clic fuera de la ventana —o soltar el mouse afuera después de seleccionar texto
 // adentro— ya no las cierra si tienen campos para escribir. Se cierran con la ✕ o con los botones de la propia ventana.
 (function(){
@@ -22986,13 +22986,15 @@ function AccCargosModal(p){
   async function guardarTodo(){
     setGuardando(true);setError("");
     try{
+      var viejoDe={};(ACC_CARGOS||[]).forEach(function(n){viejoDe[n]=accDeptoDeCargo(n);});
       await accGuardarCfg(cfg);
-      // el departamento viaja con cada usuario: se actualizan los que cambiaron
+      // el departamento viaja con cada usuario: solo se mueven los que seguían el departamento anterior de su cargo (si a alguien se le puso un área propia, se respeta)
       var r=await sb.from("usuarios").select("id,cargo,permisos");var cambiados=0;
       for(var u of (r.data||[])){
         var deseado=accDeptoDeCargo(u.cargo),pm=(u.permisos&&typeof u.permisos==="object")?u.permisos:{};
         var actual=pm.depto!==undefined?pm.depto:(ACC_DEPTO_DEFECTO[u.cargo]||"");
-        if(u.cargo&&String(actual||"")!==String(deseado||"")){var u2=await sb.from("usuarios").update({permisos:Object.assign({},pm,{depto:deseado})}).eq("id",u.id);if(!u2.error)cambiados++;}
+        var antes=viejoDe[u.cargo]!==undefined?viejoDe[u.cargo]:(ACC_DEPTO_DEFECTO[u.cargo]||"");
+        if(u.cargo&&String(actual||"")!==String(deseado||"")&&(pm.depto===undefined||String(actual||"")===String(antes||""))){var u2=await sb.from("usuarios").update({permisos:Object.assign({},pm,{depto:deseado})}).eq("id",u.id);if(!u2.error)cambiados++;}
       }
       registrarHistorial("cargos_guardar","Cargos y departamentos actualizados ("+cfg.cargos.length+" cargos propios, "+cambiados+" usuarios ajustados)",p.me&&(p.me.nombre||p.me.username));
       p.onGuardado("Cargos y departamentos guardados ✓"+(cambiados?" · "+cambiados+" usuario(s) actualizados":""));
@@ -23047,12 +23049,13 @@ function UsuarioAccesosModal(p){
     nombre:usuario?usuario.nombre||"":"",username:usuario?usuario.username:"",password:"",email:usuario?usuario.email||"":"",
     cargo:usuario?usuario.cargo||"":"",activo:usuario?usuario.activo!==false:true,
     permisos:Object.assign({},accPermisos(usuario||{role:"solicitante"})),
-    asignable:usuario?accEsAsignable(usuario,false):false,codigo:usuario&&usuario.codigo_tecnico?String(usuario.codigo_tecnico):""}),f=_f[0],setF=_f[1];
+    asignable:usuario?accEsAsignable(usuario,false):false,codigo:usuario&&usuario.codigo_tecnico?String(usuario.codigo_tecnico):"",
+    depto:usuario?((usuario.permisos&&typeof usuario.permisos==="object"&&usuario.permisos.depto!==undefined)?usuario.permisos.depto:accDeptoDeCargo(usuario.cargo)):""}),f=_f[0],setF=_f[1];
   var _er=S(""),error=_er[0],setError=_er[1];
   function s(k,v){setF(function(a){var n=Object.assign({},a);n[k]=v;return n;});}
   function nivel(id,v){setF(function(a){var pm=Object.assign({},a.permisos);pm[id]=v;return Object.assign({},a,{permisos:pm});});}
-  function aplicarPerfil(cargo){var pf=accPerfil(cargo);setF(function(a){return Object.assign({},a,{cargo:cargo,permisos:Object.assign({},pf.permisos,yo?{usuarios:true}:{}),asignable:pf.asignable});});}
-  function cambiarCargo(c){if(!isEdit&&c)aplicarPerfil(c);else s("cargo",c);}
+  function aplicarPerfil(cargo){var pf=accPerfil(cargo);setF(function(a){return Object.assign({},a,{cargo:cargo,depto:accDeptoDeCargo(cargo),permisos:Object.assign({},pf.permisos,yo?{usuarios:true}:{}),asignable:pf.asignable});});}
+  function cambiarCargo(c){if(!isEdit&&c)aplicarPerfil(c);else setF(function(a){return Object.assign({},a,{cargo:c,depto:accDeptoDeCargo(c)});});}
   function guardar(){
     setError("");
     if(!f.nombre.trim()){setError("Escribe el nombre completo.");return;}
@@ -23062,7 +23065,7 @@ function UsuarioAccesosModal(p){
       if(!f.password){setError("Escribe una contraseña.");return;}
     }
     var pm=Object.assign({},f.permisos);if(yo)pm.usuarios=true;
-    pm.depto=accDeptoDeCargo(f.cargo);   // departamento del cargo (para limitar lo que ve)
+    pm.depto=f.depto||"";   // departamento de este usuario (por defecto el de su cargo; sirve para limitar lo que ve)
     var payload={username:f.username.trim().toLowerCase(),nombre:f.nombre.trim(),email:f.email.trim()||null,cargo:f.cargo||null,
       role:accRolLegado(pm),activo:yo?true:f.activo,permisos:pm,asignable:!!f.asignable,codigo_tecnico:f.codigo.trim()||null};
     if(f.password&&!passBloqueada)payload.password=f.password;
@@ -23088,6 +23091,8 @@ function UsuarioAccesosModal(p){
         campo("Correo electrónico",h("input",{className:"ios-input",type:"email",value:f.email,placeholder:"juan@empresa.com (opcional)",onChange:function(e){s("email",e.target.value);}})),
         seccion("Cargo"),
         campo("Cargo",h("select",{className:"ios-input",value:f.cargo,onChange:function(e){cambiarCargo(e.target.value);}},h("option",{value:""},"Sin cargo"),ACC_CARGOS.concat(f.cargo&&ACC_CARGOS.indexOf(f.cargo)<0?[f.cargo]:[]).map(function(c){return h("option",{key:c,value:c},c);}))),
+        campo("Departamento / área",h("select",{className:"ios-input",value:f.depto,onChange:function(e){s("depto",e.target.value);}},h("option",{value:""},"Sin departamento (ve todo lo que su cargo permite)"),ACC_CFG.deptos.concat(f.depto&&ACC_CFG.deptos.indexOf(f.depto)<0?[f.depto]:[]).map(function(d){return h("option",{key:d,value:d},d);}))),
+        f.depto&&!/^mantenimiento$/i.test(f.depto)&&h("div",{style:{fontSize:12,color:"var(--gray)",fontWeight:600,marginTop:-6}},"Este usuario solo verá las solicitudes de «"+f.depto+"» (las que crearon personas de ese departamento)."),
         isEdit?(f.cargo&&h("div",null,h("button",{type:"button",className:"mto-btn",onClick:function(){aplicarPerfil(f.cargo);}},"↺ Usar los accesos recomendados para «"+f.cargo+"»")))
               :h("div",{style:{fontSize:12,color:"var(--gray)",fontWeight:600,marginTop:-6}},"Al elegir el cargo se llenan los accesos recomendados; puedes ajustarlos abajo."),
         seccion("Accesos por módulo"),
