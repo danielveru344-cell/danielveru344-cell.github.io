@@ -15,7 +15,7 @@
 //      aviso al día a quienes tienen esa etiqueta. Si ya se mandó hoy, no repite.
 //
 //  Secretos (Supabase → Edge Functions → Secrets). Se usa el primero que exista:
-//   ONESIGNAL_REST_API_KEY | ONESIGNAL_API_KEY | ONESIGNAL_REST_KEY | REST_API_KEY
+//   ONESIGNAL_REST_API_KEY | ONESIGNAL_KEY | ONESIGNAL_API_KEY | ONESIGNAL_REST_KEY | REST_API_KEY
 //   (opcional) ONESIGNAL_APP_ID — si no existe se usa el de la app.
 //  SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY ya existen automáticamente.
 // ═══════════════════════════════════════════════════════════════════════
@@ -73,7 +73,7 @@ async function sb(path: string, init: RequestInit = {}) {
 }
 
 async function enviarPush(titulo: string, mensaje: string) {
-  const llave = env("ONESIGNAL_REST_API_KEY") || env("ONESIGNAL_API_KEY") || env("ONESIGNAL_REST_KEY") || env("REST_API_KEY");
+  const llave = env("ONESIGNAL_REST_API_KEY") || env("ONESIGNAL_KEY") || env("ONESIGNAL_API_KEY") || env("ONESIGNAL_REST_KEY") || env("REST_API_KEY");
   if (!llave) return { ok: false, error: "Falta el secreto con la llave REST de OneSignal (ONESIGNAL_REST_API_KEY)." };
   const body = JSON.stringify({
     app_id: env("ONESIGNAL_APP_ID") || APP_ID_DEFECTO,
