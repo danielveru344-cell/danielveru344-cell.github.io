@@ -1264,7 +1264,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261223p";
+window.APP_BUILD = "20261223q";
 // Ventanas emergentes (crear compra, solicitud, etc.): un clic fuera de la ventana —o soltar el mouse afuera después de seleccionar texto
 // adentro— ya no las cierra si tienen campos para escribir. Se cierran con la ✕ o con los botones de la propia ventana.
 (function(){
@@ -22343,6 +22343,16 @@ function PresCompraForm(p){
 }
 
 // ── Compras ──
+// Alertas de compras: requisición sin O.C. después de PRES_ALERTA_REQ días, y O.C. sin facturar (radicar) después de PRES_ALERTA_OC días.
+// Los días se cuentan desde la fecha de la requisición (la compra no guarda otra fecha).
+var PRES_ALERTA_REQ=8,PRES_ALERTA_OC=45;
+function presAlerta(g){
+  var f=g&&g.fecha?String(g.fecha).slice(0,10):"";if(!/^\d{4}-\d{2}-\d{2}$/.test(f))return null;
+  var h0=new Date();h0.setHours(0,0,0,0);var d=Math.floor((h0-new Date(f+"T00:00:00"))/86400000);
+  if(!g.oc&&d>PRES_ALERTA_REQ)return {t:"req",d:d};
+  if(g.oc&&!g.fecha_radicacion&&d>PRES_ALERTA_OC)return {t:"oc",d:d};
+  return null;
+}
 function presEstado(g){return !g.oc?{t:"Sin O.C.",c:"#8a5a00",b:"#fdf1dc"}:!g.fecha_radicacion?{t:"Sin radicar",c:"#0a5aa8",b:"#e3eefb"}:{t:"Radicada",c:"#2f6f53",b:"#e6f2ec"};}
 // ── Ingreso rápido: una cuadrícula como Excel para crear varias compras (paso 1) de una vez ──
 var PRES_RAP_COLS=[{k:"requi",t:"N° Requi",w:92},{k:"fecha",t:"Fecha",w:104},{k:"proveedor",t:"Proveedor / Descripción",w:270},{k:"cotizacion",t:"Cotización / Remisión",w:140},{k:"ceco",t:"Centro de costo",w:104},{k:"valor",t:"Valor",w:122,num:true},{k:"solicitante",t:"Solicitante",w:140},{k:"mes",t:"Mes",w:58,num:true}];
@@ -22475,6 +22485,7 @@ function PresCompras(p){
   var _c=S(p.filtroCeco||""),ceco=_c[0],setCeco=_c[1];
   var _e=S(""),est=_e[0],setEst=_e[1];
   var _q=S(""),q=_q[0],setQ=_q[1];
+  var _al=S(""),alerta=_al[0],setAlerta=_al[1];
   var _ar=S(""),area=_ar[0],setArea=_ar[1],_d1=S(""),desde=_d1[0],setDesde=_d1[1],_d2=S(""),hasta=_d2[0],setHasta=_d2[1],_sl=S(null),sel=_sl[0],setSel=_sl[1];
   function alSel(n,suma){setSel(function(o){return o&&o.n===n&&o.suma===suma?o:{n:n,suma:suma};});}
   var _f=S(null),form=_f[0],setForm=_f[1],_rp=S(false),rapido=_rp[0],setRapido=_rp[1];
@@ -22491,10 +22502,12 @@ function PresCompras(p){
   var solicitantes={};orden.forEach(function(g){if(g.solicitante)solicitantes[String(g.solicitante).toUpperCase()]=1;});
   var requisExist={};orden.forEach(function(g){if(g.requi)requisExist[String(g.requi).trim()]=1;});
   var nq=String(q).toLowerCase().trim();
+  var alReq=orden.filter(function(g){var a=presAlerta(g);return a&&a.t==="req";}),alOc=orden.filter(function(g){var a=presAlerta(g);return a&&a.t==="oc";});
   var lista=orden.filter(function(g){
     if(mes&&g.mes!==+mes)return false;
     if(desde||hasta){var fe=String(g.fecha||"").slice(0,10);if(!fe||(desde&&fe<desde)||(hasta&&fe>hasta))return false;}
     if((ceco||area)&&!g.lineas.some(lineaOk))return false;
+    if(alerta){var al0=presAlerta(g);if(!al0||al0.t!==alerta)return false;}
     if(est&&presEstado(g).t!==est)return false;
     if(nq&&![g.requi,g.proveedor,g.oc,g.factura,g.cotizacion,g.caso_cafe,g.solicitante].some(function(v){return String(v||"").toLowerCase().indexOf(nq)>=0;}))return false;
     return true;
@@ -22504,7 +22517,12 @@ function PresCompras(p){
     if(!confirm("¿Borrar la compra "+(g.requi?"requisición "+g.requi+" · ":"")+(g.proveedor||"")+" por "+presCOP(g.total)+"?"))return;
     var r=await sb.from("pres_compras").delete().eq("grupo_id",g.grupo_id).eq("anio",p.anio);if(r.error){alert(r.error.message);return;}p.recargar();
   }
+  var chipAl=function(k,n,txt,list){var on=alerta===k;return h("button",{type:"button",onClick:function(){setAlerta(on?"":k);if(!on){setMes("");setDesde("");setHasta("");setEst("");setCeco(p.filtroCeco?ceco:"");}},style:{border:"1.5px solid "+(on?"#8a5a00":"#f0d9a6"),background:on?"#fdf1dc":"#fff",color:"#8a5a00",borderRadius:12,padding:"7px 12px",fontSize:12.5,fontWeight:700,cursor:"pointer",textAlign:"left"},title:on?"Quitar este filtro":"Ver solo estas compras"},"⏰ "+n+" "+txt,h("span",{style:{display:"block",fontSize:11,fontWeight:600,color:"#a07a2a"}},on?"Toca para quitar el filtro":list));};
   return h("div",null,
+    (alReq.length>0||alOc.length>0)&&h("div",{style:{display:"flex",flexWrap:"wrap",gap:8,alignItems:"center",background:"#fffaf0",border:"1px solid #f0d9a6",borderRadius:14,padding:"9px 12px",marginBottom:10}},
+      h("span",{style:{fontSize:12.5,fontWeight:800,color:"#8a5a00"}},"🔔 Alertas de compras"),
+      alReq.length>0&&chipAl("req",alReq.length,alReq.length===1?"requisición lleva más de "+PRES_ALERTA_REQ+" días sin O.C.":"requisiciones llevan más de "+PRES_ALERTA_REQ+" días sin O.C.","Por "+presCOP(alReq.reduce(function(a,g){return a+g.total;},0))+" · toca para verlas"),
+      alOc.length>0&&chipAl("oc",alOc.length,alOc.length===1?"O.C. lleva más de "+PRES_ALERTA_OC+" días sin facturar":"O.C. llevan más de "+PRES_ALERTA_OC+" días sin facturar","Por "+presCOP(alOc.reduce(function(a,g){return a+g.total;},0))+" · toca para verlas")),
     h("div",{className:"pr-filtros"},
       h("select",{className:"pr-sel",value:mes,onChange:function(e){setMes(e.target.value);if(e.target.value){setDesde("");setHasta("");}}},[h("option",{key:"",value:""},"Todos los meses")].concat(PRES_MESES_LARGO.map(function(m,i){return h("option",{key:i,value:String(i+1)},m);}))),
       h("select",{className:"pr-sel",value:ceco,onChange:function(e){setCeco(e.target.value);},style:{maxWidth:230}},[h("option",{key:"",value:""},"Todos los CECO")].concat(todosCecos.map(function(c){return h("option",{key:c.ceco,value:c.ceco},c.ceco+" · "+c.nombre);}))),
@@ -22541,7 +22559,7 @@ function PresCompras(p){
             h("td",null,ff(d("fecha_radicacion"))),
             h("td",null,d("factura")),
             h("td",null,d("solicitante")),
-            h("td",null,h("span",{className:"pr-est",style:{color:e.c,background:e.b}},e.t)),
+            h("td",null,h("span",{className:"pr-est",style:{color:e.c,background:e.b}},e.t),(function(){var al=presAlerta(g);return al?h("span",{style:{marginLeft:6,fontSize:11,fontWeight:800,color:"#b03a2e"},title:al.t==="req"?"Sin O.C. desde la fecha de la requisición":"Sin facturar desde la fecha de la requisición"},"⏰ "+al.d+" d"):null;})()),
             p.opera&&h("td",null,h("button",{className:"pr-btn",style:{padding:"2px 7px"},title:"Editar esta compra",onClick:function(){setForm({lineas:g.lineas});}},"✎"),p.admin&&h("button",{className:"pr-btn rojo",style:{padding:"2px 7px",marginLeft:4},title:"Borrar esta compra",onClick:function(){borrar(g);}},"✕")));
         }),
         h("tr",{className:"xl-tot","data-fijo":"1"},h("td",{colSpan:5,style:{textAlign:"right"}},"Total"),h("td",{"data-suma":"1"},m$(tot)),h("td",{colSpan:H.length-6})))));
