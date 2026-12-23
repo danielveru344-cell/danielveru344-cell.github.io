@@ -1264,7 +1264,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261223h";
+window.APP_BUILD = "20261223i";
 // Ventanas emergentes (crear compra, solicitud, etc.): un clic fuera de la ventana —o soltar el mouse afuera después de seleccionar texto
 // adentro— ya no las cierra si tienen campos para escribir. Se cierran con la ✕ o con los botones de la propia ventana.
 (function(){
@@ -21927,12 +21927,17 @@ function PresTablero(p){
       h(PresScroll,null,h("div",{style:{display:"flex",alignItems:"flex-end",gap:8,height:320,minWidth:960,borderBottom:"1px solid #eef2f7"}},PRES_MESES.map(function(m,i){
         var a=lista.reduce(function(s,y){return s+y.pres[i];},0),b=lista.reduce(function(s,y){return s+y.oc[i];},0),fc=lista.reduce(function(s,y){return s+y.fac[i];},0),pm=presPct(b,a);
         var HB=180;   // alto máximo de la barra más grande (px); encima va el número completo, escrito en vertical
-        var barra=function(v,col,tit){return h("div",{style:{display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"flex-end",flex:1,minWidth:0},title:tit+": "+presCOP(v)},
-          v?h("div",{style:{writingMode:"vertical-rl",transform:"rotate(180deg)",fontSize:10,fontWeight:700,color:col==="#c9d6e8"?"#64748b":col,whiteSpace:"nowrap",marginBottom:3}},presCOP(v)):null,
-          h("div",{style:{width:"100%",maxWidth:18,height:Math.max(2,v/maxMes*HB),background:col,borderRadius:"4px 4px 0 0"}}));};
+        var barra=function(v,col,tit){
+          var alto=Math.max(2,v/maxMes*HB),claro=col==="#c9d6e8",fin=Math.max(0,alto-4);
+          // el número va dentro de la barra (blanco); si la barra es más corta que el número, lo que sobresale se escribe en color oscuro para que se lea
+          var est={position:"absolute",left:"50%",bottom:4,transform:"translateX(-50%) rotate(180deg)",writingMode:"vertical-rl",fontSize:10,fontWeight:800,whiteSpace:"nowrap",lineHeight:1.2};
+          if(claro)est.color="#33465f";
+          else{est.color="transparent";est.backgroundImage="linear-gradient(to bottom,#fff 0,#fff "+fin+"px,"+(col==="#2a9d8f"?"#1b6f66":col)+" "+fin+"px)";est.WebkitBackgroundClip="text";est.backgroundClip="text";}
+          return h("div",{style:{display:"flex",flexDirection:"column",justifyContent:"flex-end",alignItems:"center",flex:1,minWidth:0},title:tit+": "+presCOP(v)},
+            h("div",{style:{position:"relative",width:"100%",maxWidth:22,height:alto,background:col,borderRadius:"4px 4px 0 0"}},v?h("span",{style:est},presCOP(v)):null));};
         return h("div",{key:i,title:PRES_MESES_LARGO[i]+": presupuesto "+presCOP(a)+" · O.C. generadas "+presCOP(b)+(b>a?" (superan el presupuesto)":"")+" · facturado "+presCOP(fc),style:{flex:1,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"flex-end",height:"100%",gap:3,opacity:meses.indexOf(i)>=0?1:.35}},
           h("div",{style:{fontSize:10.5,fontWeight:800,color:presColor(pm)}},pm==null?"":pm+"%"),
-          h("div",{style:{display:"flex",alignItems:"flex-end",gap:3,width:"100%",justifyContent:"center"}},
+          h("div",{style:{display:"flex",alignItems:"flex-end",gap:3,width:"100%",justifyContent:"center",minHeight:105}},
             barra(a,"#c9d6e8","Presupuesto"),barra(b,b>a?"#b03a2e":"#0D2F5C","O.C. generadas"+(b>a?" (superan el presupuesto)":"")),barra(fc,"#2a9d8f","O.C. facturadas")));})),
       h("div",{style:{display:"flex",gap:8,minWidth:960,marginTop:5}},PRES_MESES.map(function(m,i){return h("div",{key:i,style:{flex:1,textAlign:"center",fontSize:11,fontWeight:700,color:"#94a3b8"}},m);})))),
     h("div",{className:"pr-caja"},h("div",{className:"pr-tit"},"Por centro de costo · "+perTxt.toLowerCase()),
