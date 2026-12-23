@@ -1264,7 +1264,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261223l";
+window.APP_BUILD = "20261223m";
 // Ventanas emergentes (crear compra, solicitud, etc.): un clic fuera de la ventana —o soltar el mouse afuera después de seleccionar texto
 // adentro— ya no las cierra si tienen campos para escribir. Se cierran con la ✕ o con los botones de la propia ventana.
 (function(){
@@ -21645,8 +21645,9 @@ function PresScroll(p){
   var _nt=S(null),nota=_nt[0],setNota=_nt[1];          // editor de nota {rk,texto}
   var _mv=S(0),mkVer=_mv[0],setMkVer=_mv[1];
   var _vs=S(null),vis=_vs[0],setVis=_vs[1];
+  var _fc=S(""),fcolor=_fc[0],setFcolor=_fc[1];      // filtro por color de resaltado: "" todos · "any" con resaltado · "none" sin resaltar · "#color"
   var anio=PRES_ANIO_ACT;
-  var E=React.useRef({});E.current={q:q,color:color,modo:modo,orden:orden,filtros:filtros,tid:tid,anio:anio,kc:kc,sinMarcas:p.marcar===false,ajustar:!!p.ajustar};
+  var E=React.useRef({});E.current={q:q,color:color,modo:modo,orden:orden,filtros:filtros,tid:tid,anio:anio,kc:kc,sinMarcas:p.marcar===false,ajustar:!!p.ajustar,fcolor:fcolor,sumaCol:p.sumaCol,alSel:p.alSeleccion};
   React.useEffect(function(){
     var el=main.current,tp=top.current;if(!el||!tp)return;
     var src=null,down=false,sx=0,sl=0;
@@ -21696,14 +21697,18 @@ function PresScroll(p){
         else ord=datos.slice().sort(function(a,b){return +a.getAttribute("data-ord")-+b.getAttribute("data-ord");});
         var cambio=false;for(var i=0;i<ord.length;i++){if(datos[i]!==ord[i]){cambio=true;break;}}
         if(cambio){var ref=fijos[0]||null;ord.forEach(function(r){body.insertBefore(r,ref);});}
-        var nq=presNorm(St.q),fc=Object.keys(St.filtros).filter(function(k){return St.filtros[k];}),n=0;
+        var nq=presNorm(St.q),fc=Object.keys(St.filtros).filter(function(k){return St.filtros[k];}),n=0,suma=0;
+        var Mf=St.sinMarcas?{}:(PRES_MARCAS[St.anio]||{});
         datos.forEach(function(r){
           var show=true;
+          if(St.fcolor){var mm0=Mf[St.tid+"|"+St.kc.map(function(i){return presValorCelda(r.cells[i]);}).join("¦")]||{},cs0=[];if(mm0.color)cs0.push(mm0.color);Object.keys(mm0.cel||{}).forEach(function(k){cs0.push(mm0.cel[k]);});
+            if(St.fcolor==="any")show=cs0.length>0;else if(St.fcolor==="none")show=cs0.length===0;else show=cs0.indexOf(St.fcolor)>=0;}
           if(nq||fc.length){var cs=[].slice.call(r.cells).map(function(c){return presNorm(presValorCelda(c));});
             if(nq&&cs.join(" ").indexOf(nq)<0)show=false;
             fc.forEach(function(k){if(show&&(cs[+k]||"").indexOf(presNorm(St.filtros[k]))<0)show=false;});}
-          r.style.display=show?"":"none";if(show)n++;
+          r.style.display=show?"":"none";if(show){n++;if(St.sumaCol!=null&&r.cells[St.sumaCol])suma+=parseInt(String(r.cells[St.sumaCol].textContent).replace(/[^\d-]/g,""),10)||0;}
         });
+        if(St.sumaCol!=null){fijos.forEach(function(r){var c=r.querySelector("[data-suma]");if(c){var tx="$ "+Math.round(suma).toLocaleString("en-US");if(c.textContent!==tx)c.textContent=tx;}});if(St.alSel)St.alSel(n,suma);}
         var M=St.sinMarcas?{}:(PRES_MARCAS[St.anio]||{}),hex=PRES_COLORES.map(function(c){return c[1];});
         datos.forEach(function(r){
           var rk=St.kc.map(function(i){return presValorCelda(r.cells[i]);}).join("¦"),m=M[St.tid+"|"+rk],x;
@@ -21732,7 +21737,7 @@ function PresScroll(p){
     obs=new MutationObserver(function(){if(raf)return;raf=requestAnimationFrame(function(){raf=0;aplicar();});});
     aplicar();
     return function(){if(obs)obs.disconnect();if(raf)cancelAnimationFrame(raf);};
-  },[tid,anio,q,color,orden,filtros,mkVer]);
+  },[tid,anio,q,color,orden,filtros,mkVer,fcolor]);
   function claveFila(tr){return E.current.kc.map(function(i){return presValorCelda(tr.cells[i]);}).join("¦");}
   function guardarMarca(rk,m){
     var St=E.current,M=(PRES_MARCAS[St.anio]=PRES_MARCAS[St.anio]||{});
@@ -21792,7 +21797,9 @@ function PresScroll(p){
     h("button",{type:"button",className:"pr-tb-b"+(modo==="fila"?" on":""),onClick:function(){setModo("fila");}},"Fila"),
     h("button",{type:"button",className:"pr-tb-b"+(modo==="celda"?" on":""),onClick:function(){setModo("celda");}},"Celda"),
     h("button",{type:"button",className:"pr-tb-b"+(color==="__n"?" on":""),title:"Agregar o editar la nota de una fila",onClick:function(){setColor(color==="__n"?null:"__n");}},"Nota")),
-    (q||orden||hayFiltro)&&h("button",{type:"button",className:"pr-tb-b",onClick:function(){setQ("");setOrden(null);setFiltros({});}},"Quitar filtros y orden"),
+    p.filtroColor&&h("select",{className:"pr-sel",style:{padding:"4px 8px",fontSize:12,minWidth:0},value:fcolor,title:"Ver solo las filas resaltadas de un color",onChange:function(e){setFcolor(e.target.value);}},
+      h("option",{value:""},"Resaltado: todas"),h("option",{value:"any"},"Con cualquier color"),PRES_COLORES.map(function(c){return h("option",{key:c[0],value:c[1]},"Solo "+c[0]);}),h("option",{value:"none"},"Sin resaltar")),
+    (q||orden||hayFiltro||fcolor)&&h("button",{type:"button",className:"pr-tb-b",onClick:function(){setQ("");setOrden(null);setFiltros({});setFcolor("");}},"Quitar filtros y orden"),
     vis&&vis.n!==vis.m&&h("span",{className:"pr-tb-l"},vis.n+" de "+vis.m+" filas"),
     color&&h("span",{className:"pr-tb-i"},color==="__n"?"Toca una fila para escribir su nota. Toca otra vez Nota para terminar.":"Toca una "+(modo==="celda"?"celda":"fila")+" para "+(color==="__x"?"quitar el resaltado":"resaltarla")+". Vuelve a tocar el botón para terminar."));
   var modal=function(hijo){return ReactDOM.createPortal(hijo,document.body);};
@@ -22465,13 +22472,16 @@ function PresCompras(p){
   var _c=S(p.filtroCeco||""),ceco=_c[0],setCeco=_c[1];
   var _e=S(""),est=_e[0],setEst=_e[1];
   var _q=S(""),q=_q[0],setQ=_q[1];
+  var _ar=S(""),area=_ar[0],setArea=_ar[1],_d1=S(""),desde=_d1[0],setDesde=_d1[1],_d2=S(""),hasta=_d2[0],setHasta=_d2[1],_sl=S(null),sel=_sl[0],setSel=_sl[1];
+  function alSel(n,suma){setSel(function(o){return o&&o.n===n&&o.suma===suma?o:{n:n,suma:suma};});}
   var _f=S(null),form=_f[0],setForm=_f[1],_rp=S(false),rapido=_rp[0],setRapido=_rp[1];
   var _ss=S([]),solsAll=_ss[0],setSolsAll=_ss[1];var _vs=S(false),verSol=_vs[0],setVerSol=_vs[1];
   function cargarSols(){presEdListar().then(setSolsAll,function(){});}
   React.useEffect(function(){cargarSols();var iv=setInterval(cargarSols,60000);return function(){clearInterval(iv);};},[]);
   var porAprobar=solsAll.filter(function(r){return r.estado==="pendiente"&&presEdPuedeAprobar(p.me,r);}).length;
   var t=presCalcular(p.d,p.anio),todosCecos=t.cecos.concat(t.otros);
-  var nombreCeco={};todosCecos.forEach(function(c){nombreCeco[c.ceco]=c.nombre;});
+  var nombreCeco={},grupoDeCeco={};todosCecos.forEach(function(c){nombreCeco[c.ceco]=c.nombre;grupoDeCeco[String(c.ceco)]=c.grupo;});
+  var lineaOk=function(l){return (!ceco||String(l.ceco)===ceco)&&(!area||grupoDeCeco[String(l.ceco)]===area);};
   var grupos={},orden=[];
   (p.d.compras||[]).forEach(function(c){var g=grupos[c.grupo_id];if(!g){g=grupos[c.grupo_id]={grupo_id:c.grupo_id,lineas:[],total:0};orden.push(g);}g.lineas.push(c);g.total+=presNum(c.valor);});
   orden.forEach(function(g){var b=g.lineas[0];["mes","requi","fecha","proveedor","cotizacion","oc","caso_cafe","lx","fecha_radicacion","fecha_soporte","factura","solicitante"].forEach(function(k){g[k]=b[k];});});
@@ -22480,34 +22490,39 @@ function PresCompras(p){
   var nq=String(q).toLowerCase().trim();
   var lista=orden.filter(function(g){
     if(mes&&g.mes!==+mes)return false;
-    if(ceco&&!g.lineas.some(function(l){return String(l.ceco)===ceco;}))return false;
+    if(desde||hasta){var fe=String(g.fecha||"").slice(0,10);if(!fe||(desde&&fe<desde)||(hasta&&fe>hasta))return false;}
+    if((ceco||area)&&!g.lineas.some(lineaOk))return false;
     if(est&&presEstado(g).t!==est)return false;
     if(nq&&![g.requi,g.proveedor,g.oc,g.factura,g.cotizacion,g.caso_cafe,g.solicitante].some(function(v){return String(v||"").toLowerCase().indexOf(nq)>=0;}))return false;
     return true;
   }).sort(function(a,b){return (b.mes-a.mes)||String(b.fecha||"").localeCompare(String(a.fecha||""))||(b.lineas[0].id-a.lineas[0].id);});
-  var totalLista=lista.reduce(function(a,g){return a+(ceco?g.lineas.filter(function(l){return String(l.ceco)===ceco;}).reduce(function(s,l){return s+presNum(l.valor);},0):g.total);},0);
+  var totalLista=lista.reduce(function(a,g){return a+((ceco||area)?g.lineas.filter(lineaOk).reduce(function(s,l){return s+presNum(l.valor);},0):g.total);},0);
   async function borrar(g){
     if(!confirm("¿Borrar la compra "+(g.requi?"requisición "+g.requi+" · ":"")+(g.proveedor||"")+" por "+presCOP(g.total)+"?"))return;
     var r=await sb.from("pres_compras").delete().eq("grupo_id",g.grupo_id).eq("anio",p.anio);if(r.error){alert(r.error.message);return;}p.recargar();
   }
   return h("div",null,
     h("div",{className:"pr-filtros"},
-      h("select",{className:"pr-sel",value:mes,onChange:function(e){setMes(e.target.value);}},[h("option",{key:"",value:""},"Todos los meses")].concat(PRES_MESES_LARGO.map(function(m,i){return h("option",{key:i,value:String(i+1)},m);}))),
+      h("select",{className:"pr-sel",value:mes,onChange:function(e){setMes(e.target.value);if(e.target.value){setDesde("");setHasta("");}}},[h("option",{key:"",value:""},"Todos los meses")].concat(PRES_MESES_LARGO.map(function(m,i){return h("option",{key:i,value:String(i+1)},m);}))),
       h("select",{className:"pr-sel",value:ceco,onChange:function(e){setCeco(e.target.value);},style:{maxWidth:230}},[h("option",{key:"",value:""},"Todos los CECO")].concat(todosCecos.map(function(c){return h("option",{key:c.ceco,value:c.ceco},c.ceco+" · "+c.nombre);}))),
+      h("label",{style:{display:"inline-flex",alignItems:"center",gap:5,fontSize:12,color:"#64748b",fontWeight:700}},"Desde",h("input",{type:"date",className:"pr-sel",value:desde,max:hasta||undefined,onChange:function(e){setDesde(e.target.value);if(e.target.value)setMes("");}})),
+      h("label",{style:{display:"inline-flex",alignItems:"center",gap:5,fontSize:12,color:"#64748b",fontWeight:700}},"Hasta",h("input",{type:"date",className:"pr-sel",value:hasta,min:desde||undefined,onChange:function(e){setHasta(e.target.value);if(e.target.value)setMes("");}})),
+      (desde||hasta)&&h("button",{type:"button",className:"pr-btn",title:"Quitar el rango de fechas",onClick:function(){setDesde("");setHasta("");}},"✕ Fechas"),
+      h("select",{className:"pr-sel",value:area,onChange:function(e){setArea(e.target.value);}},[["","Mantenimiento y Calidad"],["mtto","Solo Mantenimiento"],["calidad","Solo Calidad"]].map(function(o){return h("option",{key:o[0],value:o[0]},o[1]);})),
       h("select",{className:"pr-sel",value:est,onChange:function(e){setEst(e.target.value);}},[["","Todos los estados"],["Sin O.C.","Sin O.C."],["Sin radicar","Sin radicar"],["Radicada","Radicadas"]].map(function(o){return h("option",{key:o[0],value:o[0]},o[1]);})),
       h("input",{className:"pr-sel",style:{flex:"1 1 160px",fontWeight:500},placeholder:"Buscar proveedor, requisición, O.C., factura…",value:q,onChange:function(e){setQ(e.target.value);}}),
       p.admin&&h("button",{className:"pr-btn"+(porAprobar?" prim":""),onClick:function(){setVerSol(true);}},"✋ Solicitudes"+(porAprobar?" ("+porAprobar+")":"")),
       p.opera&&h("button",{className:"pr-btn",title:"Llenar varias compras seguidas, como en Excel",onClick:function(){setRapido(true);}},"⚡ Ingreso rápido"),
       p.opera&&h("button",{className:"pr-btn prim",onClick:function(){setForm({lineas:null});}},"＋ Nueva compra")),
-    h("div",{style:{fontSize:12.5,color:"#475569",marginBottom:10}},h("b",null,lista.length)," compras · ",h("b",null,presCOP(totalLista)),ceco?" en "+ceco:""),
+    h("div",{style:{fontSize:12.5,color:"#475569",marginBottom:10}},h("b",null,lista.length)," compras · ",h("b",null,presCOP(totalLista)),ceco?" en "+ceco:"",area?(area==="mtto"?" · Mantenimiento":" · Calidad"):"",sel&&Math.round(sel.suma)!==Math.round(totalLista)?h("span",{style:{marginLeft:10,color:"#0D2F5C",fontWeight:700}},"· Lo que ves en la tabla: "+sel.n+" líneas · "+presCOP(sel.suma)):null),
     lista.length>0&&(function(){
       // Mismo formato del Excel de cada mes: una fila por línea de compra
-      var filas=[];lista.slice(0,300).forEach(function(g){var e=presEstado(g);g.lineas.forEach(function(l){if(ceco&&String(l.ceco)!==ceco)return;filas.push({g:g,l:l,e:e});});});
+      var filas=[];lista.slice(0,1500).forEach(function(g){var e=presEstado(g);g.lineas.forEach(function(l){if(!lineaOk(l))return;filas.push({g:g,l:l,e:e});});});
       var tot=filas.reduce(function(a,f){return a+presNum(f.l.valor);},0);
       var ff=function(iso){if(!iso)return "";var q=String(iso).slice(0,10).split("-");return q.length===3?q[2]+"/"+q[1]+"/"+q[0]:String(iso);};
       var m$=function(n){return "$ "+Math.round(n||0).toLocaleString("en-US");};
       var H=["N° Requi","Fecha","Proveedor / Descripción","Cotización / Remisión","Centro de costo","Valor","LX","O.C","Caso Café","Fecha de radicación","Factura","Solicitante","Estado"].concat(p.opera?[""]:[]);
-      return h(PresScroll,{className:"pr-xlw",id:"compras",keyCols:[0,1,2,3,4],ajustar:true},h("table",{className:"pr-xl"},
+      return h(PresScroll,{className:"pr-xlw",id:"compras",keyCols:[0,1,2,3,4],ajustar:true,filtroColor:true,sumaCol:5,alSeleccion:alSel},h("table",{className:"pr-xl"},
         h("thead",null,h("tr",null,H.map(function(c,i){return h("th",{key:i},c);}))),
         h("tbody",null,filas.map(function(f){var l=f.l,g=f.g,e=f.e,d=function(k){return l[k]||g[k]||"";};
           return h("tr",{key:l.id},
@@ -22526,9 +22541,9 @@ function PresCompras(p){
             h("td",null,h("span",{className:"pr-est",style:{color:e.c,background:e.b}},e.t)),
             p.opera&&h("td",null,h("button",{className:"pr-btn",style:{padding:"2px 7px"},title:"Editar esta compra",onClick:function(){setForm({lineas:g.lineas});}},"✎"),p.admin&&h("button",{className:"pr-btn rojo",style:{padding:"2px 7px",marginLeft:4},title:"Borrar esta compra",onClick:function(){borrar(g);}},"✕")));
         }),
-        h("tr",{className:"xl-tot"},h("td",{colSpan:5,style:{textAlign:"right"}},"Total"),h("td",null,m$(tot)),h("td",{colSpan:H.length-6})))));
+        h("tr",{className:"xl-tot","data-fijo":"1"},h("td",{colSpan:5,style:{textAlign:"right"}},"Total"),h("td",{"data-suma":"1"},m$(tot)),h("td",{colSpan:H.length-6})))));
     })(),
-    lista.length>300&&h("div",{style:{fontSize:12,color:"#64748b"}},"Se muestran las primeras 300. Usa los filtros para ver las demás."),
+    lista.length>1500&&h("div",{style:{fontSize:12,color:"#64748b"}},"Se muestran las primeras 1500. Usa los filtros para ver las demás."),
     !lista.length&&h("div",{style:{fontSize:13,color:"#64748b",padding:"10px 2px"}},"No hay compras con esos filtros."),
     rapido&&h(PresIngresoRapido,{anio:p.anio,cecos:t.cecos,quien:p.quien,requis:requisExist,cerrar:function(){setRapido(false);},listo:function(){setRapido(false);p.recargar();}}),
     verSol&&h(PresSolicitudesEdicion,{me:p.me,cerrar:function(){setVerSol(false);cargarSols();}}),
