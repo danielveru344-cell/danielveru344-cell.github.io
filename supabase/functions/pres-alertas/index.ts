@@ -73,8 +73,12 @@ async function sb(path: string, init: RequestInit = {}) {
 }
 
 async function enviarPush(titulo: string, mensaje: string) {
-  const llave = env("ONESIGNAL_REST_API_KEY") || env("ONESIGNAL_KEY") || env("ONESIGNAL_API_KEY") || env("ONESIGNAL_REST_KEY") || env("REST_API_KEY");
-  if (!llave) return { ok: false, error: "Falta el secreto con la llave REST de OneSignal (ONESIGNAL_REST_API_KEY)." };
+  // Se acepta cualquier secreto cuyo nombre tenga ONESIGNAL (menos el ID de la app)
+  let nombres: string[] = [];
+  try { nombres = Object.keys(Deno.env.toObject()).filter((n) => /onesignal|rest_api|rest_key/i.test(n) && !/app_?id/i.test(n)); } catch (_e) { /* sin permiso */ }
+  const llave = env("ONESIGNAL_REST_API_KEY") || env("ONESIGNAL_KEY") || env("ONESIGNAL_API_KEY") || env("ONESIGNAL_REST_KEY") || env("REST_API_KEY")
+    || nombres.map((n) => env(n)).find((v) => v.length > 20) || "";
+  if (!llave) return { ok: false, error: "[v2] No encontré la llave REST de OneSignal. Secretos con nombre parecido que veo: " + (nombres.join(", ") || "ninguno") + ". Crea ONESIGNAL_REST_API_KEY con el valor de la REST API Key." };
   const body = JSON.stringify({
     app_id: env("ONESIGNAL_APP_ID") || APP_ID_DEFECTO,
     filters: [{ field: "tag", key: "pres_alertas", relation: "=", value: "1" }],
