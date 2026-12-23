@@ -1264,7 +1264,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261223a";
+window.APP_BUILD = "20261222b";
 // Ventanas emergentes (crear compra, solicitud, etc.): un clic fuera de la ventana —o soltar el mouse afuera después de seleccionar texto
 // adentro— ya no las cierra si tienen campos para escribir. Se cierran con la ✕ o con los botones de la propia ventana.
 (function(){
@@ -20683,8 +20683,8 @@ function IndPreventivos(p){
 function indSemanaISO(d){var x=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));var dia=x.getUTCDay()||7;x.setUTCDate(x.getUTCDate()+4-dia);var ini=new Date(Date.UTC(x.getUTCFullYear(),0,1));return Math.ceil(((x-ini)/864e5+1)/7);}
 function indLunes(d){var x=new Date(d.getFullYear(),d.getMonth(),d.getDate());x.setDate(x.getDate()-((x.getDay()+6)%7));return x;}
 // Foto de una persona al cierre de una semana: asignadas abiertas, cerradas en la semana y abiertas con más de 30 días
-function indSolFoto(sols,persona,ini,fin,corte){
-  var t0=ini.getTime(),t1=fin.getTime(),np=indNormPersona(persona),tK=corte?corte.getTime():t1;   // tK: corte para lo abierto (hoy); nuevas y cerradas siguen siendo de la semana
+function indSolFoto(sols,persona,ini,fin){
+  var t0=ini.getTime(),t1=fin.getTime(),np=indNormPersona(persona);
   var asig=0,cerr=0,viejas=0,nuevas=0;
   sols.forEach(function(s){
     if(indNormPersona(s.asignado_a)!==np)return;
@@ -20693,19 +20693,19 @@ function indSolFoto(sols,persona,ini,fin,corte){
     var tC=s.cerrado_en?new Date(s.cerrado_en).getTime():null;
     var tR=s.rechazado_en?new Date(s.rechazado_en).getTime():null;
     if(s.estado==="cerrada"&&tC&&tC>=t0&&tC<t1)cerr++;
-    if(!tA||tA>=tK)return;   // todavía no estaba asignada
-    var cerradaAntes=s.estado==="cerrada"&&(tC==null||tC<tK);   // cerradas sin fecha (históricas) se toman como ya cerradas
-    var rechazadaAntes=s.estado==="rechazada"&&(tR==null||tR<tK);
+    if(!tA||tA>=t1)return;   // todavía no estaba asignada
+    var cerradaAntes=s.estado==="cerrada"&&(tC==null||tC<t1);   // cerradas sin fecha (históricas) se toman como ya cerradas
+    var rechazadaAntes=s.estado==="rechazada"&&(tR==null||tR<t1);
     if(cerradaAntes||rechazadaAntes)return;
     asig++;
-    if((tK-tA)/864e5>30)viejas++;
+    if((t1-tA)/864e5>30)viejas++;
   });
   return {asig:asig,cerr:cerr,viejas:viejas,nuevas:nuevas};
 }
 // Totales generales de solicitudes (sin depender de filtros de grupo ni de personas): nuevas = creadas en la semana (fecha de envío),
 // asignadas = asignadas en la semana, cerradas en la semana, y lo abierto al cierre (asignadas + sin asignar)
-function indSolGlobal(sols,ini,fin,corte){
-  var t0=ini.getTime(),t1=fin.getTime(),tK=corte?corte.getTime():t1,r={nuevas:0,asignadas:0,cerr:0,asig:0,sinAsig:0,viejas:0};
+function indSolGlobal(sols,ini,fin){
+  var t0=ini.getTime(),t1=fin.getTime(),r={nuevas:0,asignadas:0,cerr:0,asig:0,sinAsig:0,viejas:0};
   var ms=function(x){var t=x?new Date(x).getTime():null;return t&&!isNaN(t)?t:null;};
   (sols||[]).forEach(function(s){
     var tE=ms(s.enviado_en),tAs=ms(s.asignado_en||s.enviado_en),tC=ms(s.cerrado_en),tR=ms(s.rechazado_en);
@@ -20713,12 +20713,12 @@ function indSolGlobal(sols,ini,fin,corte){
     if(tE&&tE>=t0&&tE<t1)r.nuevas++;
     if(tiene&&s.estado!=="rechazada"&&tAs&&tAs>=t0&&tAs<t1)r.asignadas++;
     if(s.estado==="cerrada"&&tC&&tC>=t0&&tC<t1)r.cerr++;
-    var asigAlCorte=tiene&&tAs&&tAs<tK,tIni=asigAlCorte?tAs:tE;
-    if(!tIni||tIni>=tK)return;
-    if(s.estado==="cerrada"&&(tC==null||tC<tK))return;
-    if(s.estado==="rechazada"&&(tR==null||tR<tK))return;
+    var asigAlCorte=tiene&&tAs&&tAs<t1,tIni=asigAlCorte?tAs:tE;
+    if(!tIni||tIni>=t1)return;
+    if(s.estado==="cerrada"&&(tC==null||tC<t1))return;
+    if(s.estado==="rechazada"&&(tR==null||tR<t1))return;
     if(asigAlCorte)r.asig++;else r.sinAsig++;
-    if((tK-tIni)/864e5>30)r.viejas++;
+    if((t1-tIni)/864e5>30)r.viejas++;
   });
   return r;
 }
@@ -20752,7 +20752,7 @@ function IndSolSemanal(p){
   };
   var personas={};sols.forEach(function(s){if(!s.asignado_a)return;var k=indNormPersona(s.asignado_a),act=personas[k];
     if(!act||(act===act.toUpperCase()&&s.asignado_a!==s.asignado_a.toUpperCase()))personas[k]=s.asignado_a;});
-  var todas=Object.keys(personas).map(function(k){var n=personas[k];return {n:n,ant:indSolFoto(sols,n,lunAnt,finAnt),act:indSolFoto(sols,n,lunAct,finAct,new Date())};})
+  var todas=Object.keys(personas).map(function(k){var n=personas[k];return {n:n,ant:indSolFoto(sols,n,lunAnt,finAnt),act:indSolFoto(sols,n,lunAct,finAct)};})
     .filter(function(f){return f.ant.asig+f.ant.cerr+f.act.asig+f.act.cerr>0;});
   var q=indNormPersona(busca);
   var enGrupo=todas.filter(function(f){return !grupo||grupoDe(f.n)===grupo;});
@@ -20771,7 +20771,7 @@ function IndSolSemanal(p){
   if(detalle){
     var np=indNormPersona(detalle),t0a=lunAnt.getTime(),t0=lunAct.getTime();
     var mias=sols.filter(function(s){return indNormPersona(s.asignado_a)===np;});
-    var tCorte=Date.now();   // lo abierto HOY, igual que la tarjeta
+    var tCorte=finAct.getTime();   // lo abierto al CIERRE de la semana, igual que la tarjeta
     var diasEx=function(s){return (tCorte-new Date(s.asignado_en||s.enviado_en||tCorte).getTime())/864e5;};
     var dias=function(s){return Math.floor(diasEx(s));};
     var abiertas=mias.filter(function(s){var tA=new Date(s.asignado_en||s.enviado_en||0).getTime();if(!tA||tA>=tCorte)return false;
@@ -20793,7 +20793,7 @@ function IndSolSemanal(p){
         h("div",{style:{display:"flex",alignItems:"center",gap:12,padding:"16px 18px",borderBottom:"1px solid #eef2f7"}},
           h("span",{className:"sw-av",style:{background:colorAv(detalle)}},iniciales(detalle)),
           h("div",{style:{flex:1,minWidth:0}},h("div",{style:{fontFamily:"Montserrat,sans-serif",fontWeight:800,fontSize:16,color:"#0D2F5C"}},detalle),
-            h("div",{style:{fontSize:12,color:"#64748b"}},infoGrupo(grupoDe(detalle))[1]+" · "+abiertas.length+" asignadas sin cerrar hoy · "+abiertas.filter(function(s){return diasEx(s)>30;}).length+" con más de 30 días")),
+            h("div",{style:{fontSize:12,color:"#64748b"}},infoGrupo(grupoDe(detalle))[1]+" · "+abiertas.length+" asignadas sin cerrar al cierre de la semana "+semAct+" · "+abiertas.filter(function(s){return diasEx(s)>30;}).length+" con más de 30 días")),
           h("button",{type:"button",title:"Imprimir esta lista",onClick:function(){
               var nomL={abiertas:"Solicitudes asignadas sin cerrar",act:"Solicitudes cerradas en la semana "+semAct,ant:"Solicitudes cerradas en la semana "+semAnt}[pest];
               var fsol=function(s){return s.enviado_en?fmt(new Date(s.enviado_en))+"/"+new Date(s.enviado_en).getFullYear():"";};
@@ -21014,7 +21014,7 @@ function IndResumen(p){
     var bA=indPersonaDias(d.bit,n,iso(lunAnt),iso(finAntTxt),defecto),bB=indPersonaDias(d.bit,n,iso(lunAct),iso(finActTxt),defecto);
     return {n:n,
       prev:{ant:indPrevFoto(items,n,lunAnt,lunAct),act:indPrevFoto(items,n,lunAct,finAct)},
-      sol:{ant:indSolFoto(sols,n,lunAnt,lunAct),act:indSolFoto(sols,n,lunAct,finAct,new Date())},
+      sol:{ant:indSolFoto(sols,n,lunAnt,lunAct),act:indSolFoto(sols,n,lunAct,finAct)},
       bit:{ant:bA.esp?Math.round(bA.rep/bA.esp*100):null,act:bB.esp?Math.round(bB.rep/bB.esp*100):null,repAct:bB.rep,espAct:bB.esp,repAnt:bA.rep,espAnt:bA.esp}};
   };
   var todas=Object.keys(personas).map(function(k){return calcular(personas[k]);})
@@ -21029,7 +21029,7 @@ function IndResumen(p){
   var tot={prev:0,venc:0,sol:0,viejas:0,rep:0,esp:0,lleg:0,cerrS:0};
   enGrupo.forEach(function(f){tot.prev+=f.prev.act.asig;tot.venc+=f.prev.act.viejas;tot.sol+=f.sol.act.asig;tot.lleg+=f.sol.act.nuevas;tot.cerrS+=f.sol.act.cerr;tot.viejas+=f.sol.act.viejas;tot.rep+=f.bit.repAct;tot.esp+=f.bit.espAct;});
   var pctBit=tot.esp?Math.round(tot.rep/tot.esp*100):null;
-  var gS=indSolGlobal(sols,lunAct,finAct,new Date());   // encabezado: totales reales, no cambian con el filtro de grupo
+  var gS=indSolGlobal(sols,lunAct,finAct);   // encabezado: totales reales, no cambian con el filtro de grupo
   var iniciales=function(n){return String(n).split(/\s+/).filter(Boolean).slice(0,2).map(function(w){return w.charAt(0).toUpperCase();}).join("");};
   var colorAv=function(n){var c=["#5b84b1","#3f8f6b","#8a7bb8","#c9973a","#c0645c","#4a9aa8","#7a8aa0"];var v=0;for(var i=0;i<n.length;i++)v=(v*31+n.charCodeAt(i))%997;return c[v%c.length];};
   var flecha=function(){return null;};   // sin flechitas
@@ -21075,7 +21075,7 @@ function IndResumen(p){
        ["📓","Bitácora · tiempo reportado",pctBit==null?"—":pctBit+" %","semana "+semAct+" completa ("+indRangoSemana(lunAct)+")","#2f6f53","#e6f2ec"]].map(function(k,i){
         return h("div",{key:i,className:"rs-tile",style:{background:k[5]}},h("div",{className:"rs-tile-ic"},k[0]),
           h("div",null,h("div",{className:"rs-tile-lbl",style:{color:k[4]}},k[1]),h("div",{className:"rs-tile-val",style:{color:k[4]}},k[2]),h("div",{className:"rs-tile-sub"},k[3])));})),
-    h(IndCaja,{titulo:"¿Cómo va cada persona? · semana "+semAct,subNoPrint:true,sub:"Preventivos al cierre de la semana "+semAct+" (la última completa), comparado con la "+semAnt+"; solicitudes asignadas sin cerrar, a hoy: preventivos y solicitudes abiertos, y Bitácora con la semana completa. Toca una tarjeta para ver la comparación."},
+    h(IndCaja,{titulo:"¿Cómo va cada persona? · semana "+semAct,subNoPrint:true,sub:"Todo al cierre de la semana "+semAct+" (la última completa), comparado con la "+semAnt+": preventivos y solicitudes abiertos, y Bitácora con la semana completa. Toca una tarjeta para ver la comparación."},
       h("div",{style:{fontSize:12,fontWeight:700,color:"#0D2F5C",background:"#eef3f9",borderRadius:10,padding:"7px 12px",marginBottom:12,display:"inline-block"}},"📅 "+corte),
       h("div",{className:"ind-no-print",style:{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center",marginBottom:14}},
         !IND_SOLO&&h(IndSelect,{label:"Grupo",opciones:[{v:"",t:"Todos"}].concat(GRUPOS.filter(function(g){return todas.some(function(f){return grupoDe(f.n)===g[0];});}).map(function(g){return {v:g[0],t:g[1]};})),valor:grupo,onChange:setGrupo}),
