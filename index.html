@@ -1264,7 +1264,7 @@ body{background:
 </style>
 <script>
 // Versión de la app: si en el servidor hay una más nueva, se recarga sola una vez (evita quedarse con la versión en caché).
-window.APP_BUILD = "20261223m";
+window.APP_BUILD = "20261223n";
 // Ventanas emergentes (crear compra, solicitud, etc.): un clic fuera de la ventana —o soltar el mouse afuera después de seleccionar texto
 // adentro— ya no las cierra si tienen campos para escribir. Se cierran con la ✕ o con los botones de la propia ventana.
 (function(){
@@ -21930,7 +21930,7 @@ function PresTablero(p){
     h("div",{className:"pr-caja"},h("div",{className:"pr-tit"},"Mes a mes: presupuesto, órdenes de compra y facturado"),
       h("div",{style:{display:"flex",gap:"6px 16px",flexWrap:"wrap",fontSize:11.5,color:"#64748b",marginBottom:6}},
         [["#c9d6e8","Presupuesto"],["#0D2F5C","O.C. generadas"],["#1f7a70","O.C. facturadas (radicado)"]].map(function(l){return h("span",{key:l[1]},h("i",{style:{display:"inline-block",width:10,height:10,borderRadius:3,background:l[0],marginRight:5}}),l[1]);})),
-      h(PresScroll,null,h("div",{style:{display:"flex",alignItems:"flex-end",gap:8,height:380,minWidth:1100,borderBottom:"1px solid #eef2f7"}},PRES_MESES.map(function(m,i){
+      h(PresScroll,null,h("div",{style:{display:"flex",alignItems:"flex-end",gap:6,height:410,minWidth:1180}},PRES_MESES.map(function(m,i){
         var a=lista.reduce(function(s,y){return s+y.pres[i];},0),b=lista.reduce(function(s,y){return s+y.oc[i];},0),fc=lista.reduce(function(s,y){return s+y.fac[i];},0),pm=presPct(b,a);
         var HB=270;   // alto máximo de la barra más grande (px); encima va el número completo, escrito en vertical
         var barra=function(v,col,tit,pct){
@@ -21945,10 +21945,10 @@ function PresTablero(p){
           return h("div",{style:{display:"flex",flexDirection:"column",justifyContent:"flex-end",alignItems:"center",flex:1,minWidth:0},title:tit+": "+presCOP(v)},
             pct!==undefined&&h("div",{style:{fontSize:10.5,fontWeight:800,color:col,marginBottom:sobra+2,whiteSpace:"nowrap"}},pct==null?"":pct+"%"),
             h("div",{style:{position:"relative",width:"100%",maxWidth:26,height:alto,background:col,borderRadius:"4px 4px 0 0"}},v?h("span",{style:est},presCOP(v)):null));};
-        return h("div",{key:i,title:PRES_MESES_LARGO[i]+": presupuesto "+presCOP(a)+" · O.C. generadas "+presCOP(b)+(b>a?" (superan el presupuesto)":"")+" · facturado "+presCOP(fc),style:{flex:1,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"flex-end",height:"100%",gap:3,opacity:meses.indexOf(i)>=0?1:.35}},
+        return h("div",{key:i,title:PRES_MESES_LARGO[i]+": presupuesto "+presCOP(a)+" · O.C. generadas "+presCOP(b)+(b>a?" (superan el presupuesto)":"")+" · facturado "+presCOP(fc),style:{flex:1,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"flex-end",height:"100%",gap:3,padding:"8px 4px 8px",boxSizing:"border-box",borderRadius:12,background:i%2?"#f6f9fd":"#eef3fa",border:"1px solid "+((p.anio===hoy.getFullYear()&&i===hoy.getMonth())?"#0D2F5C":"#e3eaf4"),opacity:meses.indexOf(i)>=0?1:.4}},
           h("div",{style:{display:"flex",alignItems:"flex-end",gap:3,width:"100%",justifyContent:"center",minHeight:130}},
-            barra(a,"#c9d6e8","Presupuesto"),barra(b,"#0D2F5C","O.C. generadas"+(b>a?" (superan el presupuesto)":""),pm),barra(fc,"#1f7a70","O.C. facturadas",presPct(fc,a))));})),
-      h("div",{style:{display:"flex",gap:8,minWidth:1100,marginTop:5}},PRES_MESES.map(function(m,i){return h("div",{key:i,style:{flex:1,textAlign:"center",fontSize:11,fontWeight:700,color:"#94a3b8"}},m);})))),
+            barra(a,"#c9d6e8","Presupuesto"),barra(b,"#0D2F5C","O.C. generadas"+(b>a?" (superan el presupuesto)":""),pm),barra(fc,"#1f7a70","O.C. facturadas",presPct(fc,a))),
+          h("div",{style:{fontSize:12.5,fontWeight:800,marginTop:6,padding:"3px 10px",borderRadius:8,color:(p.anio===hoy.getFullYear()&&i===hoy.getMonth())?"#fff":"#0D2F5C",background:(p.anio===hoy.getFullYear()&&i===hoy.getMonth())?"#0D2F5C":"transparent",textTransform:"capitalize"}},PRES_MESES_LARGO[i]));})))),
     h("div",{className:"pr-caja"},h("div",{className:"pr-tit"},"Por centro de costo · "+perTxt.toLowerCase()),
       h("div",{style:{fontSize:11,color:"#94a3b8",marginBottom:8}},"% usado = O.C. ÷ presupuesto: ",h("b",{style:{color:"#2f6f53"}},"verde"),", menos de 90 % · ",h("b",{style:{color:"#c9973a"}},"ámbar"),", de 90 a 100 % · ",h("b",{style:{color:"#b03a2e"}},"rojo"),", las O.C. superan el presupuesto (el saldo sale negativo)."),
       h(PresScroll,{id:"tablero",marcar:false},h("table",{className:"pr-tabla"},
